@@ -39,7 +39,7 @@ Module paths below are relative to `openagent_eval/`.
 
 Check logs and report metadata before trusting a zero:
 
-- `Engine` logs a warning and continues with `None` if a provider can't be built, giving empty answers or contexts.
+- `Engine` logs a warning and continues with `None` if the retriever can't be built, giving empty contexts. An LLM that can't be built raises `ProviderError` instead.
 - A retriever error falls back to the dataset's `context` and is only logged. It is deliberately left out of `result.errors`, because `successful_evaluations` is derived from that list's length.
 - A metric that raises scores 0.0, with the message in the item's `metadata["metric_errors"]`.
 - Metrics such as `faithfulness` fall back from Ragas to NLI to word overlap depending on installed extras. `metadata["metric_methods"]` records which one ran.

@@ -18,6 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Add `CLAUDE.md` with guidance for Claude Code, and a CI check that every PR adds a changelog entry naming its author. (@himanshu231204)
 
 ### Fixed
+- `faithfulness` no longer gives a full score to an answer that negates its context when only the word-overlap fallback is available, and warns when that fallback is used. (@himanshu231204)
+- `oaeval run` and `oaeval test` now fail with a clear error when the configured LLM can't be created, instead of scoring empty answers and passing. For retrieval-only runs, set `llm.provider: mock`. (@himanshu231204)
+- The Anthropic provider works again: it now supports evaluation runs and anthropic SDK 2.x, defaults to a current Claude model, and no longer sends `temperature`, which current models reject. (@himanshu231204)
 - `schema_conformance` no longer scores an answer with all-valid fields plus a schema-level violation (e.g. a disallowed extra key) as 0.0, below answers with wrongly typed fields.
 - `schema_conformance` now returns a zero score instead of raising on boolean (`false`) or malformed JSON schemas, and no longer gives a full score when a required key outside `properties` is missing.
 - `schema_conformance` now resolves local `$ref`s (e.g. `#/$defs/...`) during per-field scoring, returns zero instead of raising on unresolvable `$ref`s, no longer double-penalises a field when a root-level `anyOf`/`oneOf`/`allOf` fails only because of it, and reports the score denominator as `total_checks`.
