@@ -158,7 +158,8 @@ class Faithfulness(BaseMetric):
             )
 
         # Digits can change the meaning while leaving most words intact.
-        number_pattern = r"[+-]?\d+(?:[.,]\d+)*"
+        # A sign immediately after a digit separates numbers in a range.
+        number_pattern = r"(?:(?<!\d)[+-])?\d+(?:[.,]\d+)*"
         answer_numbers = set(re.findall(number_pattern, answer))
         context_numbers = set(re.findall(number_pattern, context_text))
         if not answer_numbers.issubset(context_numbers):
