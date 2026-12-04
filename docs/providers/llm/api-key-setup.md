@@ -20,7 +20,7 @@ minimal `config.yaml` snippet you can use.
 | Provider | Environment variable | Required | Default model | Where it is read |
 |----------|----------------------|----------|---------------|------------------|
 | [OpenAI](#openai) | `OPENAI_API_KEY` | Yes | `gpt-4o` | `openagent_eval/providers/llm/openai.py:114`, `:120` |
-| [Anthropic](#anthropic) | `ANTHROPIC_API_KEY` | Yes | `claude-sonnet-4-20250514` | `openagent_eval/providers/llm/anthropic.py:121` |
+| [Anthropic](#anthropic) | `ANTHROPIC_API_KEY` | Yes | `claude-sonnet-5-5` | `openagent_eval/providers/llm/anthropic.py:121` |
 | [Gemini](#gemini) | `GEMINI_API_KEY` | Yes | `gemini-2.5-flash` | `openagent_eval/providers/llm/gemini.py:128` |
 | [Groq](#groq) | `GROQ_API_KEY` | Yes | `llama-3.3-70b-versatile` | `openagent_eval/providers/llm/groq.py:113`, `:120` |
 | [OpenRouter](#openrouter) | `OPENROUTER_API_KEY` | Yes | `openai/gpt-4o-mini` | `openagent_eval/providers/llm/openrouter.py:117` |
@@ -64,14 +64,14 @@ llm:
 
 - **Environment variable:** `ANTHROPIC_API_KEY`
 - **Read in code:** `openagent_eval/providers/llm/anthropic.py:121`
-- **Default model:** `claude-sonnet-4-20250514` (`openagent_eval/providers/llm/anthropic.py:81`)
+- **Default model:** `claude-sonnet-5-5` (`openagent_eval/providers/llm/anthropic.py:81`)
 - **Get a key:** [Anthropic Console](https://console.anthropic.com/settings/keys)
 - **Install:** `pip install "openagent-eval[providers]"`
 
 ```yaml title="config.yaml"
 llm:
   provider: anthropic
-  model: claude-sonnet-4-20250514
+  model: claude-sonnet-5-5
   temperature: 0.0
   max_tokens: 1024
 ```

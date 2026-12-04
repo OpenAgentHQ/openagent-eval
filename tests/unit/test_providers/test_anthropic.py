@@ -62,9 +62,9 @@ class TestAnthropicInit:
         """Provider initializes with explicit API key."""
         provider = Anthropic(api_key="sk-ant-test-key-12345")
         assert provider.name == "anthropic"
-        assert provider.model == "claude-sonnet-4-20250514"
+        assert provider.model == "claude-sonnet-5-5"
         assert provider.temperature == 0.0
-        assert provider.max_tokens == 4096
+        assert provider.max_tokens == 16000
 
     def test_init_from_env_var(self, mock_anthropic_env, mock_anthropic_client):
         """Provider initializes from ANTHROPIC_API_KEY env var."""
@@ -135,7 +135,7 @@ class TestAnthropicGenerate:
 
         await provider_with_key.generate("Test prompt")
         call_kwargs = mock_anthropic_client.messages.create.call_args.kwargs
-        assert call_kwargs["max_tokens"] == 4096
+        assert call_kwargs["max_tokens"] == 16000
 
     @pytest.mark.asyncio
     async def test_generate_with_model_override(
@@ -288,3 +288,52 @@ class TestAnthropicTokenCount:
 
         with pytest.raises(ProviderExecutionError, match="token counting error"):
             await provider_with_key.get_token_count("test")
+
+
+# ---------------------------------------------------------------------------
+# generate_with_usage() tests
+# ---------------------------------------------------------------------------
+def _response(*blocks: tuple[str, str], stop_reason: str = "end_turn") -> MagicMock:
+    """Build a Messages API response from (type, text) blocks."""
+    response = MagicMock(stop_reason=stop_reason)
+    response.content = [MagicMock(type=kind, text=text) for kind, text in blocks]
+    response.usage.input_tokens = 10
+    response.usage.output_tokens = 20
+    return response
+
+
+class TestAnthropicGenerateWithUsage:
+    """Tests for Anthropic.generate_with_usage(), which the pipeline calls."""
+
+    @pytest.mark.asyncio
+    async def test_returns_text_usage_and_latency(
+        self, provider_with_key: Anthropic, mock_anthropic_client
+    ):
+        mock_anthropic_client.messages.create = AsyncMock(
+            return_value=_response(("thinking", "hmm"), ("text", "Paris"))
+        )
+
+        # The pipeline always passes ground_truth; it must not reach the API.
+        result = await provider_with_key.generate_with_usage("q", ground_truth="Paris")
+
+        assert result.content == "Paris"
+        assert result.provider == "anthropic"
+        assert result.usage.total_tokens == 30
+        assert result.latency_ms >= 0
+        # anthropic SDK 2.x raises TypeError on temperature.
+        assert set(mock_anthropic_client.messages.create.call_args.kwargs) == {
+            "model",
+            "messages",
+            "max_tokens",
+        }
+
+    @pytest.mark.asyncio
+    async def test_response_without_text_raises(
+        self, provider_with_key: Anthropic, mock_anthropic_client
+    ):
+        mock_anthropic_client.messages.create = AsyncMock(
+            return_value=_response(("thinking", "hmm"), stop_reason="max_tokens")
+        )
+
+        with pytest.raises(ProviderExecutionError, match="max_tokens"):
+            await provider_with_key.generate_with_usage("q")

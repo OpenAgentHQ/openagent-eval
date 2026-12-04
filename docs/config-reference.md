@@ -110,7 +110,7 @@ The `llm` section specifies the Large Language Model provider and configuration 
 | Field | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
 | `provider` | `str` | *None* | Yes | LLM provider identifier (e.g., `openai`, `gemini`, `anthropic`, `groq`, `openrouter`, `ollama`, `mock`). |
-| `model` | `str` | *None* | Yes | Model identifier (e.g., `gpt-4o`, `gemini-2.5-flash-lite`, `claude-3-5-sonnet-20241022`). |
+| `model` | `str` | *None* | Yes | Model identifier (e.g., `gpt-4o`, `gemini-2.5-flash-lite`, `claude-sonnet-5-5`). |
 | `api_key` | `SecretStr \| None` | `None` | No | API key string (must be at least 10 characters if specified). Falls back to provider environment variable if omitted. |
 | `temperature` | `float` | `0.0` | No | Sampling temperature for generation (`0.0` to `2.0`). |
 | `max_tokens` | `int \| None` | `None` | No | Maximum number of tokens to generate (`>= 1`). |
