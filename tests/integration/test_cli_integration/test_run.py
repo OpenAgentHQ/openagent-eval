@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 import pytest
@@ -83,8 +84,9 @@ def test_missing_llm_fails_with_short_error(
 
     result = runner.invoke(app, [command, str(sample_config)])
 
+    output = re.sub(r"\[[0-9;]*m", "", result.output)  # CI forces colors on
     assert result.exit_code == 1
     # Rich would drop the bracketed parts if they weren't escaped.
-    assert "[openai]" in result.output
-    assert "[providers]" in result.output
-    assert "Traceback" not in result.output
+    assert "[openai]" in output
+    assert "[providers]" in output
+    assert "Traceback" not in output
