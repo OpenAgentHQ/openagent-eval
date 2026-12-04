@@ -31,6 +31,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Removed unused threshold constants from `diagnosis/blame.py` and `diagnosis/chunking.py`.
 - Remove the PR Congratulations workflow and its README. (@himanshu231204)
 
+### Security
+- Update locked dependencies with known vulnerabilities. (@himanshu231204)
+
 ---
 
 ## [0.4.10] - 2026-08-24
