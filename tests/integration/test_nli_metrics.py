@@ -76,6 +76,14 @@ class TestFaithfulnessNLIIntegration:
             assert result.score > 0.0
             assert result.metadata["method"] == "simple_overlap"
 
+    def test_overlap_rejects_numbers_missing_from_context(self):
+        result = Faithfulness()._evaluate_simple(
+            "The refund window is 90 days.",
+            ["The refund window is 30 days."],
+        )
+
+        assert result.score == 0.0
+
     @patch(
         "openagent_eval.metrics.generation.faithfulness.Faithfulness._evaluate_with_ragas"
     )
@@ -84,7 +92,7 @@ class TestFaithfulnessNLIIntegration:
         mock_ragas.side_effect = ImportError("No ragas")
 
         with (
-            patch("openagent_eval.metrics.nli.NLIJudge") as mock_judge,
+            patch("openagent_eval.metrics.nli.judge.get_default_judge") as mock_judge,
             patch("openagent_eval.metrics.nli.ClaimExtractor") as mock_extractor,
             patch("openagent_eval.metrics.nli.EvidenceFinder") as mock_finder,
         ):
@@ -168,7 +176,7 @@ class TestAnswerRelevancyNLIIntegration:
         """Test NLI fallback path when Ragas unavailable."""
         mock_ragas.side_effect = ImportError("No ragas")
 
-        with patch("openagent_eval.metrics.nli.NLIJudge") as mock_judge:
+        with patch("openagent_eval.metrics.nli.judge.get_default_judge") as mock_judge:
             mock_judge_instance = MagicMock()
             mock_judge_instance._model_name = "test-model"
             mock_judge_instance.evaluate.return_value = NLIResult(
