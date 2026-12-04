@@ -63,12 +63,18 @@ class AnswerRelevancy(BaseMetric):
             return self._evaluate_with_ragas(question, answer)
         except ImportError:
             pass
+        except Exception as e:
+            logger.warning("Ragas relevancy failed: {}; trying NLI", type(e).__name__)
 
         # Try NLI-based scoring if available
         try:
             return self._evaluate_with_nli(question, answer)
-        except (ImportError, Exception) as e:
-            logger.debug("NLI scoring unavailable, using simple overlap: {}", e)
+        except ImportError:
+            logger.debug("Optional NLI dependencies unavailable; using word overlap")
+        except Exception as e:
+            logger.warning(
+                "NLI relevancy failed: {}; using word overlap", type(e).__name__
+            )
 
         # Fallback: simple word overlap
         return self._evaluate_simple(question, answer)
@@ -108,9 +114,9 @@ class AnswerRelevancy(BaseMetric):
         For relevancy, we check if the answer is relevant to the question
         by evaluating whether the question's key information is addressed.
         """
-        from openagent_eval.metrics.nli import NLIJudge
+        from openagent_eval.metrics.nli.judge import get_default_judge
 
-        judge = NLIJudge()
+        judge = get_default_judge()
 
         # Check if answer is relevant to question
         # Premise: answer, Hypothesis: question (does answer support the question?)
