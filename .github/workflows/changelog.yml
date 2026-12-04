@@ -1,0 +1,46 @@
+# Changelog Workflow for OpenAgent Eval
+# Fails a PR that adds no CHANGELOG.md entry naming the PR author
+
+name: Changelog
+
+on:
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    name: Changelog entry
+    runs-on: ubuntu-latest
+    # Bots can't write entries, and release PRs move existing ones.
+    if: >-
+      github.event.pull_request.user.type != 'Bot' &&
+      !(startsWith(github.head_ref, 'release/') &&
+        github.event.pull_request.head.repo.full_name == github.repository)
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Require an entry that names the PR author
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          # HEAD is the PR merged into its base, so HEAD^1 is the base branch.
+          entries() {
+            git show "$1:CHANGELOG.md" | tr -d '\r' | awk '
+              /^## / { unreleased = /^## \[Unreleased\]/ }
+              unreleased && /^[-*] /' | LC_ALL=C sort
+          }
+          entries HEAD^1 > "$RUNNER_TEMP/base"
+          entries HEAD > "$RUNNER_TEMP/head"
+          LC_ALL=C comm -13 "$RUNNER_TEMP/base" "$RUNNER_TEMP/head" > "$RUNNER_TEMP/added"
+
+          if ! grep -qiE "@${AUTHOR}([^A-Za-z0-9-]|$)" "$RUNNER_TEMP/added"; then
+            echo "::error file=CHANGELOG.md::Add a line under '## [Unreleased]' describing this change and ending with (@${AUTHOR})."
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/added"
