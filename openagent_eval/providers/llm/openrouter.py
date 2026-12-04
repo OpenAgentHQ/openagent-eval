@@ -16,7 +16,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Mapping
     from typing import NoReturn
 
 import httpx
@@ -138,16 +138,20 @@ class OpenRouter(LLMProvider):
         return self.model
 
     def _build_payload(
-        self, prompt: str, *, stream: bool = False, **kwargs: Any
+        self, prompt: str, overrides: Mapping[str, Any], *, stream: bool
     ) -> dict[str, Any]:
-        """Build OpenRouter chat completion payload."""
+        """Build OpenRouter chat completion payload.
+
+        ``stream`` is set by the calling method; a ``stream`` key in
+        ``overrides`` is ignored.
+        """
         payload: dict[str, Any] = {
-            "model": kwargs.get("model", self.model),
+            "model": overrides.get("model", self.model),
             "messages": [{"role": "user", "content": prompt}],
-            "temperature": kwargs.get("temperature", self.temperature),
+            "temperature": overrides.get("temperature", self.temperature),
         }
-        if "max_tokens" in kwargs:
-            payload["max_tokens"] = kwargs["max_tokens"]
+        if "max_tokens" in overrides:
+            payload["max_tokens"] = overrides["max_tokens"]
         elif self.max_tokens is not None:
             payload["max_tokens"] = self.max_tokens
         if stream:
@@ -233,7 +237,7 @@ class OpenRouter(LLMProvider):
             ProviderConnectionError: If the connection to OpenRouter fails.
             ProviderExecutionError: If the API request fails or returns an error.
         """
-        payload = self._build_payload(prompt, **kwargs)
+        payload = self._build_payload(prompt, kwargs, stream=False)
         headers = self._build_headers()
 
         start_time = time.monotonic()
@@ -315,9 +319,10 @@ class OpenRouter(LLMProvider):
 
         Raises:
             ProviderConnectionError: If the connection to OpenRouter fails.
-            ProviderExecutionError: If the API returns an error status or invalid stream data.
+            ProviderExecutionError: If the API returns an error status or invalid
+                stream data, or the response ends before ``[DONE]``.
         """
-        payload = self._build_payload(prompt, stream=True, **kwargs)
+        payload = self._build_payload(prompt, kwargs, stream=True)
         headers = self._build_headers()
 
         try:
@@ -355,7 +360,7 @@ class OpenRouter(LLMProvider):
                     if not data_str:
                         continue
                     if data_str == "[DONE]":
-                        break
+                        return
                     try:
                         event = json.loads(data_str)
                     except json.JSONDecodeError as e:
@@ -396,6 +401,11 @@ class OpenRouter(LLMProvider):
                         )
                         if isinstance(delta, str) and delta:
                             yield delta
+                raise ProviderExecutionError(
+                    message="OpenRouter generation did not complete",
+                    provider_name="openrouter",
+                    details={"model": payload["model"]},
+                )
         except (ProviderConnectionError, ProviderExecutionError):
             raise
         except (httpx.ConnectError, httpx.TimeoutException, httpx.RequestError) as e:

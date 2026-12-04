@@ -16,7 +16,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Mapping
     from typing import NoReturn
 
 import httpx
@@ -157,12 +157,16 @@ class Ollama(LLMProvider):
         return self._model
 
     def _build_generate_request(
-        self, prompt: str, *, stream: bool, **kwargs: Any
+        self, prompt: str, overrides: Mapping[str, Any], *, stream: bool
     ) -> OllamaGenerateRequest:
-        """Build an Ollama /api/generate request model."""
-        model = kwargs.get("model", self._model)
-        temperature = kwargs.get("temperature", self._temperature)
-        max_tokens = kwargs.get("max_tokens", self._max_tokens)
+        """Build an Ollama /api/generate request model.
+
+        ``stream`` is set by the calling method; a ``stream`` key in
+        ``overrides`` is ignored.
+        """
+        model = overrides.get("model", self._model)
+        temperature = overrides.get("temperature", self._temperature)
+        max_tokens = overrides.get("max_tokens", self._max_tokens)
 
         options: dict[str, Any] = {"temperature": temperature}
         if max_tokens is not None:
@@ -219,7 +223,7 @@ class Ollama(LLMProvider):
             ProviderConnectionError: If unable to connect to Ollama server.
             ProviderExecutionError: If the API call fails or returns an error.
         """
-        request = self._build_generate_request(prompt, stream=False, **kwargs)
+        request = self._build_generate_request(prompt, kwargs, stream=False)
         model = request.model
 
         try:
@@ -266,7 +270,7 @@ class Ollama(LLMProvider):
             ProviderConnectionError: If unable to connect to Ollama server.
             ProviderExecutionError: If the API call or response parsing fails.
         """
-        request = self._build_generate_request(prompt, stream=True, **kwargs)
+        request = self._build_generate_request(prompt, kwargs, stream=True)
 
         try:
             async with self._client.stream(
