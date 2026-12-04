@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Created `scripts/changelog_validator.py` to automatically verify Keep a Changelog formatting.
 - Added a section to `CONTRIBUTING.md` documenting the changelog update process for future contributors.
 - Add `oaeval history <metric>` to show changes across locally saved evaluations.
+- Add `CLAUDE.md` with guidance for Claude Code, and a CI check that every PR adds a changelog entry naming its author. (@himanshu231204)
 
 ### Fixed
 - `schema_conformance` no longer scores an answer with all-valid fields plus a schema-level violation (e.g. a disallowed extra key) as 0.0, below answers with wrongly typed fields.
