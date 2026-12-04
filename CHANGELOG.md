@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Add `CLAUDE.md` with guidance for Claude Code, and a CI check that every PR adds a changelog entry naming its author. (@himanshu231204)
 
 ### Fixed
+- The Docker image starts again, and CI now runs it before publishing. (@himanshu231204)
 - `hallucination` now uses DeepEval when it is installed and configured; before, it always used the word-coverage fallback. That fallback now catches negated answers and is labelled approximate. (@himanshu231204)
 - `faithfulness` no longer gives a full score to an answer that negates its context when only the word-overlap fallback is available, and warns when that fallback is used. (@himanshu231204)
 - `oaeval run` and `oaeval test` now fail with a clear error when the configured LLM can't be created, instead of scoring empty answers and passing. For retrieval-only runs, set `llm.provider: mock`. (@himanshu231204)
