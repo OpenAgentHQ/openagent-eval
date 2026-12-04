@@ -7,6 +7,7 @@ and finally to simple word overlap as last resort.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from loguru import logger
@@ -62,12 +63,20 @@ class Faithfulness(BaseMetric):
             return self._evaluate_with_ragas(answer, contexts)
         except ImportError:
             pass
+        except Exception as e:
+            logger.warning(
+                "Ragas faithfulness failed: {}; trying NLI", type(e).__name__
+            )
 
         # Try NLI-based scoring if available
         try:
             return self._evaluate_with_nli(answer, contexts)
-        except (ImportError, Exception) as e:
-            logger.debug("NLI scoring unavailable, using simple overlap: {}", e)
+        except ImportError:
+            logger.debug("Optional NLI dependencies unavailable; using word overlap")
+        except Exception as e:
+            logger.warning(
+                "NLI faithfulness failed: {}; using word overlap", type(e).__name__
+            )
 
         # Fallback: simple word overlap
         return self._evaluate_simple(answer, contexts)
@@ -103,16 +112,17 @@ class Faithfulness(BaseMetric):
 
     def _evaluate_with_nli(self, answer: str, contexts: list[str]) -> MetricResult:
         """Evaluate using NLI-based claim verification."""
-        from openagent_eval.metrics.nli import ClaimExtractor, EvidenceFinder, NLIJudge
+        from openagent_eval.metrics.nli import ClaimExtractor, EvidenceFinder
+        from openagent_eval.metrics.nli.judge import get_default_judge
 
-        judge = NLIJudge()
+        judge = get_default_judge()
         extractor = ClaimExtractor()
         finder = EvidenceFinder(judge)
 
         claims = extractor.extract(answer)
         if not claims:
             return MetricResult(
-                score=1.0,
+                score=0.0,
                 reason="No claims to verify (empty or unstructured answer)",
                 metadata={"method": "nli", "claims_total": 0, "claims_supported": 0},
             )
@@ -144,6 +154,17 @@ class Faithfulness(BaseMetric):
             return MetricResult(
                 score=0.0,
                 reason="Empty answer",
+                metadata={"method": "simple_overlap"},
+            )
+
+        # Digits can change the meaning while leaving most words intact.
+        number_pattern = r"[+-]?\d+(?:[.,]\d+)*"
+        answer_numbers = set(re.findall(number_pattern, answer))
+        context_numbers = set(re.findall(number_pattern, context_text))
+        if not answer_numbers.issubset(context_numbers):
+            return MetricResult(
+                score=0.0,
+                reason="Word overlap fallback: answer contains a number absent from context",
                 metadata={"method": "simple_overlap"},
             )
 
