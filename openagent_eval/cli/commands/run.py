@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
+from typing import NoReturn
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.progress import (
     BarColumn,
     Progress,
@@ -30,6 +32,7 @@ from openagent_eval.exceptions import ConfigurationError
 from openagent_eval.reports.manager import ReportManager
 
 console = Console()
+err_console = Console(stderr=True)
 
 
 def run_command(
@@ -136,7 +139,10 @@ def run_command(
         disable=ctx.quiet,
     ) as progress:
         task = progress.add_task("Loading dataset...", total=None)
-        dataset_items = load_dataset_for_run(config)
+        try:
+            dataset_items = load_dataset_for_run(config)
+        except ConfigurationError as e:
+            _exit_with_error(e)
         total_items = len(dataset_items)
         progress.update(task, description=f"Loaded {total_items} items")
 
@@ -146,7 +152,10 @@ def run_command(
             total=total_items,
             completed=0,
         )
-        report = execute_evaluation(config, dataset_items)
+        try:
+            report = execute_evaluation(config, dataset_items)
+        except ConfigurationError as e:
+            _exit_with_error(e)
         progress.update(task, completed=total_items)
 
         progress.update(task, description="Generating report...")
@@ -175,6 +184,14 @@ def run_command(
         display_run_result(
             report, format_name, report_path, output_dir, verbose, format_file
         )
+
+
+def _exit_with_error(error: ConfigurationError) -> NoReturn:
+    """Print a short error instead of a traceback and exit with code 1."""
+    # Escape: provider messages contain "[openai]" and "[providers]", which Rich
+    # would otherwise treat as markup and drop.
+    err_console.print(f"[red]Error:[/red] {escape(error.message)}")
+    raise typer.Exit(code=1) from error
 
 
 def _apply_metrics_override(config: object, metrics_str: str) -> None:
