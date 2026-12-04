@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from openagent_eval.metrics.base import MetricResult
 from openagent_eval.metrics.generation.faithfulness import Faithfulness
 from openagent_eval.metrics.generation.relevancy import AnswerRelevancy
@@ -91,6 +93,53 @@ class TestFaithfulnessNLIIntegration:
         )
 
         assert result.score == 0.0
+
+    @pytest.mark.parametrize(
+        ("answer", "context", "contradicts"),
+        [
+            (
+                "The drug is safe for children.",
+                "The drug is not safe for children.",
+                True,
+            ),
+            (
+                "The drug isn't safe for children.",
+                "The drug is safe for children.",
+                True,
+            ),
+            ("You cannot cancel.", "You can cancel.", True),
+            ("The drug isn't safe.", "The drug is not safe.", False),
+            ("No, refunds are not available.", "Refunds are not available.", False),
+            (
+                "Refunds take 5 days.",
+                "Refunds take 5 days, but shipping is not refunded.",
+                False,
+            ),
+            (
+                "The drug is safe for adults.",
+                "The drug is not safe for children. The drug is safe for adults.",
+                False,
+            ),
+        ],
+    )
+    def test_overlap_detects_negation_mismatch(self, answer, context, contradicts):
+        result = Faithfulness()._evaluate_simple(answer, [context])
+
+        assert (result.score == 0.0) is contradicts
+
+    def test_overlap_fallback_warns_once(self):
+        metric = Faithfulness()
+        with (
+            patch.object(metric, "_evaluate_with_ragas", side_effect=ImportError),
+            patch.object(metric, "_evaluate_with_nli", side_effect=ImportError),
+            patch(
+                "openagent_eval.metrics.generation.faithfulness.logger.warning"
+            ) as warning,
+        ):
+            metric.evaluate(answer="Blue sky", contexts=["Blue sky"])
+            metric.evaluate(answer="Blue sky", contexts=["Blue sky"])
+
+        warning.assert_called_once()
 
     def test_overlap_rejects_numbers_missing_from_context(self):
         result = Faithfulness()._evaluate_simple(
