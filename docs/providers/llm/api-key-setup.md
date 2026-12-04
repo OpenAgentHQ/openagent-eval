@@ -72,8 +72,6 @@ llm:
 llm:
   provider: anthropic
   model: claude-sonnet-5-5
-  temperature: 0.0
-  max_tokens: 1024
 ```
 
 ### Gemini

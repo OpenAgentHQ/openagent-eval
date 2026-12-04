@@ -38,9 +38,9 @@ llm:
 |---------|------|---------|-------|
 | `provider` | `str` | — | Required. One of the names in the matrix. |
 | `model` | `str` | provider-specific | Model id, e.g. `gpt-4o-mini`, `claude-sonnet-5-5`. |
-| `temperature` | `float` | `0.0` | Range `0.0`–`2.0`. Use `0.0` for reproducible eval. |
+| `temperature` | `float` | `0.0` | Range `0.0`–`2.0`. Use `0.0` for reproducible eval. Ignored for Anthropic. |
 | `api_key` | `str \| null` | `null` | If omitted, read from the env var. Must be ≥ 10 chars if set. |
-| `max_tokens` | `int \| null` | provider-specific | Caps completion length. Anthropic requires it (default 4096). |
+| `max_tokens` | `int \| null` | provider-specific | Caps completion length. Anthropic requires it (default 16000). |
 
 ## Next steps
 
