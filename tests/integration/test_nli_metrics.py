@@ -120,6 +120,32 @@ class TestFaithfulnessNLIIntegration:
                 "The drug is not safe for children. The drug is safe for adults.",
                 False,
             ),
+            (
+                "The drug is safe for adults.",
+                "The drug is safe for adults and not safe for children.",
+                False,
+            ),
+            (
+                "The drug is safe for children.",
+                "The drug is safe for adults and not safe for children.",
+                True,
+            ),
+            (
+                "The drug is safe for adults.",
+                "The drug is not safe for children and safe for adults.",
+                False,
+            ),
+            (
+                "The drug is safe and not expensive.",
+                "The drug is not safe and not expensive.",
+                True,
+            ),
+            (
+                "Adults can take the drug.",
+                "Adults can take the drug safely every day after meals. "
+                "Children cannot take the drug.",
+                False,
+            ),
         ],
     )
     def test_overlap_detects_negation_mismatch(self, answer, context, contradicts):
