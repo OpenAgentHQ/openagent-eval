@@ -49,6 +49,7 @@ from openagent_eval.exceptions.provider import (
     ProviderExecutionError,
 )
 from openagent_eval.providers.base.llm import LLMProvider
+from openagent_eval.providers.base.retry import retry_with_backoff
 from openagent_eval.providers.llm._streaming import close_async_stream
 from openagent_eval.providers.models import LLMResponse, TokenUsage
 
@@ -141,7 +142,8 @@ class OpenAIProvider(LLMProvider):
                 provider_name=self.name,
             )
 
-        self._client = AsyncOpenAI(api_key=self._api_key)
+        # Keep retry ownership in the shared wrapper instead of multiplying SDK attempts.
+        self._client = AsyncOpenAI(api_key=self._api_key, max_retries=0)
         self._encoding: tiktoken.Encoding | None = None
 
     @property
@@ -204,6 +206,7 @@ class OpenAIProvider(LLMProvider):
             original_error=exc,
         ) from exc
 
+    @retry_with_backoff()
     async def generate(self, prompt: str, **kwargs: Any) -> str:
         """Generate a response from the OpenAI API.
 
@@ -306,6 +309,7 @@ class OpenAIProvider(LLMProvider):
                 original_error=e,
             ) from e
 
+    @retry_with_backoff()
     async def generate_with_usage(self, prompt: str, **kwargs: Any) -> LLMResponse:
         """Generate a response with detailed token usage information.
 

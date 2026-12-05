@@ -27,6 +27,7 @@ from openagent_eval.exceptions.provider import (
     ProviderExecutionError,
 )
 from openagent_eval.providers.base.llm import LLMProvider
+from openagent_eval.providers.base.retry import retry_with_backoff
 from openagent_eval.providers.models import LLMResponse, TokenUsage
 
 
@@ -209,6 +210,7 @@ class Ollama(LLMProvider):
             original_error=exc,
         ) from exc
 
+    @retry_with_backoff()
     async def generate(self, prompt: str, **kwargs: Any) -> str:
         """Generate a response from the Ollama model.
 
@@ -445,6 +447,7 @@ class Ollama(LLMProvider):
             latency_ms=latency_ms,
         )
 
+    @retry_with_backoff()
     async def generate_with_usage(self, prompt: str, **kwargs: Any) -> LLMResponse:
         """Generate text and return a full LLMResponse asynchronously.
 

@@ -27,6 +27,7 @@ from openagent_eval.exceptions.provider import (
     ProviderExecutionError,
 )
 from openagent_eval.providers.base.llm import LLMProvider
+from openagent_eval.providers.base.retry import retry_with_backoff
 from openagent_eval.providers.models import LLMResponse, TokenUsage
 
 
@@ -147,7 +148,8 @@ class Anthropic(LLMProvider):
                 provider_name="anthropic",
             )
 
-        self._client = anthropic.AsyncAnthropic(api_key=api_key)
+        # Keep retry ownership in the shared wrapper instead of multiplying SDK attempts.
+        self._client = anthropic.AsyncAnthropic(api_key=api_key, max_retries=0)
 
     @property
     def model_name(self) -> str | None:
@@ -223,6 +225,7 @@ class Anthropic(LLMProvider):
         response = await self.generate_with_usage(prompt, **kwargs)
         return response.content
 
+    @retry_with_backoff()
     async def generate_with_usage(self, prompt: str, **kwargs: Any) -> LLMResponse:
         """Generate a response with token usage and latency.
 
@@ -299,6 +302,7 @@ class Anthropic(LLMProvider):
         except Exception as e:
             self._raise_mapped_error(e)
 
+    @retry_with_backoff()
     async def get_token_count(self, text: str) -> int:
         """Count the number of tokens in the given text.
 
