@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
+import pytest
+
 from openagent_eval.cli.main import app
+from openagent_eval.exceptions.provider import ProviderError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -57,3 +61,32 @@ def test_run_shows_progress(runner: CliRunner, sample_config: Path) -> None:
 
     # Should show some output (progress or error)
     assert result.output is not None
+
+
+@pytest.mark.parametrize("command", ["run", "test"])
+def test_missing_llm_fails_with_short_error(
+    command: str,
+    runner: CliRunner,
+    sample_config: Path,
+    sample_dataset: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A provider that can't be built fails the command instead of passing."""
+    content = sample_config.read_text(encoding="utf-8")
+    sample_config.write_text(
+        content.replace("data/questions.json", str(sample_dataset)), encoding="utf-8"
+    )
+
+    def _missing_sdk(config: object) -> None:
+        raise ProviderError("Install openagent-eval[providers]", "openai")
+
+    monkeypatch.setattr("openagent_eval.core.engine.get_llm_provider", _missing_sdk)
+
+    result = runner.invoke(app, [command, str(sample_config)])
+
+    output = re.sub(r"\x1b\[[0-9;]*m", "", result.output)  # CI forces colors on
+    assert result.exit_code == 1
+    # Rich would drop the bracketed parts if they weren't escaped.
+    assert "[openai]" in output
+    assert "[providers]" in output
+    assert "Traceback" not in output

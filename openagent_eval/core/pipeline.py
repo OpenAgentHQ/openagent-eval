@@ -127,7 +127,7 @@ class Pipeline:
             )
 
             # 3. Metrics
-            metrics, metric_errors = self._run_metrics(
+            metrics, metric_errors, metric_methods = self._run_metrics(
                 item,
                 answer,
                 contexts,
@@ -155,6 +155,7 @@ class Pipeline:
                 contexts=contexts,
                 metrics=metrics,
                 metadata={
+                    **item.get("metadata", {}),
                     "latency_ms": latency_ms,
                     "prompt_tokens": token_usage.prompt_tokens if token_usage else None,
                     "completion_tokens": token_usage.completion_tokens
@@ -163,7 +164,7 @@ class Pipeline:
                     "total_tokens": token_usage.total_tokens if token_usage else None,
                     "estimated_cost_usd": item_cost_usd,
                     "metric_errors": metric_errors,
-                    **item.get("metadata", {}),
+                    "metric_methods": metric_methods,
                 },
             )
         except Exception as e:  # pragma: no cover - defensive boundary
@@ -282,14 +283,10 @@ class Pipeline:
         if self._llm is None:
             return "", None, None
 
-        try:
-            response = await self._llm.generate_with_usage(
-                prompt, ground_truth=ground_truth
-            )
-            return response.content, response.usage, response.latency_ms
-        except Exception:
-            # Generation failure -> empty answer; metrics will report accordingly.
-            return "", None, None
+        response = await self._llm.generate_with_usage(
+            prompt, ground_truth=ground_truth
+        )
+        return response.content, response.usage, response.latency_ms
 
     def _run_metrics(
         self,
@@ -298,15 +295,15 @@ class Pipeline:
         contexts: list[str],
         latency_ms: float | None,
         token_usage: Any | None,
-    ) -> tuple[dict[str, float], dict[str, str]]:
+    ) -> tuple[dict[str, float], dict[str, str], dict[str, str]]:
         """Run every configured metric and collect scores.
 
         Returns:
-            A tuple of ``(metrics, metric_errors)`` where ``metric_errors`` maps
-            metric name -> error message for any metric that raised.
+            Scores, errors, and scoring methods keyed by metric name.
         """
         scores: dict[str, float] = {}
         errors: dict[str, str] = {}
+        methods: dict[str, str] = {}
 
         prompt_tokens = token_usage.prompt_tokens if token_usage else 0
         completion_tokens = token_usage.completion_tokens if token_usage else 0
@@ -336,11 +333,14 @@ class Pipeline:
                     **traces,
                 )
                 scores[name] = result.score
+                method = result.metadata.get("method")
+                if isinstance(method, str):
+                    methods[name] = method
             except Exception as e:
                 scores[name] = 0.0
                 errors[name] = str(e)
 
-        return scores, errors
+        return scores, errors, methods
 
     # ------------------------------------------------------------------ #
     # Helpers                                                             #

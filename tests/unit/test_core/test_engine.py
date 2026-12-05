@@ -12,6 +12,7 @@ from openagent_eval.core.executor import Executor
 from openagent_eval.core.pipeline import EvaluationResult, Pipeline, PipelineResult
 from openagent_eval.core.registry import Registry
 from openagent_eval.exceptions import PluginNotFoundError
+from openagent_eval.exceptions.provider import ProviderError
 
 if TYPE_CHECKING:
     from openagent_eval.config.models import Config
@@ -134,6 +135,19 @@ class TestEngine:
         assert isinstance(engine.registry, Registry)
         assert isinstance(engine.executor, Executor)
         assert isinstance(engine.pipeline, Pipeline)
+
+    def test_init_raises_when_llm_cannot_be_built(
+        self, sample_config: Config, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A missing LLM must not produce a run that scores empty answers."""
+
+        def _missing_sdk(config: object) -> None:
+            raise ImportError("No module named 'openai'")
+
+        monkeypatch.setattr("openagent_eval.core.engine.get_llm_provider", _missing_sdk)
+
+        with pytest.raises(ProviderError, match="No module named 'openai'"):
+            Engine(sample_config)
 
     @pytest.mark.asyncio
     async def test_run(self, sample_config: Config, sample_dataset: list[dict]) -> None:

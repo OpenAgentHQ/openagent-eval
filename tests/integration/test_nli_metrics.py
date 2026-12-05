@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from openagent_eval.metrics.base import MetricResult
 from openagent_eval.metrics.generation.faithfulness import Faithfulness
 from openagent_eval.metrics.generation.relevancy import AnswerRelevancy
@@ -76,6 +78,103 @@ class TestFaithfulnessNLIIntegration:
             assert result.score > 0.0
             assert result.metadata["method"] == "simple_overlap"
 
+    def test_overlap_treats_range_endpoints_as_positive(self):
+        result = Faithfulness()._evaluate_simple(
+            "The program ran from 2020 to 2021.",
+            ["The program ran from 2020-2021."],
+        )
+
+        assert result.score > 0.0
+
+    def test_overlap_distinguishes_negative_numbers(self):
+        result = Faithfulness()._evaluate_simple(
+            "The temperature was -5 degrees.",
+            ["The temperature was 5 degrees."],
+        )
+
+        assert result.score == 0.0
+
+    @pytest.mark.parametrize(
+        ("answer", "context", "contradicts"),
+        [
+            (
+                "The drug is safe for children.",
+                "The drug is not safe for children.",
+                True,
+            ),
+            (
+                "The drug isn't safe for children.",
+                "The drug is safe for children.",
+                True,
+            ),
+            ("You cannot cancel.", "You can cancel.", True),
+            ("The drug isn't safe.", "The drug is not safe.", False),
+            ("No, refunds are not available.", "Refunds are not available.", False),
+            (
+                "Refunds take 5 days.",
+                "Refunds take 5 days, but shipping is not refunded.",
+                False,
+            ),
+            (
+                "The drug is safe for adults.",
+                "The drug is not safe for children. The drug is safe for adults.",
+                False,
+            ),
+            (
+                "The drug is safe for adults.",
+                "The drug is safe for adults and not safe for children.",
+                False,
+            ),
+            (
+                "The drug is safe for children.",
+                "The drug is safe for adults and not safe for children.",
+                True,
+            ),
+            (
+                "The drug is safe for adults.",
+                "The drug is not safe for children and safe for adults.",
+                False,
+            ),
+            (
+                "The drug is safe and not expensive.",
+                "The drug is not safe and not expensive.",
+                True,
+            ),
+            (
+                "Adults can take the drug.",
+                "Adults can take the drug safely every day after meals. "
+                "Children cannot take the drug.",
+                False,
+            ),
+        ],
+    )
+    def test_overlap_detects_negation_mismatch(self, answer, context, contradicts):
+        result = Faithfulness()._evaluate_simple(answer, [context])
+
+        assert (result.score == 0.0) is contradicts
+
+    def test_overlap_fallback_warns_once(self):
+        metric = Faithfulness()
+        with (
+            patch.object(metric, "_evaluate_with_ragas", side_effect=ImportError),
+            patch.object(metric, "_evaluate_with_nli", side_effect=ImportError),
+            patch(
+                "openagent_eval.metrics.generation.faithfulness.logger.warning"
+            ) as warning,
+        ):
+            metric.evaluate(answer="Blue sky", contexts=["Blue sky"])
+            metric.evaluate(answer="Blue sky", contexts=["Blue sky"])
+
+        warning.assert_called_once()
+
+    def test_overlap_rejects_numbers_missing_from_context(self):
+        result = Faithfulness()._evaluate_simple(
+            "The refund window is 90 days.",
+            ["The refund window is 30 days."],
+        )
+
+        assert result.score == 0.0
+
     @patch(
         "openagent_eval.metrics.generation.faithfulness.Faithfulness._evaluate_with_ragas"
     )
@@ -84,7 +183,7 @@ class TestFaithfulnessNLIIntegration:
         mock_ragas.side_effect = ImportError("No ragas")
 
         with (
-            patch("openagent_eval.metrics.nli.NLIJudge") as mock_judge,
+            patch("openagent_eval.metrics.nli.judge.get_default_judge") as mock_judge,
             patch("openagent_eval.metrics.nli.ClaimExtractor") as mock_extractor,
             patch("openagent_eval.metrics.nli.EvidenceFinder") as mock_finder,
         ):
@@ -168,7 +267,7 @@ class TestAnswerRelevancyNLIIntegration:
         """Test NLI fallback path when Ragas unavailable."""
         mock_ragas.side_effect = ImportError("No ragas")
 
-        with patch("openagent_eval.metrics.nli.NLIJudge") as mock_judge:
+        with patch("openagent_eval.metrics.nli.judge.get_default_judge") as mock_judge:
             mock_judge_instance = MagicMock()
             mock_judge_instance._model_name = "test-model"
             mock_judge_instance.evaluate.return_value = NLIResult(

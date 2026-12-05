@@ -41,9 +41,9 @@ MODEL_OPTIONS = {
         ("gpt-3.5-turbo", "GPT-3.5 Turbo (legacy)"),
     ],
     "anthropic": [
-        ("claude-sonnet-4-20250514", "Claude Sonnet (recommended)"),
-        ("claude-3-5-haiku-20241022", "Claude 3.5 Haiku (fast)"),
-        ("claude-3-opus-20240229", "Claude 3 Opus (powerful)"),
+        ("claude-sonnet-5-5", "Claude Sonnet 5.5 (recommended)"),
+        ("claude-haiku-5-5", "Claude Haiku 5.5 (fast)"),
+        ("claude-opus-5-5", "Claude Opus 5.5 (powerful)"),
     ],
     "gemini": [
         ("gemini-1.5-pro", "Gemini 1.5 Pro (recommended)"),

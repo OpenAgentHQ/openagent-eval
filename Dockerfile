@@ -17,17 +17,10 @@ WORKDIR /app
 # Copy project manifest files (README.md is required by hatchling metadata)
 COPY pyproject.toml uv.lock* README.md ./
 
-# Install core dependencies first (cached layer — only re-runs when this
-# line changes). These mirror the base `dependencies` in pyproject.toml.
-# To include all extras instead, use: uv pip install --system --all-extras .
-RUN uv pip install --system --no-cache \
-    "typer>=0.12.0" \
-    "rich>=13.0.0" \
-    "pydantic>=2.0.0" \
-    "pyyaml>=6.0" \
-    "loguru>=0.7.0" \
-    "jinja2>=3.1.0" \
-    "httpx>=0.27.0"
+# Install the base `dependencies` from pyproject.toml first (cached layer — only
+# re-runs when the files copied above change).
+# To include all extras instead, add: --all-extras
+RUN uv pip install --system --no-cache -r pyproject.toml
 
 # Copy source code into the image
 COPY openagent_eval/ /app/openagent_eval/
@@ -50,13 +43,15 @@ COPY --from=builder /bin/uvx /bin/uvx
 # Copy installed Python packages from builder
 COPY --from=builder /usr/local/lib/python3.11/site-packages/ /usr/local/lib/python3.11/site-packages/
 
+# Copy the `oaeval` console script, which lives outside site-packages
+COPY --from=builder /usr/local/bin/oaeval /usr/local/bin/oaeval
+
 # Copy application source code
 COPY --from=builder /app/openagent_eval/ /app/openagent_eval/
 
 # -------------------------------------------------------
 # Entry point
 # -------------------------------------------------------
-# `oaeval` console script is installed system-wide in site-packages
 ENTRYPOINT ["oaeval"]
 
 # -------------------------------------------------------
@@ -71,5 +66,5 @@ ENTRYPOINT ["oaeval"]
 LABEL \
     org.opencontainers.image.title="openagent-eval" \
     org.opencontainers.image.description="CLI framework for evaluating RAG systems and AI Agents" \
-    org.opencontainers.image.version="0.4.10" \
+    org.opencontainers.image.version="0.4.11" \
     org.opencontainers.image.source="https://github.com/vellore-ws/openagent-eval"

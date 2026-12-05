@@ -6,6 +6,7 @@ import sys
 import types
 
 import pytest
+from loguru import logger
 
 from openagent_eval.metrics.generation.hallucination import HallucinationDetection
 
@@ -21,7 +22,10 @@ class _FakeHallucinationMetric:
         self.threshold = threshold
         self.score = 0.0
 
-    def measure(self, test_case: object) -> None:  # noqa: ARG002 - signature parity
+    def measure(self, test_case: object) -> None:
+        # DeepEval rejects test cases without ``context``.
+        if not getattr(test_case, "context", None):
+            raise ValueError("'context' cannot be None")
         # Simulate DeepEval reporting a fully faithful answer as 0.0.
         self.score = 0.0
 
@@ -92,3 +96,45 @@ def test_simple_fallback_unsupported_words_score_above_zero() -> None:
         contexts=["Python is a programming language."],
     )
     assert result.score > 0.0
+
+
+@pytest.fixture
+def no_deepeval(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make importing deepeval fail, so the word-coverage fallback runs."""
+    monkeypatch.setitem(sys.modules, "deepeval", None)
+    monkeypatch.setitem(sys.modules, "deepeval.metrics", None)
+
+
+@pytest.mark.parametrize(
+    ("answer", "context"),
+    [
+        ("The drug is safe for children.", "The drug is not safe for children."),
+        ("The drug is not safe for children.", "The drug is safe for children."),
+    ],
+)
+def test_fallback_flags_negated_answer(
+    no_deepeval: None, answer: str, context: str
+) -> None:
+    """An answer that flips a negation used to score 0.0 (no hallucination)."""
+    result = HallucinationDetection().evaluate(answer=answer, contexts=[context])
+
+    assert result.score == 1.0
+    assert "negation" in result.reason
+
+
+def test_fallback_is_labelled_approximate_and_warns_once(no_deepeval: None) -> None:
+    """Word coverage must not be presented as a hallucinated-claims rate."""
+    messages: list[str] = []
+    handler_id = logger.add(messages.append, level="WARNING", format="{message}")
+    try:
+        metric = HallucinationDetection()
+        for _ in range(2):
+            result = metric.evaluate(
+                answer="Python is a language.", contexts=["Python is a language."]
+            )
+    finally:
+        logger.remove(handler_id)
+
+    assert result.score == 0.0
+    assert result.reason.startswith("Approximate")
+    assert len([m for m in messages if "approximate word coverage" in m]) == 1

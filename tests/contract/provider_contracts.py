@@ -12,7 +12,7 @@ import pytest
 
 from openagent_eval.providers.base.llm import LLMProvider
 from openagent_eval.providers.base.retriever import Retriever
-from openagent_eval.providers.models import Document
+from openagent_eval.providers.models import Document, LLMResponse
 
 
 class LLMProviderContract:
@@ -34,6 +34,13 @@ class LLMProviderContract:
     async def test_generate_returns_text(self, provider: LLMProvider) -> None:
         result = await provider.generate("contract test")
         assert isinstance(result, str)
+
+    async def test_generate_with_usage_returns_response(
+        self, provider: LLMProvider
+    ) -> None:
+        # The pipeline calls this method with ground_truth, not generate().
+        result = await provider.generate_with_usage("contract test", ground_truth="x")
+        assert isinstance(result, LLMResponse)
 
     async def test_token_count_is_non_negative(self, provider: LLMProvider) -> None:
         count = await provider.get_token_count("contract test")
