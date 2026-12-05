@@ -1,0 +1,54 @@
+# Changelog Workflow for OpenAgent Eval
+# Fails a PR that adds no CHANGELOG.md entry naming the PR author
+
+name: Changelog
+
+on:
+  pull_request:
+    # edited: rerun when a PR is retargeted to another base branch
+    types: [opened, synchronize, reopened, edited]
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    name: Changelog entry
+    runs-on: ubuntu-latest
+    # Bots can't write entries, and release PRs move existing ones.
+    if: >-
+      github.event.pull_request.user.type != 'Bot' &&
+      !(startsWith(github.head_ref, 'release/') &&
+        github.event.pull_request.head.repo.full_name == github.repository)
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Require an entry that names the PR author
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          # HEAD is the PR merged into its base, so HEAD^1 is the base branch.
+          # Prints one line per entry, joining indented continuation lines.
+          entries() {
+            git show "$1:CHANGELOG.md" | tr -d '\r' | awk '
+              function flush() { if (item != "") print item; item = "" }
+              /^## / { flush(); unreleased = /^## \[Unreleased\]/; next }
+              !unreleased { next }
+              /^[-*] / { flush(); item = $0; next }
+              /^[ \t]+[^ \t]/ && item != "" { sub(/^[ \t]+/, ""); item = item " " $0; next }
+              { flush() }
+              END { flush() }' | LC_ALL=C sort
+          }
+          entries HEAD^1 > "$RUNNER_TEMP/base"
+          entries HEAD > "$RUNNER_TEMP/head"
+          LC_ALL=C comm -13 "$RUNNER_TEMP/base" "$RUNNER_TEMP/head" > "$RUNNER_TEMP/added"
+
+          if ! grep -qiE "\(@${AUTHOR}\)[[:space:]]*$" "$RUNNER_TEMP/added"; then
+            echo "::error file=CHANGELOG.md::Add a line under '## [Unreleased]' describing this change and ending with (@${AUTHOR})."
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/added"

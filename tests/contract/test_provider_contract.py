@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Iterator
 
 import pytest
 
 from openagent_eval.providers.base.llm import LLMProvider
 from openagent_eval.providers.base.retriever import Retriever
+from openagent_eval.providers.factory import _LLM_PROVIDERS, _resolve
 from openagent_eval.providers.llm.mock import MockLLMProvider
 from openagent_eval.providers.retrievers.mock import MockRetriever
 from tests.contract.provider_contracts import LLMProviderContract, RetrieverContract
@@ -23,3 +25,12 @@ class TestMockRetrieverContract(RetrieverContract):
     @pytest.fixture
     def retriever(self) -> Iterator[Retriever]:
         yield MockRetriever()
+
+
+@pytest.mark.parametrize("name", sorted(_LLM_PROVIDERS))
+def test_llm_provider_implements_generate_with_usage(name: str) -> None:
+    """The pipeline needs this method, but the LLMProvider ABC doesn't declare it."""
+    provider_cls = _resolve(_LLM_PROVIDERS[name])
+    assert inspect.iscoroutinefunction(
+        getattr(provider_cls, "generate_with_usage", None)
+    )

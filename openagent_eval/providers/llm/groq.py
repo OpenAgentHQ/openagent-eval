@@ -12,7 +12,11 @@ from __future__ import annotations
 
 import os
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+    from typing import NoReturn
 
 try:
     import groq
@@ -26,6 +30,7 @@ from openagent_eval.exceptions.provider import (
 )
 from openagent_eval.providers.base.llm import LLMProvider
 from openagent_eval.providers.base.retry import retry_with_backoff
+from openagent_eval.providers.llm._streaming import close_async_stream
 from openagent_eval.providers.models import LLMResponse, TokenUsage
 
 
@@ -149,7 +154,7 @@ class Groq(LLMProvider):
             )
 
         try:
-            # Disable SDK-level retries so @retry_with_backoff solely controls attempts and backoff.
+            # Keep retry ownership in the shared wrapper instead of multiplying SDK attempts.
             self.client = groq.AsyncGroq(api_key=api_key, max_retries=0)
         except Exception as e:
             raise ProviderConnectionError(
@@ -162,6 +167,53 @@ class Groq(LLMProvider):
     def model_name(self) -> str | None:
         """Return the configured Groq model identifier."""
         return self.model
+
+    def _build_request_params(self, prompt: str, **kwargs: Any) -> dict[str, Any]:
+        """Build Groq chat completion request parameters."""
+        request_params: dict[str, Any] = {
+            "model": kwargs.get("model", self.model),
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": kwargs.get("temperature", self.temperature),
+        }
+        if "max_tokens" in kwargs:
+            request_params["max_tokens"] = kwargs["max_tokens"]
+        elif self.max_tokens is not None:
+            request_params["max_tokens"] = self.max_tokens
+        return request_params
+
+    @staticmethod
+    def _raise_mapped_error(exc: Exception) -> NoReturn:
+        """Translate Groq SDK exceptions into provider hierarchy."""
+        if isinstance(exc, groq.APIConnectionError):
+            raise ProviderConnectionError(
+                message=f"Failed to connect to Groq API: {exc!s}",
+                provider_name="groq",
+                original_error=exc,
+            ) from exc
+        if isinstance(exc, groq.APITimeoutError):
+            raise ProviderConnectionError(
+                message=f"Request to Groq API timed out: {exc!s}",
+                provider_name="groq",
+                original_error=exc,
+            ) from exc
+        if isinstance(exc, groq.APIStatusError):
+            raise ProviderExecutionError(
+                message=f"Groq API error: {exc!s}",
+                provider_name="groq",
+                original_error=exc,
+                details={"status_code": exc.status_code, "response": str(exc.response)},
+            ) from exc
+        if isinstance(exc, groq.AuthenticationError):
+            raise ProviderConnectionError(
+                message=f"Groq authentication failed: {exc!s}",
+                provider_name="groq",
+                original_error=exc,
+            ) from exc
+        raise ProviderExecutionError(
+            message=f"Unexpected error during Groq generation: {exc!s}",
+            provider_name="groq",
+            original_error=exc,
+        ) from exc
 
     @retry_with_backoff()
     async def generate(self, prompt: str, **kwargs: Any) -> str:
@@ -184,17 +236,7 @@ class Groq(LLMProvider):
             ProviderConnectionError: If the connection to Groq fails.
             ProviderExecutionError: If the API request fails or returns an error.
         """
-        # Build request parameters
-        request_params: dict[str, Any] = {
-            "model": kwargs.get("model", self.model),
-            "messages": [{"role": "user", "content": prompt}],
-            "temperature": kwargs.get("temperature", self.temperature),
-        }
-
-        if "max_tokens" in kwargs:
-            request_params["max_tokens"] = kwargs["max_tokens"]
-        elif self.max_tokens is not None:
-            request_params["max_tokens"] = self.max_tokens
+        request_params = self._build_request_params(prompt, **kwargs)
 
         try:
             response = await self.client.chat.completions.create(**request_params)
@@ -211,37 +253,42 @@ class Groq(LLMProvider):
 
             return content
 
-        except groq.APIConnectionError as e:
-            raise ProviderConnectionError(
-                message=f"Failed to connect to Groq API: {str(e)}",
-                provider_name="groq",
-                original_error=e,
-            ) from e
-        except groq.APITimeoutError as e:
-            raise ProviderConnectionError(
-                message=f"Request to Groq API timed out: {str(e)}",
-                provider_name="groq",
-                original_error=e,
-            ) from e
-        except groq.APIStatusError as e:
-            raise ProviderExecutionError(
-                message=f"Groq API error: {str(e)}",
-                provider_name="groq",
-                original_error=e,
-                details={"status_code": e.status_code, "response": str(e.response)},
-            ) from e
-        except groq.AuthenticationError as e:
-            raise ProviderConnectionError(
-                message=f"Groq authentication failed: {str(e)}",
-                provider_name="groq",
-                original_error=e,
-            ) from e
+        except (ProviderConnectionError, ProviderExecutionError):
+            raise
         except Exception as e:
-            raise ProviderExecutionError(
-                message=f"Unexpected error during Groq generation: {str(e)}",
-                provider_name="groq",
-                original_error=e,
-            ) from e
+            self._raise_mapped_error(e)
+
+    async def generate_stream(self, prompt: str, **kwargs: Any) -> AsyncIterator[str]:
+        """Stream generated text chunks from Groq's Chat Completions API.
+
+        Args:
+            prompt: The input prompt to send to the LLM.
+            **kwargs: Additional generation parameters (same as :meth:`generate`).
+
+        Yields:
+            Non-empty text delta strings as they arrive.
+
+        Raises:
+            ProviderConnectionError: If connection or authentication fails.
+            ProviderExecutionError: If the API request fails.
+        """
+        request_params = self._build_request_params(prompt, **kwargs)
+        request_params["stream"] = True
+
+        stream: Any = None
+        try:
+            stream = await self.client.chat.completions.create(**request_params)
+            async for chunk in stream:
+                if chunk.choices:
+                    delta = chunk.choices[0].delta.content
+                    if delta:
+                        yield delta
+        except (ProviderConnectionError, ProviderExecutionError):
+            raise
+        except Exception as e:
+            self._raise_mapped_error(e)
+        finally:
+            await close_async_stream(stream)
 
     @retry_with_backoff()
     async def generate_with_usage(self, prompt: str, **kwargs: Any) -> LLMResponse:

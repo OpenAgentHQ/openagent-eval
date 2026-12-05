@@ -10,7 +10,11 @@ from __future__ import annotations
 
 import os
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+    from typing import NoReturn
 
 try:
     import anthropic
@@ -24,7 +28,7 @@ from openagent_eval.exceptions.provider import (
 )
 from openagent_eval.providers.base.llm import LLMProvider
 from openagent_eval.providers.base.retry import retry_with_backoff
-from openagent_eval.providers.models import TokenUsage
+from openagent_eval.providers.models import LLMResponse, TokenUsage
 
 
 class Anthropic(LLMProvider):
@@ -46,7 +50,7 @@ class Anthropic(LLMProvider):
         description: Human-readable provider description.
         api_key: Anthropic API key for authentication.
         model: Model identifier to use for generation.
-        temperature: Temperature parameter for generation (0.0-1.0).
+        temperature: Accepted for config compatibility; not sent to the API.
         max_tokens: Maximum tokens to generate in response.
 
     Example:
@@ -57,9 +61,8 @@ class Anthropic(LLMProvider):
         async def main():
             provider = Anthropic(
                 api_key="your-api-key",
-                model="claude-sonnet-4-20250514",
-                temperature=0.7,
-                max_tokens=1000,
+                model="claude-sonnet-5-5",
+                max_tokens=16000,
             )
 
             response = await provider.generate("What is RAG?")
@@ -79,9 +82,9 @@ class Anthropic(LLMProvider):
         self,
         config: Any | None = None,
         api_key: str | None = None,
-        model: str = "claude-sonnet-4-20250514",
+        model: str = "claude-sonnet-5-5",
         temperature: float = 0.0,
-        max_tokens: int = 4096,
+        max_tokens: int = 16000,
     ) -> None:
         """Initialize the Anthropic provider.
 
@@ -90,10 +93,12 @@ class Anthropic(LLMProvider):
             api_key: Anthropic API key. If not provided, falls back to
                 ANTHROPIC_API_KEY environment variable.
             model: Model identifier for generation.
-                Defaults to "claude-sonnet-4-20250514".
-            temperature: Temperature for generation (0.0-1.0). Defaults to 0.0.
+                Defaults to "claude-sonnet-5-5".
+            temperature: Accepted for config compatibility but not sent: current
+                Claude models and anthropic SDK 2.x reject it.
             max_tokens: Maximum tokens to generate. The Anthropic Messages API
-                requires this field, so it defaults to 4096 (not None).
+                requires this field, so it defaults to 16000 (not None). Thinking
+                tokens count towards it.
 
         Raises:
             ProviderConnectionError: If API key is not provided or found
@@ -143,7 +148,7 @@ class Anthropic(LLMProvider):
                 provider_name="anthropic",
             )
 
-        # Disable SDK-level retries so @retry_with_backoff solely controls attempts and backoff.
+        # Keep retry ownership in the shared wrapper instead of multiplying SDK attempts.
         self._client = anthropic.AsyncAnthropic(api_key=api_key, max_retries=0)
 
     @property
@@ -151,7 +156,52 @@ class Anthropic(LLMProvider):
         """Return the configured Anthropic model identifier."""
         return self.model
 
-    @retry_with_backoff()
+    def _build_request_params(self, prompt: str, **kwargs: Any) -> dict[str, Any]:
+        """Build Messages API request parameters."""
+        params: dict[str, Any] = {
+            "model": kwargs.get("model", self.model),
+            "messages": [{"role": "user", "content": prompt}],
+        }
+        if "max_tokens" in kwargs:
+            params["max_tokens"] = kwargs["max_tokens"]
+        elif self.max_tokens is not None:
+            params["max_tokens"] = self.max_tokens
+        return params
+
+    @staticmethod
+    def _raise_mapped_error(exc: Exception) -> NoReturn:
+        """Translate Anthropic SDK exceptions into provider hierarchy."""
+        if isinstance(exc, anthropic.APIConnectionError):
+            raise ProviderConnectionError(
+                message=f"Failed to connect to Anthropic API: {exc}",
+                provider_name="anthropic",
+                original_error=exc,
+            ) from exc
+        if isinstance(exc, anthropic.APITimeoutError):
+            raise ProviderConnectionError(
+                message=f"Request to Anthropic API timed out: {exc}",
+                provider_name="anthropic",
+                original_error=exc,
+            ) from exc
+        if isinstance(exc, anthropic.APIStatusError):
+            raise ProviderExecutionError(
+                message=f"Anthropic API error ({exc.status_code}): {exc.message}",
+                provider_name="anthropic",
+                original_error=exc,
+                details={"status_code": exc.status_code, "request_id": exc.request_id},
+            ) from exc
+        if isinstance(exc, anthropic.APIError):
+            raise ProviderExecutionError(
+                message=f"Anthropic API error: {exc}",
+                provider_name="anthropic",
+                original_error=exc,
+            ) from exc
+        raise ProviderExecutionError(
+            message=f"Anthropic API error: {exc}",
+            provider_name="anthropic",
+            original_error=exc,
+        ) from exc
+
     async def generate(self, prompt: str, **kwargs: Any) -> str:
         """Generate a response from the LLM.
 
@@ -161,7 +211,6 @@ class Anthropic(LLMProvider):
         Args:
             prompt: The input prompt to send to the LLM.
             **kwargs: Additional generation parameters:
-                - temperature (float): Override default temperature.
                 - max_tokens (int): Override default max tokens.
                 - model (str): Override default model for this request.
 
@@ -173,74 +222,85 @@ class Anthropic(LLMProvider):
             ProviderExecutionError: If the API request fails or returns
                 an error.
         """
-        start_time = time.time()
+        response = await self.generate_with_usage(prompt, **kwargs)
+        return response.content
 
-        # Build request parameters
-        params: dict[str, Any] = {
-            "model": kwargs.get("model", self.model),
-            "messages": [{"role": "user", "content": prompt}],
-            "temperature": kwargs.get("temperature", self.temperature),
-        }
+    @retry_with_backoff()
+    async def generate_with_usage(self, prompt: str, **kwargs: Any) -> LLMResponse:
+        """Generate a response with token usage and latency.
 
-        if "max_tokens" in kwargs:
-            params["max_tokens"] = kwargs["max_tokens"]
-        elif self.max_tokens is not None:
-            params["max_tokens"] = self.max_tokens
+        Args:
+            prompt: The input prompt to send to the LLM.
+            **kwargs: Additional generation parameters (same as :meth:`generate`).
+
+        Returns:
+            LLMResponse with the text, model, token usage and latency.
+
+        Raises:
+            ProviderConnectionError: If the connection to Anthropic fails.
+            ProviderExecutionError: If the API request fails or returns no text.
+        """
+        params = self._build_request_params(prompt, **kwargs)
+        start_time = time.monotonic()
 
         try:
             response = await self._client.messages.create(**params)
+        except Exception as e:
+            self._raise_mapped_error(e)
 
-            # Extract content from the response
-            content_blocks = response.content
-            if not content_blocks:
-                raise ProviderExecutionError(
-                    message="No content returned from Anthropic API",
-                    provider_name="anthropic",
-                )
-
-            # Concatenate all text blocks
-            content = "".join(
-                block.text for block in content_blocks if block.type == "text"
-            )
-
-            # Track token usage
-            TokenUsage(
-                prompt_tokens=response.usage.input_tokens,
-                completion_tokens=response.usage.output_tokens,
-                total_tokens=(
-                    response.usage.input_tokens + response.usage.output_tokens
+        latency_ms = (time.monotonic() - start_time) * 1000
+        content = "".join(
+            block.text for block in response.content if block.type == "text"
+        )
+        if not content:
+            # A refusal, or thinking that used up max_tokens. Scoring it as an
+            # empty answer would hide the failure.
+            raise ProviderExecutionError(
+                message=(
+                    "No content returned from Anthropic API "
+                    f"(stop_reason: {response.stop_reason})"
                 ),
+                provider_name=self.name,
             )
 
-            (time.time() - start_time) * 1000
+        usage = response.usage
+        return LLMResponse(
+            content=content,
+            model=params["model"],
+            usage=TokenUsage(
+                prompt_tokens=usage.input_tokens,
+                completion_tokens=usage.output_tokens,
+                total_tokens=usage.input_tokens + usage.output_tokens,
+            ),
+            provider=self.name,
+            latency_ms=latency_ms,
+        )
 
-            return content
+    async def generate_stream(self, prompt: str, **kwargs: Any) -> AsyncIterator[str]:
+        """Stream generated text chunks from Anthropic's Messages API.
 
-        except anthropic.APIConnectionError as e:
-            raise ProviderConnectionError(
-                message=f"Failed to connect to Anthropic API: {e}",
-                provider_name="anthropic",
-                original_error=e,
-            ) from e
-        except anthropic.APITimeoutError as e:
-            raise ProviderConnectionError(
-                message=f"Request to Anthropic API timed out: {e}",
-                provider_name="anthropic",
-                original_error=e,
-            ) from e
-        except anthropic.APIStatusError as e:
-            raise ProviderExecutionError(
-                message=f"Anthropic API error ({e.status_code}): {e.message}",
-                provider_name="anthropic",
-                original_error=e,
-                details={"status_code": e.status_code, "request_id": e.request_id},
-            ) from e
-        except anthropic.APIError as e:
-            raise ProviderExecutionError(
-                message=f"Anthropic API error: {e}",
-                provider_name="anthropic",
-                original_error=e,
-            ) from e
+        Args:
+            prompt: The input prompt to send to the LLM.
+            **kwargs: Additional generation parameters (same as :meth:`generate`).
+
+        Yields:
+            Non-empty text delta strings from ``stream.text_stream``.
+
+        Raises:
+            ProviderConnectionError: If the connection to Anthropic fails.
+            ProviderExecutionError: If the API request fails or returns an error.
+        """
+        params = self._build_request_params(prompt, **kwargs)
+
+        try:
+            async with self._client.messages.stream(**params) as stream:
+                async for text in stream.text_stream:
+                    if text:
+                        yield text
+        except (ProviderConnectionError, ProviderExecutionError):
+            raise
+        except Exception as e:
+            self._raise_mapped_error(e)
 
     @retry_with_backoff()
     async def get_token_count(self, text: str) -> int:

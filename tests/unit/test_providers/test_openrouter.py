@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -287,3 +289,150 @@ class TestOpenRouterGenerateWithUsage:
         assert result.usage.prompt_tokens == 5
         assert result.usage.completion_tokens == 10
         assert result.usage.total_tokens == 15
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "message_payload",
+        [
+            {"content": None},
+            {"content": [{"type": "text", "text": "part"}]},
+            {"content": 123},
+            {},
+        ],
+    )
+    async def test_generate_with_usage_non_string_content_raises(
+        self,
+        provider_with_key: OpenRouter,
+        mock_httpx_client,
+        message_payload: dict,
+    ):
+        """generate_with_usage() rejects null or non-string content instead of str()."""
+        mock_response = _make_response(
+            status_code=200,
+            json_data={"choices": [{"message": message_payload}]},
+            text='{"choices": [...]}',
+        )
+        mock_httpx_client.post = AsyncMock(return_value=mock_response)
+
+        with pytest.raises(ProviderExecutionError, match="Invalid or missing content"):
+            await provider_with_key.generate_with_usage("Test prompt")
+
+    @pytest.mark.asyncio
+    async def test_generate_with_usage_empty_string_content_allowed(
+        self, provider_with_key: OpenRouter, mock_httpx_client
+    ):
+        """generate_with_usage() accepts valid empty string content."""
+        from openagent_eval.providers.models import LLMResponse
+
+        mock_response = _make_response(
+            status_code=200,
+            json_data={"choices": [{"message": {"content": ""}}]},
+            text='{"choices": [{"message": {"content": ""}}]}',
+        )
+        mock_httpx_client.post = AsyncMock(return_value=mock_response)
+
+        result = await provider_with_key.generate_with_usage("Test prompt")
+        assert isinstance(result, LLMResponse)
+        assert result.content == ""
+
+
+# ---------------------------------------------------------------------------
+# Transport mode and stream completion (#391, #392)
+# ---------------------------------------------------------------------------
+_PARTIAL_EVENT = 'data: {"choices":[{"delta":{"content":"partial"}}]}\n\n'
+_DONE_EVENT = "data: [DONE]\n\n"
+
+
+@pytest.fixture
+def openrouter_transport(monkeypatch: pytest.MonkeyPatch):
+    """Serve JSON or SSE depending on the request body, and record each body."""
+    real_client = httpx.AsyncClient
+    bodies: list[dict] = []
+    sse = {"text": _PARTIAL_EVENT + _DONE_EVENT}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        bodies.append(body)
+        if body.get("stream"):
+            return httpx.Response(
+                200, headers={"Content-Type": "text/event-stream"}, text=sse["text"]
+            )
+        return httpx.Response(200, json={"choices": [{"message": {"content": "full"}}]})
+
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda: real_client(transport=httpx.MockTransport(handler)),
+    )
+    return bodies, sse
+
+
+class TestOpenRouterTransportMode:
+    """The entry point, not the caller's options, selects the transport."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("stream", [True, False])
+    async def test_buffered_calls_ignore_stream_option(
+        self, provider_with_key: OpenRouter, openrouter_transport, stream: bool
+    ):
+        bodies, _ = openrouter_transport
+        options = {"stream": stream, "temperature": 0.1}
+
+        assert await provider_with_key.generate("Hi", **options) == "full"
+        response = await provider_with_key.generate_with_usage("Hi", **options)
+
+        assert response.content == "full"
+        assert len(bodies) == 2
+        assert all("stream" not in body for body in bodies)
+        assert all(body["temperature"] == 0.1 for body in bodies)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("stream", [True, False])
+    async def test_generate_stream_ignores_stream_option(
+        self, provider_with_key: OpenRouter, openrouter_transport, stream: bool
+    ):
+        bodies, _ = openrouter_transport
+        options = {"stream": stream, "temperature": 0.1}
+
+        chunks = [c async for c in provider_with_key.generate_stream("Hi", **options)]
+
+        assert chunks == ["partial"]
+        assert bodies[0]["stream"] is True
+        assert bodies[0]["temperature"] == 0.1
+
+
+class TestOpenRouterStreamCompletion:
+    """A stream succeeds only after a complete [DONE] event."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("tail", ["", "data: [DONE]"])
+    async def test_eof_before_done_event_raises_after_partial_text(
+        self, provider_with_key: OpenRouter, openrouter_transport, tail: str
+    ):
+        _, sse = openrouter_transport
+        sse["text"] = _PARTIAL_EVENT + tail
+
+        async with contextlib.aclosing(
+            provider_with_key.generate_stream("Hi")
+        ) as stream:
+            assert await anext(stream) == "partial"
+            with pytest.raises(ProviderExecutionError, match="did not complete"):
+                await anext(stream)
+
+    @pytest.mark.asyncio
+    async def test_done_event_completes_successfully(
+        self, provider_with_key: OpenRouter, openrouter_transport
+    ):
+        chunks = [c async for c in provider_with_key.generate_stream("Hi")]
+        assert chunks == ["partial"]
+
+    @pytest.mark.asyncio
+    async def test_early_close_does_not_raise(
+        self, provider_with_key: OpenRouter, openrouter_transport
+    ):
+        _, sse = openrouter_transport
+        sse["text"] = _PARTIAL_EVENT
+
+        stream = provider_with_key.generate_stream("Hi")
+        assert await anext(stream) == "partial"
+        await stream.aclose()

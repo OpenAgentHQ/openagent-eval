@@ -7,11 +7,13 @@ and finally to simple word overlap as last resort.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from loguru import logger
 
 from openagent_eval.metrics.base import BaseMetric, MetricResult
+from openagent_eval.metrics.generation._negation import contradicts_by_negation
 
 
 class Faithfulness(BaseMetric):
@@ -62,15 +64,33 @@ class Faithfulness(BaseMetric):
             return self._evaluate_with_ragas(answer, contexts)
         except ImportError:
             pass
+        except Exception as e:
+            logger.warning(
+                "Ragas faithfulness failed: {}; trying NLI", type(e).__name__
+            )
 
         # Try NLI-based scoring if available
         try:
             return self._evaluate_with_nli(answer, contexts)
-        except (ImportError, Exception) as e:
-            logger.debug("NLI scoring unavailable, using simple overlap: {}", e)
+        except ImportError:
+            self._warn_word_overlap()
+        except Exception as e:
+            logger.warning(
+                "NLI faithfulness failed: {}; using word overlap", type(e).__name__
+            )
 
         # Fallback: simple word overlap
         return self._evaluate_simple(answer, contexts)
+
+    def _warn_word_overlap(self) -> None:
+        """Warn once per metric instance that scores are only approximate."""
+        if getattr(self, "_warned_word_overlap", False):
+            return
+        self._warned_word_overlap = True
+        logger.warning(
+            "faithfulness is using approximate word overlap and can miss "
+            "contradictions. For claim checking: pip install 'openagent-eval[nli]'"
+        )
 
     @property
     def _ragas_faithfulness_metric(self):
@@ -103,16 +123,17 @@ class Faithfulness(BaseMetric):
 
     def _evaluate_with_nli(self, answer: str, contexts: list[str]) -> MetricResult:
         """Evaluate using NLI-based claim verification."""
-        from openagent_eval.metrics.nli import ClaimExtractor, EvidenceFinder, NLIJudge
+        from openagent_eval.metrics.nli import ClaimExtractor, EvidenceFinder
+        from openagent_eval.metrics.nli.judge import get_default_judge
 
-        judge = NLIJudge()
+        judge = get_default_judge()
         extractor = ClaimExtractor()
         finder = EvidenceFinder(judge)
 
         claims = extractor.extract(answer)
         if not claims:
             return MetricResult(
-                score=1.0,
+                score=0.0,
                 reason="No claims to verify (empty or unstructured answer)",
                 metadata={"method": "nli", "claims_total": 0, "claims_supported": 0},
             )
@@ -144,6 +165,25 @@ class Faithfulness(BaseMetric):
             return MetricResult(
                 score=0.0,
                 reason="Empty answer",
+                metadata={"method": "simple_overlap"},
+            )
+
+        # Digits can change the meaning while leaving most words intact.
+        # A sign immediately after a digit separates numbers in a range.
+        number_pattern = r"(?:(?<!\d)[+-])?\d+(?:[.,]\d+)*"
+        answer_numbers = set(re.findall(number_pattern, answer))
+        context_numbers = set(re.findall(number_pattern, context_text))
+        if not answer_numbers.issubset(context_numbers):
+            return MetricResult(
+                score=0.0,
+                reason="Word overlap fallback: answer contains a number absent from context",
+                metadata={"method": "simple_overlap"},
+            )
+
+        if contradicts_by_negation(answer, contexts):
+            return MetricResult(
+                score=0.0,
+                reason="Word overlap fallback: answer and context disagree on a negation",
                 metadata={"method": "simple_overlap"},
             )
 

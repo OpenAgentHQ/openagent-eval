@@ -7,26 +7,57 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ---
 
 ## [Unreleased]
+
 ### Added
-- Added a shared async exponential-backoff retry wrapper (`retry_with_backoff`, `RetryConfig`, `is_retryable_error`) in `openagent_eval/providers/base/retry.py` and applied it uniformly across all six LLM provider adapters (`openai`, `anthropic`, `gemini`, `groq`, `openrouter`, `ollama`) (#342).
-- Add `tool_call_correctness` to score the order, tool names, and arguments in recorded agent traces.
-- Add a copyable GitHub Actions workflow that checks retrieval hit rate with a key-free example.
-- Added `oaeval doctor` warnings for configured providers whose optional extras are not installed.
-- Resolve installed retrievers from the `openagent_eval.retrievers` entry-point group.
-- Created `scripts/changelog_validator.py` to automatically verify Keep a Changelog formatting.
-- Added a section to `CONTRIBUTING.md` documenting the changelog update process for future contributors.
-- Add `oaeval history <metric>` to show changes across locally saved evaluations.
+
+- Add shared exponential-backoff retries across the six LLM providers, including `Retry-After` handling and unified Groq rate-limit behavior. (#342, #360) (@Muzaqil555)
 
 ### Changed
-- Unified Groq rate-limit handling under the shared retry wrapper by removing the bespoke `RateLimitError` short-circuit in `providers/llm/groq.py` (#360).
+
+- The example retrieval workflow now installs 0.4.11. (@himanshu231204)
+
+---
+
+## [0.4.11] - 2026-12-05
+
+### Added
+
+- Add `schema_conformance` to score how well a JSON answer matches its JSON Schema. (#370, #375) (@aayushi-sing, @himanshu231204)
+- Add `tool_call_correctness` to score the order, tool names, and arguments in recorded agent traces. (#388) (@aryanahmad)
+- Add `oaeval history <metric>` to show changes across locally saved evaluations. (#390) (@aryanahmad)
+- Add `generate_stream()` to all LLM providers. (#395) (@Muzaqil555, @himanshu231204)
+- Resolve installed retrievers from the `openagent_eval.retrievers` entry-point group. (#389) (@aryanahmad)
+- `oaeval doctor` warns when a configured provider's optional extra is not installed. (#364) (@kkkhs)
+- Add a Docker image, published to the GitHub Container Registry. (#297, #400) (@himanshu231204)
+- Add a copyable GitHub Actions workflow that checks retrieval hit rate with a key-free example. (#387) (@aryanahmad)
+
+### Changed
+
+- `oaeval run` and `oaeval test` now fail with a clear error when the configured LLM can't be created, instead of scoring empty answers and passing. For retrieval-only runs, set `llm.provider: mock`. (#399) (@himanshu231204)
+- `oaeval test` now fails by default when any item fails to generate an answer, even if the score thresholds pass. Use `--no-fail-on-error` to turn this off. (#394) (@himanshu231204)
 
 ### Fixed
-- `schema_conformance` no longer scores an answer with all-valid fields plus a schema-level violation (e.g. a disallowed extra key) as 0.0, below answers with wrongly typed fields.
-- `schema_conformance` now returns a zero score instead of raising on boolean (`false`) or malformed JSON schemas, and no longer gives a full score when a required key outside `properties` is missing.
-- `schema_conformance` now resolves local `$ref`s (e.g. `#/$defs/...`) during per-field scoring, returns zero instead of raising on unresolvable `$ref`s, no longer double-penalises a field when a root-level `anyOf`/`oneOf`/`allOf` fails only because of it, and reports the score denominator as `total_checks`.
+
+- The Anthropic provider works again: it now supports evaluation runs and anthropic SDK 2.x, defaults to a current Claude model, and no longer sends `temperature`, which current models reject. (#399) (@himanshu231204)
+- `hallucination` now uses DeepEval when it is installed and configured; before, it always used the word-coverage fallback. That fallback now catches negated answers and is labelled approximate. (#400) (@himanshu231204)
+- `faithfulness` no longer gives a full score to an answer that negates its context when only the word-overlap fallback is available, and warns when that fallback is used. (#399) (@himanshu231204)
+- NLI scoring works again: its default model was no longer available. (#394) (@himanshu231204)
+- Unexpected CLI errors that contain square brackets are now shown in full. (#321) (@Nitjsefnie)
 
 ### Removed
-- Removed unused threshold constants from `diagnosis/blame.py` and `diagnosis/chunking.py`.
+
+- Remove "Cost estimation per provider" from the README. Only token counts are available. (@himanshu231204)
+
+### Security
+
+- Update locked dependencies with known vulnerabilities. (#400) (@himanshu231204)
+
+### Internal
+
+- Require a changelog entry in every PR, validate the changelog format, and document the process. (#363, #397) (@aryansinha1908, @himanshu231204)
+- Add `CLAUDE.md` with guidance for Claude Code. (#397) (@himanshu231204)
+- Remove the PR Congratulations and RepoHeart workflows. (#396, #398) (@himanshu231204)
+- Remove unused threshold constants from `diagnosis/`. (#375) (@himanshu231204)
 
 ---
 
@@ -570,7 +601,8 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ## Links
 
-[Unreleased]: https://github.com/openagenthq/openagent-eval/compare/v0.4.10...HEAD
+[Unreleased]: https://github.com/openagenthq/openagent-eval/compare/v0.4.11...HEAD
+[0.4.11]: https://github.com/openagenthq/openagent-eval/compare/v0.4.10...v0.4.11
 [0.4.10]: https://github.com/openagenthq/openagent-eval/compare/v0.4.9...v0.4.10
 [0.4.9]: https://github.com/openagenthq/openagent-eval/compare/v0.4.8...v0.4.9
 [0.4.8]: https://github.com/openagenthq/openagent-eval/compare/v0.4.7...v0.4.8

@@ -34,14 +34,13 @@ export ANTHROPIC_API_KEY=sk-ant-...
 ```yaml title="config.yaml"
 llm:
   provider: anthropic
-  model: claude-sonnet-4-20250514
-  temperature: 0.0
+  model: claude-sonnet-5-5
   max_tokens: 1024
 ```
 
 !!! warning "`max_tokens` is required by the API"
     Unlike most providers, Anthropic's Messages API **requires** a max output
-    length. OpenAgent Eval defaults it to `4096`, but you should set it
+    length. OpenAgent Eval defaults it to `16000`, but you should set it
     explicitly (e.g. `1024`) so long answers are not truncated mid-evaluation.
 
 ## Step 4 — Run
@@ -62,8 +61,7 @@ config = Config(
     dataset={"path": "data/questions.json"},
     llm=LLMConfig(
         provider="anthropic",
-        model="claude-sonnet-4-20250514",
-        temperature=0.0,
+        model="claude-sonnet-5-5",
         max_tokens=1024,
     ),
     retriever={"provider": "mock"},
@@ -80,16 +78,16 @@ print(report.summary["metrics_summary"])
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `provider` | `str` | — | Must be `anthropic`. |
-| `model` | `str` | `claude-sonnet-4-20250514` | Any Claude model id. |
-| `temperature` | `float` | `0.0` | `0.0`–`2.0`. |
+| `model` | `str` | `claude-sonnet-5-5` | Any Claude model id. |
+| `temperature` | `float` | `0.0` | Ignored: current Claude models reject it. |
 | `api_key` | `str \| null` | `null` | Falls back to `ANTHROPIC_API_KEY`. |
-| `max_tokens` | `int` | `4096` | **Required by the API.** Caps completion length. |
+| `max_tokens` | `int` | `16000` | **Required by the API.** Caps completion length. |
 
 ## Troubleshooting
 
 - **`ProviderConnectionError: Anthropic API key not provided`** — set
   `ANTHROPIC_API_KEY` or pass `api_key`.
-- **Truncated answers / low scores** — raise `max_tokens`; the default `4096`
+- **Truncated answers / low scores** — raise `max_tokens`; the default `16000`
   may cut long generations.
 - **Token counts look off** — Anthropic counts tokens with its own endpoint
   (not tiktoken), which is the correct count for Claude.

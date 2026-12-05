@@ -31,6 +31,7 @@ Describe the tests that you ran to verify your changes.
 - [ ] I have performed a self-review of my own code
 - [ ] I have commented my code, particularly in hard-to-understand areas
 - [ ] I have made corresponding changes to the documentation
+- [ ] I have added an entry to `CHANGELOG.md` under `## [Unreleased]`, ending with my GitHub username: `- Description (@username)` (required, CI fails without it)
 - [ ] My changes generate no new warnings
 - [ ] I have added tests that prove my fix is effective or that my feature works
 - [ ] New and existing unit tests pass locally with my changes
