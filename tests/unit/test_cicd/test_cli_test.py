@@ -5,7 +5,7 @@ import inspect
 import json
 import re
 from typing import Annotated, get_origin, get_type_hints
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 import typer
@@ -351,3 +351,17 @@ class TestTestCommand:
 
         assert exc_info.value.exit_code == 2
         assert isinstance(exc_info.value.__cause__, ValueError)
+
+
+def test_generation_failure_fails_gate_even_when_zero_score_passes(tmp_path):
+    config_path = _write_offline_config(tmp_path)
+    with patch(
+        "openagent_eval.providers.llm.mock.MockLLMProvider.generate_with_usage",
+        new=AsyncMock(side_effect=TimeoutError("provider timed out")),
+    ):
+        result = runner.invoke(
+            app, ["test", str(config_path), "-t", "exact_match:gte:0"]
+        )
+
+    assert result.exit_code == 1, result.output
+    assert "Evaluation failed for 1 item(s)" in _strip_ansi(result.output)

@@ -10,12 +10,14 @@ from openagent_eval.core.executor import Executor
 from openagent_eval.core.pipeline import Pipeline, PipelineResult
 from openagent_eval.core.registry import Registry
 from openagent_eval.exceptions.metric import MetricNotFoundError
+from openagent_eval.exceptions.provider import ProviderError
 from openagent_eval.metrics import METRIC_REGISTRY, get_metric
 from openagent_eval.providers.factory import get_llm_provider, get_retriever
 
 if TYPE_CHECKING:
     from openagent_eval.config.models import Config
     from openagent_eval.metrics.base import BaseMetric
+    from openagent_eval.providers.base.llm import LLMProvider
 
 
 @dataclass
@@ -129,17 +131,22 @@ class Engine:
             )
             return None
 
-    def _build_llm(self) -> Any | None:
-        """Build the LLM provider from configuration."""
+    def _build_llm(self) -> LLMProvider:
+        """Build the LLM provider from configuration.
+
+        Raises:
+            ProviderError: If the configured provider cannot be created. Running
+                without it would score empty answers as if they were real.
+        """
         try:
             return get_llm_provider(self.config.llm)
-        except Exception as e:  # pragma: no cover - depends on installed deps
-            import logging
-
-            logging.getLogger(__name__).warning(
-                "LLM provider unavailable (%s); answers will be empty.", e
-            )
-            return None
+        except ProviderError:
+            raise
+        except Exception as e:
+            raise ProviderError(
+                message=f"Could not create the LLM provider: {e}",
+                provider_name=self.config.llm.provider,
+            ) from e
 
     def _build_metrics(self) -> list[tuple[str, BaseMetric]]:
         """Resolve and instantiate all configured metrics from the registry."""

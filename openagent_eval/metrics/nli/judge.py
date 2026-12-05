@@ -65,7 +65,7 @@ class NLIJudge:
         ```
     """
 
-    DEFAULT_MODEL = "microsoft/deberta-v3-base-mnli"
+    DEFAULT_MODEL = "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli"
 
     def __init__(self, model_name: str | None = None) -> None:
         """Initialize the NLI judge.
@@ -114,22 +114,19 @@ class NLIJudge:
                 entailed_score=0.0,
             )
 
-        inputs = f"{premise} [SEP] {hypothesis}"
-        predictions = self.pipeline(inputs)
+        predictions = self.pipeline(
+            {"text": premise, "text_pair": hypothesis},
+            truncation="only_first",
+        )
+        # Transformers returns a flat list for one dictionary input.
+        score_map = {pred["label"].lower(): pred["score"] for pred in predictions}
+        if not all(label.value in score_map for label in NLILabel):
+            raise ValueError(
+                f"NLI model {self.model_name!r} returned unexpected labels"
+            )
+        scores = {label: score_map[label.value] for label in NLILabel}
+        entailed_score = scores[NLILabel.ENTAILMENT]
 
-        # predictions is a list of dicts: [{"label": "entailment", "score": 0.99}, ...]
-        score_map = {pred["label"].lower(): pred["score"] for pred in predictions[0]}
-
-        entailed_score = score_map.get("entailment", 0.0)
-        contradiction_score = score_map.get("contradiction", 0.0)
-        neutral_score = score_map.get("neutral", 0.0)
-
-        # Determine winning label
-        scores = {
-            NLILabel.ENTAILMENT: entailed_score,
-            NLILabel.CONTRADICTION: contradiction_score,
-            NLILabel.NEUTRAL: neutral_score,
-        }
         winning_label = max(scores, key=scores.get)  # type: ignore[arg-type]
         winning_score = scores[winning_label]
 

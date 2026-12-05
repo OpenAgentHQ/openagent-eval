@@ -7,6 +7,7 @@ from typing import Annotated
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from openagent_eval import __version__
@@ -170,13 +171,22 @@ def test_command(
             raise typer.Exit(code=1) from e
         raise typer.Exit(code=0) from e
 
+    evaluation_error = "error" in result.summary
+    failed_items = result.summary.get("metrics_summary", {}).get(
+        "failed_evaluations", 0
+    )
+
     # Evaluate thresholds if any gates configured
-    if cicd_config.gates:
+    if cicd_config.gates and not evaluation_error:
         evaluator = ThresholdEvaluator(cicd_config)
         metrics = result.summary.get("metrics_summary", {})
         eval_result = evaluator.evaluate_all_gates(metrics)
         result = eval_result
         result.summary["duration_seconds"] = duration
+
+    if fail_on_error and failed_items:
+        result.passed = False
+        result.summary["error"] = f"Evaluation failed for {failed_items} item(s)"
 
     # Display results
     if json_output:
@@ -185,7 +195,7 @@ def test_command(
         _display_results(result, duration, verbose)
 
     # Exit with appropriate code
-    if result.passed:
+    if result.passed or (evaluation_error and not fail_on_error):
         raise typer.Exit(code=0)
     else:
         raise typer.Exit(code=1)
@@ -205,7 +215,7 @@ def _display_results(
 
     if "error" in result.summary:
         table.add_row("Status", "[red]ERROR[/red]")
-        table.add_row("Error", result.summary["error"])
+        table.add_row("Error", escape(result.summary["error"]))
     else:
         table.add_row(
             "Status", "[green]PASSED[/green]" if result.passed else "[red]FAILED[/red]"

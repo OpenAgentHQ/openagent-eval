@@ -32,6 +32,16 @@ jobs:
         id: repo
         run: echo "name=${GITHUB_REPOSITORY_OWNER@L}" >> "$GITHUB_OUTPUT"
 
+      - name: Build image for smoke test
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          load: true
+          tags: openagent-eval:smoke-test
+
+      - name: Check that the image starts
+        run: docker run --rm openagent-eval:smoke-test --version
+
       - name: Build and push
         uses: docker/build-push-action@v5
         with:
