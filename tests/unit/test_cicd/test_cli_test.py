@@ -64,6 +64,7 @@ metrics:
 report:
   output: json
   output_dir: {tmp_path / "reports_out"}
+cache: false
 parallel: false
 """
     )
