@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Add local disk LLM response caching with configurable storage and cache hit/miss reporting. (#343) (@Muzaqil555)
+
 ### Changed
 
 - The example retrieval workflow now installs 0.4.11. (@himanshu231204)
