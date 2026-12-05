@@ -169,7 +169,7 @@ async def main() -> None:
 
     candidates = [
         ("gpt-4o", "openai"),
-        ("claude-3-5-sonnet", "anthropic"),
+        ("claude-sonnet-5-5", "anthropic"),
     ]
 
     scores = {}

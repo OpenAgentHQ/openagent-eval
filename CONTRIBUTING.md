@@ -199,6 +199,7 @@ All new features, fixes, or breaking changes **must** be documented in the `CHAN
 1. Use the standard sections: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Breaking`, `Security`.
 2. Each entry must start with a clear, concise summary.
 3. Use Markdown bullet points (`-` or `*`) for list items.
+4. End the entry with the GitHub username of the PR author, e.g. `- Add BERTScore metric. (@username)`. CI fails PRs without one.
 
 #### Validation
 

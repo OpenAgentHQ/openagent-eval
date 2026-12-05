@@ -17,7 +17,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install OpenAgent Eval
-        run: python -m pip install 'openagent-eval[bm25]==0.4.10'
+        run: python -m pip install 'openagent-eval[bm25]==0.4.11'
 
       - name: Prepare the two-question demo
         if: vars.OAEVAL_CONFIG == ''

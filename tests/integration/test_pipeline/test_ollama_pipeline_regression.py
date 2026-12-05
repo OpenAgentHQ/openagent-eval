@@ -68,3 +68,18 @@ async def test_pipeline_generate_with_ollama_returns_non_empty_answer() -> None:
     assert usage is not None
     assert usage.total_tokens == 25
     assert latency_ms is not None and latency_ms >= 0.0
+
+
+@pytest.mark.asyncio
+async def test_generation_failure_is_recorded(sample_config) -> None:
+    provider = MagicMock()
+    provider.generate_with_usage = AsyncMock(
+        side_effect=TimeoutError("provider timed out")
+    )
+    pipeline = Pipeline(config=sample_config, llm=provider)
+
+    result = await pipeline.execute([{"question": "What is the capital of France?"}])
+
+    assert result.summary["errors"] == 1
+    assert result.errors[0]["error_type"] == "TimeoutError"
+    assert result.results[0].metadata["failed"] is True
