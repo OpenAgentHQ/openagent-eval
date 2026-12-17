@@ -356,3 +356,54 @@ def test_cache_is_off_by_default() -> None:
         llm=LLMConfig(provider="mock", model="test"),
     )
     assert config.cache is False
+
+
+def test_reports_show_skips_when_no_metric_was_scored() -> None:
+    """A fully cached run that only gates latency still says what was skipped."""
+    from types import SimpleNamespace
+
+    from openagent_eval.core.pipeline import PipelineResult
+    from openagent_eval.reports.markdown import MarkdownReport
+    from openagent_eval.reports.terminal import TerminalReport
+
+    config = Config(
+        dataset=DatasetConfig(path="unused.json"),
+        llm=LLMConfig(provider="mock", model="mock"),
+        retriever=RetrieverConfig(provider="mock"),
+    )
+    report = SimpleNamespace(
+        config=config,
+        result=PipelineResult(),
+        summary={
+            "total_items": 1,
+            "metrics_summary": {},
+            "skipped_metrics": {"latency": 1},
+        },
+        metadata={},
+    )
+    note = "Not scored: latency (1 item)"
+    assert note in MarkdownReport().generate(report)
+    assert note in TerminalReport().generate(report)
+
+
+@pytest.mark.asyncio
+async def test_failed_item_does_not_carry_dataset_skip_metadata(
+    tmp_path: Path,
+) -> None:
+    """A dataset field named metric_skipped can't break the run summary."""
+
+    class _FailingLLM:
+        name = "mock"
+        model_name = "mock"
+
+        async def generate_with_usage(self, prompt: str, **_: Any) -> LLMResponse:
+            raise RuntimeError("boom")
+
+    pipeline = _pipeline(tmp_path, _FailingLLM(), cache=False)
+    result = await pipeline.execute(
+        [{"question": "q", "metadata": {"metric_skipped": 7}}]
+    )
+
+    assert result.results[0].metadata["failed"] is True
+    assert result.results[0].metadata["metric_skipped"] == {}
+    assert result.summary["skipped_metrics"] == {}

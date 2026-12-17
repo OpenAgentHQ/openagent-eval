@@ -82,16 +82,18 @@ class MarkdownReport(ReportGenerator):
                     indicator = "🔴"
                 sections.append(f"| {metric_name} | {indicator} {avg_score:.4f} |")
             sections.append("")
-            skipped_str = self._format_skipped_metrics(summary)
-            if skipped_str is not None:
-                sections.append(f"Not scored: {skipped_str}.")
-                sections.append("")
 
             # Overall score
-            if metrics:
-                overall = sum(metrics.values()) / len(metrics)
-                sections.append(f"**Overall Average Score: {overall:.4f}**")
+            overall = sum(metrics.values()) / len(metrics)
+            sections.append(f"**Overall Average Score: {overall:.4f}**")
+            sections.append("")
+        skipped_str = self._format_skipped_metrics(summary)
+        if skipped_str is not None:
+            if not metrics:
+                sections.append("## Metrics")
                 sections.append("")
+            sections.append(f"Not scored: {skipped_str}.")
+            sections.append("")
 
         # Error Analysis
         if result.errors:

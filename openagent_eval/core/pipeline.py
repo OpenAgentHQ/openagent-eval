@@ -216,6 +216,7 @@ class Pipeline:
                     "failed": True,
                     "error": str(e),
                     "error_type": type(e).__name__,
+                    "metric_skipped": {},
                 },
             )
 
@@ -526,7 +527,10 @@ class Pipeline:
 
         skipped_metrics: dict[str, int] = {}
         for result in results:
-            for metric_name in result.metadata.get("metric_skipped") or {}:
+            item_skipped = result.metadata.get("metric_skipped")
+            if not isinstance(item_skipped, dict):
+                continue
+            for metric_name in item_skipped:
                 skipped_metrics[metric_name] = skipped_metrics.get(metric_name, 0) + 1
 
         total_tokens = sum((r.metadata.get("total_tokens") or 0) for r in results)
