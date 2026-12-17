@@ -11,7 +11,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Added
 
 - Add maintained per-model pricing, the `cost_estimate` metric, and cost totals across evaluation reports. Items whose model has no price, or whose provider returned no token usage, are counted as unpriced instead of $0. (#348) (@Muzaqil555) (@himanshu231204)
-- Add `EvalPortReport` to export an evaluation report as an [EvalPort](https://github.com/adhabnr-ux/evalport) `ResultSet`. Install it with the new `evalport` extra. (#369) (@adhabnr-ux) (@himanshu231204)
 - Add `safety` to score whether a generated answer is free of toxic or harmful content, using the NLI judge with a pattern fallback. (#349) (@SiddardhaShayini) (@himanshu231204)
 - Add configurable per-provider token-bucket rate limiting through `LLMConfig.rate_limit`. (#354) (@Muzaqil555) (@himanshu231204)
 - Add shared exponential-backoff retries across the six LLM providers, including `Retry-After` handling and unified Groq rate-limit behavior. (#342, #360) (@Muzaqil555) (@himanshu231204)
@@ -20,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Changed
 
 - The example retrieval workflow now installs 0.4.11. (@himanshu231204)
+- Remove `EvalPortReport` and the `evalport` extra, which were added in this release cycle and never released, so 1.0.0 doesn't ship an export that isn't wired into `--output`. (@himanshu231204)
 
 ### Fixed
 
@@ -29,7 +29,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - A threshold with `required: false` no longer fails its gate or the `oaeval test` run. (@himanshu231204)
 - `oaeval test --timeout` and the plugin's `timeout` now also apply when no event loop is running, and a timeout is reported as such. (@himanshu231204)
 - `schema_conformance` is no longer dropped from legacy flat metric lists and `--metrics`, and `--metrics` now warns about unknown names. (@himanshu231204)
-- `oaeval` commands no longer print an `evalport-sdk is not installed` warning; it now appears only when an EvalPort report is made. (@himanshu231204)
 
 ---
 
