@@ -52,6 +52,24 @@ class JSONReport(ReportGenerator):
         summary = report.summary
         config = report.config
 
+        summary_data: dict[str, Any] = {
+            "total_items": summary.get("total_items", 0),
+            "successful_evaluations": summary.get("successful_evaluations", 0),
+            "failed_evaluations": summary.get("failed_evaluations", 0),
+            "metrics_summary": summary.get("metrics_summary", {}),
+            "cache_hits": summary.get("cache_hits", 0),
+            "cache_misses": summary.get("cache_misses", 0),
+            "cache_hit_rate": summary.get("cache_hit_rate", 0.0),
+        }
+        if summary.get("total_tokens") is not None:
+            summary_data["total_tokens"] = summary["total_tokens"]
+        if summary.get("total_estimated_cost_usd") is not None:
+            summary_data["total_estimated_cost_usd"] = summary[
+                "total_estimated_cost_usd"
+            ]
+        if summary.get("unpriced_items"):
+            summary_data["unpriced_items"] = summary["unpriced_items"]
+
         # Build structured data
         report_data: dict[str, Any] = {
             "metadata": {
@@ -60,15 +78,7 @@ class JSONReport(ReportGenerator):
                 "timestamp": datetime.now(UTC).isoformat(),
                 "title": report.metadata.get("title", "OpenAgent Eval Report"),
             },
-            "summary": {
-                "total_items": summary.get("total_items", 0),
-                "successful_evaluations": summary.get("successful_evaluations", 0),
-                "failed_evaluations": summary.get("failed_evaluations", 0),
-                "metrics_summary": summary.get("metrics_summary", {}),
-                "cache_hits": summary.get("cache_hits", 0),
-                "cache_misses": summary.get("cache_misses", 0),
-                "cache_hit_rate": summary.get("cache_hit_rate", 0.0),
-            },
+            "summary": summary_data,
             "results": [],
             "errors": result.errors,
             "configuration": {
