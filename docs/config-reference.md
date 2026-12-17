@@ -283,6 +283,39 @@ corpus:
 
 ---
 
+## `variants`
+
+List two or more variants to evaluate several configurations on the same dataset with one `oaeval run`, and rank them. Each variant has a `name` and overrides any other part of the config. Nested sections are merged, so `llm: {model: gpt-4o}` keeps the base `llm.provider` and `temperature`. `dataset`, `metrics` and `report` can't be overridden, because every variant has to run the same items and metrics to be compared.
+
+| Field | Type | Default | Required | Description |
+| --- | --- | --- | --- | --- |
+| `variants` | `list` | `[]` | No | Two or more variants, or none. |
+| `variants[].name` | `str` | | Yes | Unique label: letters, digits, `_`, `.` and `-`, starting with a letter or digit. |
+| `variants[].<section>` | any | | No | Overrides for that section of the base config, such as `llm`, `retriever`, `agent` or `max_workers`. |
+
+Every variant config is checked before anything runs. The variants then run one after another, each with its items in parallel as usual. `oaeval run` saves one JSON report per variant (with `metadata.variant` set) and a `comparison-<time>.txt` in `report.output_dir`, and prints the ranking. With `--json`, it prints the ranking, the winner and each report's path instead.
+
+Variants are ranked by the mean of the metrics that every variant scored. A metric some variants didn't score is shown but left out of that mean. Ties go to the variant with fewer failed items.
+
+### Example
+
+```yaml
+llm:
+  provider: openai
+  model: gpt-4o-mini
+variants:
+  - name: mini
+  - name: gpt-4o
+    llm: {model: gpt-4o}
+  - name: mini-top-10
+    retriever:
+      settings: {k: 10}
+```
+
+An offline version is in `examples/variant-comparison/`.
+
+---
+
 ## `global`
 
 Global settings configure overall execution and concurrency behavior. These fields are defined directly at the top level of `config.yaml`.

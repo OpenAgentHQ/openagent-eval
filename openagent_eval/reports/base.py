@@ -70,8 +70,28 @@ class ExperimentComparison:
     metric_deltas: dict[str, float] = field(default_factory=dict)
 
 
-# Concrete generators accept EvaluationReport; ComparisonReport uses ExperimentComparison.
-ReportInput = EvaluationReport | ExperimentComparison
+@dataclass
+class MultiExperimentComparison:
+    """Comparison of two or more runs on the same dataset.
+
+    Attributes:
+        names: Label of each run, in the order they ran.
+        results: Pipeline results, one per name.
+    """
+
+    names: list[str]
+    results: list[PipelineResult]
+
+    def __post_init__(self) -> None:
+        if len(self.names) != len(self.results):
+            raise ValueError(
+                f"Got {len(self.names)} names for {len(self.results)} results"
+            )
+
+
+# Concrete generators accept EvaluationReport; ComparisonReport uses
+# ExperimentComparison or MultiExperimentComparison.
+ReportInput = EvaluationReport | ExperimentComparison | MultiExperimentComparison
 
 
 class ReportGenerator(ABC):

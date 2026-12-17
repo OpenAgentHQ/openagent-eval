@@ -1,0 +1,24 @@
+# Compare retrieval depths on the same dataset, offline. From the repository root:
+#   oaeval run examples/variant-comparison/config.yaml
+dataset:
+  path: examples/variant-comparison/items.json
+llm:
+  provider: mock
+  model: mock-model
+retriever:
+  provider: mock
+metrics:
+  retrieval: [context_recall]
+  generation: [exact_match]
+  performance: []
+  cost: []
+variants:
+  - name: top-1
+    retriever:
+      settings: {k: 1}
+  - name: top-2
+    retriever:
+      settings: {k: 2}
+  - name: top-3
+    retriever:
+      settings: {k: 3}

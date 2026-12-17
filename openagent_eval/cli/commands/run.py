@@ -18,6 +18,10 @@ from rich.progress import (
 )
 
 from openagent_eval import __version__
+from openagent_eval.cli.commands._variants import (
+    describe_variants,
+    run_variant_comparison,
+)
 from openagent_eval.cli.context import get_context
 from openagent_eval.cli.utils.discovery import get_config_path
 from openagent_eval.cli.utils.display import display_run_result
@@ -120,6 +124,21 @@ def run_command(
     # Dry-run mode
     if dry_run:
         _run_dry_run(config, path)
+        return
+
+    if config.variants:
+        try:
+            dataset_items = load_dataset_for_run(config)
+            if not ctx.quiet and not ctx.json_output:
+                console.print(
+                    f"Comparing {len(config.variants)} variants on "
+                    f"{len(dataset_items)} items...\n"
+                )
+            run_variant_comparison(
+                config, dataset_items, console, json_output=ctx.json_output
+            )
+        except ConfigurationError as e:
+            _exit_with_error(e)
         return
 
     # Show evaluation plan if verbose
@@ -319,6 +338,9 @@ def _run_dry_run(config: object, config_path: Path) -> None:
         console.print(
             f"  [yellow]Running {len(config.metrics.generation)} generation metrics may be slow[/yellow]"
         )
+
+    if config.variants:
+        describe_variants(config, console)
 
     console.print("\n[dim]This was a dry run. No evaluations were performed.[/dim]")
     console.print("[dim]Run 'oaeval run <config>' to execute the evaluation.[/dim]")
