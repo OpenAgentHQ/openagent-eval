@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
-- Add `safety` to score whether a generated answer is free of toxic or harmful content, using the NLI judge with a pattern fallback. (#349) (@SiddardhaShayini)
+- Add `safety` to score whether a generated answer is free of toxic or harmful content, using the NLI judge with a pattern fallback. (#349) (@SiddardhaShayini) (@himanshu231204)
 
 ### Changed
 
