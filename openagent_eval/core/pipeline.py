@@ -16,6 +16,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from openagent_eval.providers.pricing import get_model_pricing
+
 if TYPE_CHECKING:
     from openagent_eval.config.models import Config
     from openagent_eval.metrics.base import BaseMetric
@@ -133,6 +135,15 @@ class Pipeline:
                 token_usage,
             )
 
+            provider_name = getattr(self._llm, "name", None)
+            model_name = getattr(self._llm, "model_name", None) or self.config.llm.model
+            item_cost_usd = _estimate_item_cost_usd(
+                token_usage.prompt_tokens if token_usage else None,
+                token_usage.completion_tokens if token_usage else None,
+                provider_name,
+                model_name,
+            )
+
             return EvaluationResult(
                 question=question,
                 answer=answer,
@@ -147,6 +158,7 @@ class Pipeline:
                     if token_usage
                     else None,
                     "total_tokens": token_usage.total_tokens if token_usage else None,
+                    "estimated_cost_usd": item_cost_usd,
                     "metric_errors": metric_errors,
                     "metric_methods": metric_methods,
                 },
@@ -365,7 +377,13 @@ class Pipeline:
             Summary statistics dictionary.
         """
         if not results:
-            return {"total": 0, "errors": len(errors)}
+            return {
+                "total": 0,
+                "errors": len(errors),
+                "total_tokens": 0,
+                "total_estimated_cost_usd": 0.0,
+                "unpriced_items": 0,
+            }
 
         metric_sums: dict[str, float] = {}
         metric_counts: dict[str, int] = {}
@@ -382,6 +400,12 @@ class Pipeline:
         }
 
         total_tokens = sum((r.metadata.get("total_tokens") or 0) for r in results)
+        item_costs = [self._result_cost_usd(r) for r in results]
+        priced_costs = [cost for cost in item_costs if cost is not None]
+        unpriced_items = len(item_costs) - len(priced_costs)
+        # Unknown costs are not counted as $0: the total covers priced items
+        # only, and is None when no item could be priced.
+        total_estimated_cost_usd = sum(priced_costs) if priced_costs else None
         latencies = [
             r.metadata.get("latency_ms")
             for r in results
@@ -394,5 +418,45 @@ class Pipeline:
             "errors": len(errors),
             "metrics": metric_averages,
             "total_tokens": total_tokens,
+            "total_estimated_cost_usd": total_estimated_cost_usd,
+            "unpriced_items": unpriced_items,
             "average_latency_ms": avg_latency,
         }
+
+    def _result_cost_usd(self, result: EvaluationResult) -> float | None:
+        """Return the item's USD cost, or None when it can't be priced."""
+        if "estimated_cost_usd" in result.metadata:
+            recorded = result.metadata["estimated_cost_usd"]
+            return float(recorded) if isinstance(recorded, (int, float)) else None
+        provider_name = result.metadata.get("provider") or self.config.llm.provider
+        model_name = result.metadata.get("model") or self.config.llm.model
+        return _estimate_item_cost_usd(
+            result.metadata.get("prompt_tokens"),
+            result.metadata.get("completion_tokens"),
+            str(provider_name) if provider_name else None,
+            str(model_name) if model_name else None,
+        )
+
+
+def _estimate_item_cost_usd(
+    prompt_tokens: int | None,
+    completion_tokens: int | None,
+    provider: str | None,
+    model: str | None,
+) -> float | None:
+    """Estimate one item's USD cost, or None when it is unknown.
+
+    The cost is unknown when the model has no pricing entry, or when a paid
+    provider reported no token usage (several adapters substitute zero counts
+    when the API returns none). Free providers such as ``mock`` cost $0.
+    """
+    pricing = get_model_pricing(provider, model)
+    if pricing is None:
+        return None
+    if pricing.prompt_per_1k == 0 and pricing.completion_per_1k == 0:
+        return 0.0
+    prompt = int(prompt_tokens or 0)
+    completion = int(completion_tokens or 0)
+    if prompt <= 0 and completion <= 0:
+        return None
+    return pricing.estimate_cost(prompt, completion)
