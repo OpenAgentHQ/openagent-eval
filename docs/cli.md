@@ -88,6 +88,13 @@ oaeval run config.yaml --metrics faithfulness,answer_relevancy,latency
 | `--dry-run` | Validate config and show evaluation plan without running |
 | `--metrics`, `-m` | Comma-separated list of metrics to run (overrides config) |
 
+A config with a `variants` list runs every variant on the same dataset and ranks them. See [`variants`](config-reference.md#variants).
+
+```bash
+oaeval run examples/variant-comparison/config.yaml
+oaeval --json run examples/variant-comparison/config.yaml   # ranking as JSON
+```
+
 ## `oaeval report`
 
 View a stored evaluation report.
