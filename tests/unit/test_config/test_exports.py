@@ -24,6 +24,7 @@ def test_all_lists_the_full_public_surface() -> None:
         "OutputFormat",
         "ReportConfig",
         "RetrieverConfig",
+        "VariantConfig",
         "load_config",
     }
 

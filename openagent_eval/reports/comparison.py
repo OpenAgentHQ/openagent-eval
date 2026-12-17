@@ -1,15 +1,114 @@
 """Experiment comparison report generator.
 
 This module provides comparison reporting for evaluating changes between
-two experiment runs, showing metric deltas and statistical significance.
+two experiment runs, showing metric deltas and statistical significance,
+and for ranking two or more runs of the same dataset.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
-from openagent_eval.reports.base import ExperimentComparison, ReportGenerator
+from openagent_eval.reports.base import (
+    ExperimentComparison,
+    MultiExperimentComparison,
+    ReportGenerator,
+)
+
+
+@dataclass(frozen=True)
+class RankedExperiment:
+    """One run's place in a multi-run comparison.
+
+    Attributes:
+        rank: 1 for the best run. Runs with equal overall scores share a rank.
+        name: The run's label.
+        overall: Mean of the metrics every run scored, or ``None`` if there
+            are none.
+        metrics: Average score per metric for this run.
+        errors: Number of failed items.
+        items: Number of evaluated items.
+    """
+
+    rank: int
+    name: str
+    overall: float | None
+    metrics: dict[str, float]
+    errors: int
+    items: int
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-compatible dictionary."""
+        return {
+            "rank": self.rank,
+            "name": self.name,
+            "overall": self.overall,
+            "metrics": self.metrics,
+            "errors": self.errors,
+            "items": self.items,
+        }
+
+
+def common_metrics(metric_averages: list[dict[str, float]]) -> list[str]:
+    """Metrics scored in every run, so overall scores compare like with like."""
+    if not metric_averages:
+        return []
+    shared = set(metric_averages[0])
+    for averages in metric_averages[1:]:
+        shared &= set(averages)
+    return sorted(shared)
+
+
+def rank_experiments(
+    names: list[str],
+    metric_averages: list[dict[str, float]],
+    errors: list[int],
+    items: list[int],
+) -> list[RankedExperiment]:
+    """Rank runs by their mean score over the metrics they all scored.
+
+    Higher is better for every metric, since all scores are in [0, 1] with 1
+    best. Ties are broken by fewer failed items, then by run order. Runs
+    with no common metrics come last, unranked by score.
+    """
+    shared = common_metrics(metric_averages)
+    overall = [
+        sum(averages[m] for m in shared) / len(shared) if shared else None
+        for averages in metric_averages
+    ]
+    order = sorted(
+        range(len(names)),
+        key=lambda i: (
+            overall[i] is None,
+            -(overall[i] or 0.0),
+            errors[i],
+            i,
+        ),
+    )
+    ranked: list[RankedExperiment] = []
+    for position, index in enumerate(order, start=1):
+        previous = ranked[-1] if ranked else None
+        tied = (
+            previous is not None
+            and previous.overall is not None
+            and overall[index] is not None
+            and abs(previous.overall - (overall[index] or 0.0)) <= 1e-9
+            and previous.errors == errors[index]
+        )
+        ranked.append(
+            RankedExperiment(
+                rank=previous.rank if tied and previous else position,
+                name=names[index],
+                overall=overall[index],
+                metrics=dict(sorted(metric_averages[index].items())),
+                errors=errors[index],
+                items=items[index],
+            )
+        )
+    return ranked
 
 
 class ComparisonReport(ReportGenerator):
@@ -22,20 +121,24 @@ class ComparisonReport(ReportGenerator):
     - Winner determination
     """
 
-    def generate(self, report: ExperimentComparison) -> str:  # type: ignore[override]
+    def generate(  # type: ignore[override]
+        self, report: ExperimentComparison | MultiExperimentComparison
+    ) -> str:
         """Generate a comparison report string.
 
-        Note: ``report`` should be an ExperimentComparison object.
-
         Args:
-            report: ExperimentComparison with baseline and experiment results.
+            report: An ExperimentComparison (baseline vs experiment) or a
+                MultiExperimentComparison (two or more runs, ranked).
 
         Returns:
             Formatted comparison report string.
         """
+        if isinstance(report, MultiExperimentComparison):
+            return self._generate_multi(report)
         if not isinstance(report, ExperimentComparison):
             raise TypeError(
-                f"ComparisonReport requires ExperimentComparison, got {type(report).__name__}"
+                "ComparisonReport requires ExperimentComparison or "
+                f"MultiExperimentComparison, got {type(report).__name__}"
             )
 
         lines: list[str] = []
@@ -177,13 +280,92 @@ class ComparisonReport(ReportGenerator):
 
         return "\n".join(lines)
 
+    def rank(self, report: MultiExperimentComparison) -> list[RankedExperiment]:
+        """Rank the runs of a multi-run comparison, best first."""
+        return rank_experiments(
+            report.names,
+            [self._extract_metric_averages(r) for r in report.results],
+            [len(r.errors) for r in report.results],
+            [len(r.results) for r in report.results],
+        )
+
+    def _generate_multi(self, report: MultiExperimentComparison) -> str:
+        """Render a ranking table for two or more runs."""
+        ranked = self.rank(report)
+        shared = common_metrics([r.metrics for r in ranked])
+        all_metrics = sorted({m for r in ranked for m in r.metrics})
+        now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
+        width = max([len("Variant"), *(len(r.name) for r in ranked)])
+
+        lines = ["=" * 60, "  Variant Comparison Report", "=" * 60, ""]
+        lines.append(f"  Generated: {now}")
+        lines.append(f"  Variants:  {len(ranked)}")
+        lines.append(
+            "  Overall:   mean of "
+            + (", ".join(shared) if shared else "no metric scored by every variant")
+        )
+        lines.append("")
+        lines.append("RANKING")
+        lines.append("-" * 60)
+        lines.append(f"  {'#':>2}  {'Variant':<{width}}  {'Overall':>8}  {'Failed':>6}")
+        for r in ranked:
+            overall = "n/a" if r.overall is None else f"{r.overall:.4f}"
+            lines.append(
+                f"  {r.rank:>2}  {r.name:<{width}}  {overall:>8}  "
+                f"{r.errors:>3}/{r.items:<2}"
+            )
+        lines.append("")
+        if all_metrics:
+            lines.append("METRICS")
+            lines.append("-" * 60)
+            lines.extend(self._metric_rows(ranked, all_metrics, shared))
+            lines.append("")
+        lines.append(self._winner_line(ranked))
+        lines.append("=" * 60)
+        return "\n".join(lines)
+
+    @staticmethod
+    def _metric_rows(
+        ranked: list[RankedExperiment], all_metrics: list[str], shared: list[str]
+    ) -> list[str]:
+        """One row per metric, one column per variant in rank order."""
+        name_width = max(len("Metric"), *(len(m) for m in all_metrics))
+        widths = [max(9, len(r.name) + 1) for r in ranked]
+        header = f"  {'Metric':<{name_width}}" + "".join(
+            f"  {r.name:>{w}}" for r, w in zip(ranked, widths, strict=True)
+        )
+        rows = [header]
+        for metric in all_metrics:
+            scores = [r.metrics.get(metric) for r in ranked]
+            best = max((v for v in scores if v is not None), default=None)
+            cells = ""
+            for value, w in zip(scores, widths, strict=True):
+                text = "n/a" if value is None else f"{value:.4f}"
+                text += "*" if value is not None and value == best else " "
+                cells += f"  {text:>{w}}"
+            marker = "" if metric in shared else "  (not in overall)"
+            rows.append(f"  {metric:<{name_width}}{cells}{marker}")
+        rows.append("  * best for that metric")
+        return rows
+
+    @staticmethod
+    def _winner_line(ranked: list[RankedExperiment]) -> str:
+        if not ranked or ranked[0].overall is None:
+            return "  No metric was scored by every variant, so there is no winner."
+        leaders = [r.name for r in ranked if r.rank == 1]
+        if len(leaders) > 1:
+            return f"  >> TIE: {', '.join(leaders)}"
+        return f"  >> WINNER: {leaders[0]}"
+
     def generate_to_file(  # type: ignore[override]
-        self, report: ExperimentComparison, output_path: Path | str
+        self,
+        report: ExperimentComparison | MultiExperimentComparison,
+        output_path: Path | str,
     ) -> Path:
         """Generate comparison report and write to file.
 
         Args:
-            report: ExperimentComparison with baseline and experiment results.
+            report: The two-run or multi-run comparison to write.
             output_path: Path to write the report file.
 
         Returns:

@@ -112,6 +112,41 @@ class MetricsConfig(BaseModel):
     )
 
 
+#: Sections every variant shares, so variants are compared on equal terms.
+VARIANT_FIXED_SECTIONS = frozenset({"dataset", "metrics", "report", "variants"})
+
+
+class VariantConfig(BaseModel):
+    """One configuration to compare in a multi-variant run.
+
+    ``name`` labels the variant. Every other key overrides the base config,
+    and nested sections are merged, so ``llm: {model: gpt-4o}`` keeps the
+    base ``llm.provider``. ``dataset``, ``metrics`` and ``report`` can't be
+    overridden: all variants run the same items and metrics.
+    """
+
+    model_config = {"extra": "allow"}
+
+    name: str = Field(
+        ...,
+        min_length=1,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+        description="Variant label, used in reports",
+    )
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, v: str) -> str:
+        """Keep names usable in file names and report labels."""
+        return v.strip()
+
+    @property
+    def overrides(self) -> dict[str, Any]:
+        """The config sections this variant overrides."""
+        return dict(self.model_extra or {})
+
+
 class DatasetConfig(BaseModel):
     """Dataset configuration."""
 
@@ -206,6 +241,11 @@ class Config(BaseModel):
         None, description="Corpus audit configuration (optional)"
     )
 
+    variants: list[VariantConfig] = Field(
+        default_factory=list,
+        description="Configurations to compare on the same dataset in one run",
+    )
+
     # Global settings
     verbose: bool = Field(False, description="Enable verbose output")
     parallel: bool = Field(True, description="Enable parallel evaluation")
@@ -224,3 +264,22 @@ class Config(BaseModel):
         "case_sensitive": False,
         "validate_assignment": True,
     }
+
+    @field_validator("variants")
+    @classmethod
+    def validate_variants(cls, v: list[VariantConfig]) -> list[VariantConfig]:
+        """Require unique names and only overridable sections."""
+        if len(v) == 1:
+            raise ValueError("list at least two variants to compare, or none")
+        names = [variant.name for variant in v]
+        duplicates = sorted({name for name in names if names.count(name) > 1})
+        if duplicates:
+            raise ValueError(f"variant names must be unique: {', '.join(duplicates)}")
+        for variant in v:
+            fixed = sorted(VARIANT_FIXED_SECTIONS & variant.overrides.keys())
+            if fixed:
+                raise ValueError(
+                    f"variant {variant.name!r} can't override {', '.join(fixed)}; "
+                    "all variants share the dataset, metrics and report settings"
+                )
+        return v
