@@ -213,3 +213,33 @@ class TestComparisonReport:
 
         assert result_path.exists()
         assert result_path.parent.exists()
+
+
+def test_metric_scored_on_one_side_only_is_not_a_regression() -> None:
+    """A metric with no score in one run (e.g. a warm cache run) isn't 0.0."""
+    baseline = PipelineResult(
+        results=[
+            EvaluationResult(
+                question="Q1", answer="A1", metrics={"f1": 0.8, "latency": 0.9}
+            ),
+        ],
+        summary={"total": 1},
+    )
+    experiment = PipelineResult(
+        results=[EvaluationResult(question="Q1", answer="A1", metrics={"f1": 0.8})],
+        summary={"total": 1},
+    )
+    result = ComparisonReport().generate(
+        ExperimentComparison(
+            baseline_name="cold",
+            experiment_name="warm",
+            baseline_results=baseline,
+            experiment_results=experiment,
+        )
+    )
+
+    assert "Metrics regressed: 0" in result
+    assert "Not compared:      1" in result
+    latency_line = next(line for line in result.splitlines() if "latency" in line)
+    assert "n/a" in latency_line
+    assert "-0.9000" not in latency_line
