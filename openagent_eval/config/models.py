@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
@@ -217,7 +217,23 @@ class Config(BaseModel):
     )
     cache_dir: str = Field(
         ".cache/openagent_eval",
-        description="Directory for local disk LLM response cache",
+        description="Directory for the disk LLM response cache",
+    )
+    cache_backend: Literal["disk", "redis"] = Field(
+        "disk",
+        description="Where cached LLM responses are stored: 'disk' or 'redis'",
+    )
+    cache_url: SecretStr | None = Field(
+        None,
+        description=(
+            "Redis URL for cache_backend 'redis'. Falls back to OAEVAL_CACHE_URL, "
+            "then redis://localhost:6379/0"
+        ),
+    )
+    cache_ttl: int | None = Field(
+        None,
+        ge=1,
+        description="Seconds each Redis cache entry is kept (none: until cleared)",
     )
 
     model_config = {

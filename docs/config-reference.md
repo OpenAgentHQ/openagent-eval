@@ -293,6 +293,11 @@ Global settings configure overall execution and concurrency behavior. These fiel
 | `parallel` | `bool` | `true` | No | Enable parallel processing of dataset items. |
 | `max_workers` | `int` | `4` | No | Maximum worker threads/processes for parallel execution (`>= 1`). |
 | `timeout` | `float` | `300.0` | No | Overall evaluation timeout limit in seconds (`>= 1.0`). |
+| `cache` | `bool` | `false` | No | Cache LLM responses so a repeated request is answered without calling the provider. Cached answers are priced at $0 and aren't scored by `latency` or `token_count`. |
+| `cache_backend` | `str` | `disk` | No | Where cached responses are stored: `disk` (one file per entry under `cache_dir`) or `redis` (a cache shared by a team or CI fleet; install the `redis` extra). |
+| `cache_dir` | `str` | `.cache/openagent_eval` | No | Directory for the `disk` backend. |
+| `cache_url` | `str` | *unset* | No | Redis URL for the `redis` backend. Falls back to `OAEVAL_CACHE_URL`, then `redis://localhost:6379/0`. Kept out of saved reports. |
+| `cache_ttl` | `int` | *unset* | No | Seconds each Redis entry is kept (`>= 1`). Unset keeps entries until they are cleared. |
 
 ### Example
 
@@ -301,4 +306,20 @@ verbose: false
 parallel: true
 max_workers: 4
 timeout: 300.0
+cache: false
 ```
+
+### Shared Redis cache
+
+```bash
+pip install 'openagent-eval[redis]'
+export OAEVAL_CACHE_URL="redis://cache.internal:6379/0"
+```
+
+```yaml
+cache: true
+cache_backend: redis
+cache_ttl: 604800  # one week
+```
+
+If Redis can't be reached, reads count as cache misses and the run calls the provider as usual. A failed write is logged and doesn't change the result.

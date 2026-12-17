@@ -17,8 +17,9 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from openagent_eval.core.cache import ResponseCache
+from openagent_eval.core.cache import ResponseCache, build_response_cache
 from openagent_eval.core.executor import TokenBucketRateLimiter
+from openagent_eval.exceptions import CacheError
 from openagent_eval.providers.models import TokenUsage
 from openagent_eval.providers.pricing import get_model_pricing
 
@@ -95,8 +96,11 @@ class Pipeline:
         self._executor = executor
         self._k = self._resolve_k()
         self._retriever_supports_ground_truth_contexts: bool | None = None
-        # Generation checks the current config before using the cache.
-        self._cache = ResponseCache(cache_dir=config.cache_dir)
+        # Generation checks the current config before using the cache. Build
+        # it now when caching is on, so a bad backend fails before the run.
+        self._cache: ResponseCache | None = (
+            build_response_cache(config) if config.cache else None
+        )
         self._rate_limiter = self._resolve_rate_limiter()
 
     # ------------------------------------------------------------------ #
@@ -353,11 +357,10 @@ class Pipeline:
         )
 
         settings = self._cache_settings(ground_truth) if self.config.cache else None
-        if settings is not None:
+        cache = self._response_cache() if settings is not None else None
+        if cache is not None:
             start = time.perf_counter()
-            cached = self._cache.get(
-                provider_name, model_name, prompt, settings=settings
-            )
+            cached = cache.get(provider_name, model_name, prompt, settings=settings)
             if cached is not None:
                 cached_content, _ = cached
                 if cache_stats is not None:
@@ -374,9 +377,9 @@ class Pipeline:
         response = await self._llm.generate_with_usage(
             prompt, ground_truth=ground_truth
         )
-        if settings is not None:
+        if cache is not None:
             try:
-                self._cache.set(
+                cache.set(
                     provider_name,
                     model_name,
                     prompt,
@@ -385,13 +388,19 @@ class Pipeline:
                     latency_ms=response.latency_ms,
                     settings=settings,
                 )
-            except (OSError, ValueError, TypeError) as exc:
+            except (CacheError, OSError, ValueError, TypeError) as exc:
                 logger.warning(
                     "Could not write response cache in %s (%s)",
-                    self._cache.cache_dir,
+                    cache.describe(),
                     type(exc).__name__,
                 )
         return response.content, response.usage, response.latency_ms
+
+    def _response_cache(self) -> ResponseCache:
+        """Return the response cache, building it if caching was turned on later."""
+        if self._cache is None:
+            self._cache = build_response_cache(self.config)
+        return self._cache
 
     def _cache_settings(self, ground_truth: str | None) -> dict[str, Any]:
         """Collect generation defaults from the configured or injected provider."""
