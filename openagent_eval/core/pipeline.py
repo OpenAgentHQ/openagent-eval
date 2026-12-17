@@ -151,17 +151,18 @@ class Pipeline:
             )
 
             # 3. Metrics
-            metrics, metric_errors, metric_methods = self._run_metrics(
+            cached = token_usage is _CACHE_HIT_USAGE
+            metrics, metric_errors, metric_methods, metric_skipped = self._run_metrics(
                 item,
                 answer,
                 contexts,
                 latency_ms,
                 token_usage,
+                cached=cached,
             )
 
             provider_name = getattr(self._llm, "name", None)
             model_name = getattr(self._llm, "model_name", None) or self.config.llm.model
-            cached = token_usage is _CACHE_HIT_USAGE
             item_cost_usd = (
                 0.0
                 if cached
@@ -191,6 +192,7 @@ class Pipeline:
                     "cached": cached,
                     "metric_errors": metric_errors,
                     "metric_methods": metric_methods,
+                    "metric_skipped": metric_skipped,
                 },
             )
         except Exception as e:  # pragma: no cover - defensive boundary
@@ -386,15 +388,23 @@ class Pipeline:
         contexts: list[str],
         latency_ms: float | None,
         token_usage: Any | None,
-    ) -> tuple[dict[str, float], dict[str, str], dict[str, str]]:
+        *,
+        cached: bool = False,
+    ) -> tuple[dict[str, float], dict[str, str], dict[str, str], dict[str, str]]:
         """Run every configured metric and collect scores.
 
+        A metric that returns ``metadata["skipped"] = True`` gives no score
+        for the item: it is left out of ``scores`` (and so out of the run
+        averages and threshold gates) and its reason is kept in ``skipped``.
+
         Returns:
-            Scores, errors, and scoring methods keyed by metric name.
+            Scores, errors, scoring methods and skip reasons keyed by metric
+            name.
         """
         scores: dict[str, float] = {}
         errors: dict[str, str] = {}
         methods: dict[str, str] = {}
+        skipped: dict[str, str] = {}
 
         prompt_tokens = token_usage.prompt_tokens if token_usage else 0
         completion_tokens = token_usage.completion_tokens if token_usage else 0
@@ -421,8 +431,12 @@ class Pipeline:
                     provider=provider_name,
                     model=model_name,
                     metadata=item.get("metadata", {}),
+                    cached=cached,
                     **traces,
                 )
+                if result.metadata.get("skipped") is True:
+                    skipped[name] = result.reason or "not scored"
+                    continue
                 scores[name] = result.score
                 method = result.metadata.get("method")
                 if isinstance(method, str):
@@ -431,7 +445,7 @@ class Pipeline:
                 scores[name] = 0.0
                 errors[name] = str(e)
 
-        return scores, errors, methods
+        return scores, errors, methods, skipped
 
     # ------------------------------------------------------------------ #
     # Helpers                                                             #
@@ -493,6 +507,7 @@ class Pipeline:
                 "total_tokens": 0,
                 "total_estimated_cost_usd": 0.0,
                 "unpriced_items": 0,
+                "skipped_metrics": {},
             }
 
         metric_sums: dict[str, float] = {}
@@ -508,6 +523,11 @@ class Pipeline:
             for name in metric_sums
             if metric_counts[name] > 0
         }
+
+        skipped_metrics: dict[str, int] = {}
+        for result in results:
+            for metric_name in result.metadata.get("metric_skipped") or {}:
+                skipped_metrics[metric_name] = skipped_metrics.get(metric_name, 0) + 1
 
         total_tokens = sum((r.metadata.get("total_tokens") or 0) for r in results)
         item_costs = [self._result_cost_usd(r) for r in results]
@@ -539,6 +559,7 @@ class Pipeline:
             "cache_hits": cache_stats.hits,
             "cache_misses": cache_stats.misses,
             "cache_hit_rate": cache_hit_rate,
+            "skipped_metrics": skipped_metrics,
         }
 
     def _result_cost_usd(self, result: EvaluationResult) -> float | None:

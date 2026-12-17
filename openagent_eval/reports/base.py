@@ -180,6 +180,22 @@ class ReportGenerator(ABC):
             return f"${cost:.6f}"
         return f"${cost:.4f}"
 
+    @staticmethod
+    def _format_skipped_metrics(summary: dict[str, Any]) -> str | None:
+        """Describe metrics that gave no score for some items, e.g. cached ones.
+
+        Their averages cover only the items that were scored. Returns None when
+        every metric scored every item.
+        """
+        skipped = summary.get("skipped_metrics") or {}
+        if not skipped:
+            return None
+        parts = [
+            f"{name} ({count} {'item' if count == 1 else 'items'})"
+            for name, count in sorted(skipped.items())
+        ]
+        return ", ".join(parts)
+
     @classmethod
     def _format_cost_summary(cls, summary: dict[str, Any]) -> str | None:
         """Format the run's estimated cost, marking unpriced items.

@@ -36,12 +36,22 @@ class LatencyMetric(BaseMetric):
         Args:
             latency_ms: Latency in milliseconds.
             stage: Pipeline stage name (e.g., "embedding", "retrieval", "llm").
+            cached: True when the answer came from the response cache. The
+                item is then not scored (``metadata["skipped"]``).
 
         Returns:
             MetricResult with latency score.
         """
         latency_ms = kwargs.get("latency_ms")
         stage = kwargs.get("stage", "unknown")
+
+        if kwargs.get("cached") is True:
+            # A cache read says nothing about the model's latency.
+            return MetricResult(
+                score=0.0,
+                reason="Not scored: cached answer",
+                metadata={"skipped": True, "stage": stage, "latency_ms": latency_ms},
+            )
 
         if latency_ms is None:
             return MetricResult(

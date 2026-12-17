@@ -69,6 +69,8 @@ class JSONReport(ReportGenerator):
             ]
         if summary.get("unpriced_items"):
             summary_data["unpriced_items"] = summary["unpriced_items"]
+        if summary.get("skipped_metrics"):
+            summary_data["skipped_metrics"] = summary["skipped_metrics"]
 
         # Build structured data
         report_data: dict[str, Any] = {

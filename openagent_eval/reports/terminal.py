@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
@@ -80,6 +81,9 @@ class TerminalReport(ReportGenerator):
             lines.append("-" * 40)
             for metric_name, avg_score in metrics.items():
                 lines.append(f"  {metric_name:<30} {avg_score:.4f}")
+            skipped_str = self._format_skipped_metrics(summary)
+            if skipped_str is not None:
+                lines.append(f"  Not scored: {skipped_str}")
             lines.append("")
 
         # Errors
@@ -181,6 +185,9 @@ class TerminalReport(ReportGenerator):
                     metric_name, f"[{score_style}]{score_text}[/{score_style}]"
                 )
             self.console.print(metrics_table)
+            skipped_str = self._format_skipped_metrics(summary)
+            if skipped_str is not None:
+                self.console.print(f"[dim]Not scored: {escape(skipped_str)}[/dim]")
 
         # Error breakdown
         if result.errors:

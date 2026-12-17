@@ -286,6 +286,41 @@ class TestPipelineResponseCache:
         assert second.summary["unpriced_items"] == 0
         assert first.summary["total_estimated_cost_usd"] > 0.0
 
+        # Latency and token scores count real model calls only: a warm run
+        # leaves them unscored instead of reporting a near-perfect cache read.
+        assert set(first.summary["metrics_summary"]) == {
+            "exact_match",
+            "latency",
+            "token_count",
+        }
+        assert set(second.summary["metrics_summary"]) == {"exact_match"}
+        for item in second.result.results:
+            assert set(item.metrics) == {"exact_match"}
+            assert item.metadata["metric_skipped"] == {
+                "latency": "Not scored: cached answer",
+                "token_count": "Not scored: cached answer",
+            }
+        assert second.result.summary["skipped_metrics"] == {
+            "latency": 2,
+            "token_count": 2,
+        }
+        assert first.result.summary["skipped_metrics"] == {}
+        assert second.summary["skipped_metrics"] == {"latency": 2, "token_count": 2}
+
+        from openagent_eval.reports.json_report import JSONReport
+        from openagent_eval.reports.markdown import MarkdownReport
+        from openagent_eval.reports.terminal import TerminalReport
+
+        note = "Not scored: latency (2 items), token_count (2 items)"
+        assert note in MarkdownReport().generate(second)
+        assert note in TerminalReport().generate(second)
+        assert "Not scored" not in TerminalReport().generate(first)
+        import json
+
+        assert json.loads(JSONReport().generate(second))["summary"][
+            "skipped_metrics"
+        ] == {"latency": 2, "token_count": 2}
+
     @pytest.mark.asyncio
     async def test_cache_false_disables_caching_completely(
         self, tmp_path: Path
