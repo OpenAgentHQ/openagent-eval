@@ -83,7 +83,7 @@ uv run ruff check .
 
 ### Formatting and Linting
 
-This project uses [Ruff](https://docs.astral.sh/ruff/) for formatting and linting.
+This project uses [Ruff](https://docs.astral.sh/ruff/) for formatting and linting. CI fails a PR when `uv run ruff check .` or `uv run ruff format --check .` reports a problem.
 
 ```bash
 # Check for issues

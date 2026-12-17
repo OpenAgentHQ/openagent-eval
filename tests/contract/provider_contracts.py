@@ -6,13 +6,17 @@ fixture to run the same public-interface checks without making network calls.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from typing import TYPE_CHECKING
 
 import pytest
 
-from openagent_eval.providers.base.llm import LLMProvider
-from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document, LLMResponse
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from openagent_eval.providers.base.llm import LLMProvider
+    from openagent_eval.providers.base.retriever import Retriever
 
 
 class LLMProviderContract:

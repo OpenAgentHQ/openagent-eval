@@ -21,7 +21,7 @@ uv run mypy openagent_eval/
 uv run python scripts/changelog_validator.py
 ```
 
-CI installs `--all-extras` (includes torch). Unit tests and 75% coverage are blocking; ruff, mypy and integration tests are not.
+CI installs `--all-extras` (includes torch). Unit tests, 75% coverage, `ruff check` and `ruff format --check` are blocking; mypy and integration tests are not.
 
 On Windows, set `PYTHONUTF8=1`: without it the changelog validator and the `oaeval --help` test fail on cp1252 output.
 

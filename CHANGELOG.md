@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- CI now fails a PR on Ruff lint or formatting errors, and the existing findings are fixed. MyPy stays non-blocking for now. (#344) (@himanshu231204)
 - `cost_estimate` no longer gives a model with no price on file, or a paid model that reported no usage, a perfect score. It skips those items with a warning, so a cost gate averages only items it could price. (@himanshu231204)
 - With `cache: true`, cached answers are no longer scored by `latency` and `token_count`, which now count only real model calls. An item whose model call fails also gets no `latency`, `token_count` or `cost_estimate` score instead of a 0.0 placeholder, and is still counted as failed. Reports say how many items each metric skipped. (@himanshu231204)
 - `pytest -p openagent_eval.cicd.plugin` no longer crashes pytest with an INTERNALERROR on every test. (@himanshu231204)
