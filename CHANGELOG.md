@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
-- Add maintained per-model pricing, the `cost_estimate` metric, and cost totals across evaluation reports. Items whose model has no price, or whose provider returned no token usage, are counted as unpriced instead of $0. (#348) (@Muzaqil555)
+- Add maintained per-model pricing, the `cost_estimate` metric, and cost totals across evaluation reports. Items whose model has no price, or whose provider returned no token usage, are counted as unpriced instead of $0. (#348) (@Muzaqil555) (@himanshu231204)
 
 ### Changed
 
