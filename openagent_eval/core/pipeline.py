@@ -28,6 +28,11 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+# Usage returned for a cache hit. ``_evaluate_item`` checks for this exact
+# instance to price the item at $0 instead of treating zero tokens as unknown.
+_CACHE_HIT_USAGE = TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
+
+
 @dataclass
 class EvaluationResult:
     """Result of evaluating a single item."""
@@ -154,11 +159,16 @@ class Pipeline:
 
             provider_name = getattr(self._llm, "name", None)
             model_name = getattr(self._llm, "model_name", None) or self.config.llm.model
-            item_cost_usd = _estimate_item_cost_usd(
-                token_usage.prompt_tokens if token_usage else None,
-                token_usage.completion_tokens if token_usage else None,
-                provider_name,
-                model_name,
+            cached = token_usage is _CACHE_HIT_USAGE
+            item_cost_usd = (
+                0.0
+                if cached
+                else _estimate_item_cost_usd(
+                    token_usage.prompt_tokens if token_usage else None,
+                    token_usage.completion_tokens if token_usage else None,
+                    provider_name,
+                    model_name,
+                )
             )
 
             return EvaluationResult(
@@ -176,6 +186,7 @@ class Pipeline:
                     else None,
                     "total_tokens": token_usage.total_tokens if token_usage else None,
                     "estimated_cost_usd": item_cost_usd,
+                    "cached": cached,
                     "metric_errors": metric_errors,
                     "metric_methods": metric_methods,
                 },
@@ -325,12 +336,9 @@ class Pipeline:
                 if cache_stats is not None:
                     cache_stats.hits += 1
                 hit_latency_ms = round((time.perf_counter() - start) * 1000.0, 3)
-                # Cache hits consume zero fresh LLM API tokens.
-                return (
-                    cached_content,
-                    TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0),
-                    hit_latency_ms,
-                )
+                # Cache hits consume zero fresh LLM API tokens. The shared
+                # instance marks the item as cached, so it is priced at $0.
+                return cached_content, _CACHE_HIT_USAGE, hit_latency_ms
             if cache_stats is not None:
                 cache_stats.misses += 1
 

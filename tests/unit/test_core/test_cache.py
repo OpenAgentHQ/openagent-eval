@@ -278,6 +278,13 @@ class TestPipelineResponseCache:
         assert [r.answer for r in second.result.results] == [
             r.answer for r in first.result.results
         ]
+        # Cached answers cost nothing, so a warm run is fully priced at $0
+        # rather than reported as unpriced.
+        assert all(r.metadata["cached"] for r in second.result.results)
+        assert not any(r.metadata["cached"] for r in first.result.results)
+        assert second.summary["total_estimated_cost_usd"] == 0.0
+        assert second.summary["unpriced_items"] == 0
+        assert first.summary["total_estimated_cost_usd"] > 0.0
 
     @pytest.mark.asyncio
     async def test_cache_false_disables_caching_completely(
@@ -306,3 +313,11 @@ class TestPipelineResponseCache:
         assert first.summary["cache_hits"] == 0
         assert second.summary["cache_hits"] == 0
         assert not cache_dir.exists()
+
+
+def test_cache_is_off_by_default() -> None:
+    config = Config(
+        dataset=DatasetConfig(path="unused.json"),
+        llm=LLMConfig(provider="mock", model="test"),
+    )
+    assert config.cache is False
