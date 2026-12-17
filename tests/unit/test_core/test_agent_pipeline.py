@@ -200,7 +200,7 @@ class TestAgentPipelineRun:
 
     async def test_non_json_tool_output_is_kept_as_text(self) -> None:
         agent = ScriptedAgent([_call("now"), AgentStep(answer="done")])
-        report = await _run(agent, [WEATHER_ITEM], tools={"now": lambda: object()})
+        report = await _run(agent, [WEATHER_ITEM], tools={"now": object})
 
         output = report.result.results[0].metadata["trajectory"][0]["tool_output"]
         assert isinstance(output, str) and output.startswith("<object object")
