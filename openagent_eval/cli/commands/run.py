@@ -226,6 +226,7 @@ def _apply_metrics_override(config: object, metrics_str: str) -> None:
         "rouge",
         "bertscore",
         "safety",
+        "schema_conformance",
     ]
     performance_metrics = ["latency"]
     cost_metrics = ["token_count", "cost_estimate"]
@@ -237,6 +238,16 @@ def _apply_metrics_override(config: object, metrics_str: str) -> None:
         cost=[m for m in metric_list if m in cost_metrics],
         agent=[m for m in metric_list if m == "tool_call_correctness"],
     )
+
+    known = set(retrieval_metrics + generation_metrics + performance_metrics)
+    known.update(cost_metrics)
+    known.add("tool_call_correctness")
+    dropped = [m for m in metric_list if m not in known]
+    if dropped:
+        err_console.print(
+            f"[yellow]Warning:[/yellow] ignoring unknown metric(s): "
+            f"{escape(', '.join(dropped))}"
+        )
 
 
 def _run_dry_run(config: object, config_path: Path) -> None:

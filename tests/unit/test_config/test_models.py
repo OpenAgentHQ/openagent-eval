@@ -341,3 +341,32 @@ class TestCorpusConfigIntegration:
         assert isinstance(config.corpus, CorpusConfig)
         assert config.corpus.staleness_days == 90
         assert not hasattr(config.corpus, "totally_fake_corpus_key")
+
+
+def test_every_registered_metric_survives_metric_lists() -> None:
+    """Legacy flat metric lists and ``--metrics`` keep every registered metric."""
+    from types import SimpleNamespace
+
+    from openagent_eval.cli.commands.run import _apply_metrics_override
+    from openagent_eval.config import loader
+    from openagent_eval.metrics import METRIC_REGISTRY
+
+    categorised = (
+        loader._RETRIEVAL_METRICS
+        | loader._GENERATION_METRICS
+        | loader._PERFORMANCE_METRICS
+        | loader._COST_METRICS
+        | loader._AGENT_METRICS
+    )
+    assert set(METRIC_REGISTRY) <= categorised
+
+    config = SimpleNamespace(metrics=None)
+    _apply_metrics_override(config, ",".join(METRIC_REGISTRY))
+    kept = (
+        config.metrics.retrieval
+        + config.metrics.generation
+        + config.metrics.performance
+        + config.metrics.cost
+        + config.metrics.agent
+    )
+    assert sorted(kept) == sorted(METRIC_REGISTRY)
