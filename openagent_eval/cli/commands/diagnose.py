@@ -31,6 +31,7 @@ _BLAME_LABELS: dict[str, str] = {
     BlameTarget.RETRIEVAL.value: "[red]Retrieval[/red]",
     BlameTarget.GENERATION.value: "[yellow]Generation[/yellow]",
     BlameTarget.CHUNKING.value: "[cyan]Chunking[/cyan]",
+    BlameTarget.TOOL_CALL.value: "[blue]Tool Call[/blue]",
     BlameTarget.DATASET.value: "[magenta]Dataset[/magenta]",
     BlameTarget.NONE.value: "[green]Healthy[/green]",
     BlameTarget.UNKNOWN.value: "[dim]Unknown[/dim]",
@@ -46,6 +47,12 @@ _FAILURE_LABELS: dict[str, str] = {
     FailureMode.CHUNKING_SPLIT_INFO_LOST.value: "Chunking Split",
     FailureMode.STALE_INDEX.value: "Stale Index",
     FailureMode.EMBEDDING_MISMATCH.value: "Embedding Mismatch",
+    FailureMode.WRONG_TOOL.value: "Wrong Tool",
+    FailureMode.WRONG_TOOL_ARGUMENTS.value: "Wrong Tool Arguments",
+    FailureMode.MISSING_TOOL_CALL.value: "Missing Tool Call",
+    FailureMode.EXTRA_TOOL_CALL.value: "Extra Tool Call",
+    FailureMode.TOOL_ERROR.value: "Tool Error",
+    FailureMode.STEP_LIMIT_REACHED.value: "Step Limit Reached",
 }
 
 
@@ -245,7 +252,8 @@ def _display_terminal(report: object, verbose: bool) -> None:
             blame_label = _BLAME_LABELS.get(failure.blame.value, failure.blame.value)
             console.print(
                 f"  {i}. [bold]{mode_label}[/bold] -> {blame_label}\n"
-                f"     Confidence: {failure.confidence:.2f}\n"
+                + (f"     Step: {failure.step}\n" if failure.step is not None else "")
+                + f"     Confidence: {failure.confidence:.2f}\n"
                 f"     Reason: {failure.reason}\n"
                 f"     Question: {failure.question[:80]}{'...' if len(failure.question) > 80 else ''}\n"
             )

@@ -71,6 +71,16 @@ class BlameAttribution:
         # --- Determine primary blame ---
         return self._determine_blame(scores, failures, question)
 
+    def analyze_answer(self, scores: ComponentScores) -> list[FailureInstance]:
+        """Check only the generated answer, for items with no retrieval step."""
+        return self._analyze_generation(scores, scores.question)
+
+    def blame_for(
+        self, scores: ComponentScores, failures: list[FailureInstance]
+    ) -> BlameResult:
+        """Pick the primary blame target for already detected failures."""
+        return self._determine_blame(scores, failures, scores.question)
+
     # ------------------------------------------------------------------
     # Private analysis helpers
     # ------------------------------------------------------------------
