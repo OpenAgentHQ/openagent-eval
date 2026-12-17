@@ -156,6 +156,12 @@
                     <div class="label">Overall Score</div>
                 </div>
                 {% endif %}
+                {% if total_tokens is not none %}
+                <div class="stat">
+                    <div class="value">{{ total_tokens }}</div>
+                    <div class="label">Total Tokens</div>
+                </div>
+                {% endif %}
                 {% if formatted_estimated_cost is not none %}
                 <div class="stat">
                     <div class="value">{{ formatted_estimated_cost }}</div>

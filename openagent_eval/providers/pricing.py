@@ -7,9 +7,15 @@ update provider rates as new models are released.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 _ZERO_COST_PROVIDERS = frozenset({"mock", "ollama"})
+
+# Dated snapshot suffixes that keep the base model's price: OpenAI
+# ``-2024-08-06``, Anthropic ``-20241022`` and Gemini ``-001``. Any other
+# suffix (``-pro``, ``-audio-preview``, ``-latest``) is a different model.
+_SNAPSHOT_SUFFIX = re.compile(r"^-(?:\d{4}-\d{2}-\d{2}|\d{8}|\d{3})$")
 
 
 @dataclass(frozen=True)
@@ -160,8 +166,8 @@ def get_model_pricing(
 ) -> ModelPricing | None:
     """Look up per-1K token pricing for a ``(provider, model)`` pair.
 
-    Performs case-insensitive lookup, checks longest known prefix matches for
-    snapshot-suffixed models (e.g. ``gpt-4o-2024-08-06``), resolves OpenRouter
+    Performs case-insensitive lookup, maps dated snapshots (e.g.
+    ``gpt-4o-2024-08-06``) to their base model's rate, resolves OpenRouter
     ``vendor/model`` identifiers, and returns zero cost for local/mock
     providers (``ollama``, ``mock``).
     """
@@ -184,20 +190,16 @@ def get_model_pricing(
         if delegated is not None:
             return delegated
 
-    # Longest-prefix match within the same provider for snapshot/dated model IDs.
-    candidates = [
-        (known_model, pricing)
-        for (known_provider, known_model), pricing in MODEL_PRICING.items()
-        if known_provider == norm_provider
-        and norm_model.startswith(known_model)
-        and (
-            len(norm_model) == len(known_model)
-            or norm_model[len(known_model)] in ("-", ":", "@")
-        )
-    ]
-    if candidates:
-        candidates.sort(key=lambda item: len(item[0]), reverse=True)
-        return candidates[0][1]
+    # A dated snapshot of a listed model keeps the base model's rate. Other
+    # variants (e.g. ``o3-pro``, ``gpt-4o-audio-preview``) are priced
+    # differently, so they stay unpriced until they get their own entry.
+    for (known_provider, known_model), pricing in MODEL_PRICING.items():
+        if (
+            known_provider == norm_provider
+            and norm_model.startswith(known_model)
+            and _SNAPSHOT_SUFFIX.match(norm_model[len(known_model) :])
+        ):
+            return pricing
 
     return None
 

@@ -43,6 +43,24 @@ class TestPricingTable:
         pricing = get_model_pricing("openai", "gpt-4o-2024-08-06")
         assert pricing == MODEL_PRICING[("openai", "gpt-4o")]
 
+    def test_provider_snapshot_formats_keep_base_rate(self) -> None:
+        assert (
+            get_model_pricing("anthropic", "claude-3-haiku-20240307")
+            == (MODEL_PRICING[("anthropic", "claude-3-haiku")])
+        )
+        assert (
+            get_model_pricing("gemini", "gemini-1.5-pro-002")
+            == (MODEL_PRICING[("gemini", "gemini-1.5-pro")])
+        )
+
+    @pytest.mark.parametrize(
+        "model",
+        ["o3-pro", "gpt-4o-audio-preview", "gpt-4o-latest", "gemini-2.5-pro-exp"],
+    )
+    def test_non_snapshot_variants_are_unpriced(self, model: str) -> None:
+        provider = "gemini" if model.startswith("gemini") else "openai"
+        assert get_model_pricing(provider, model) is None
+
     def test_openrouter_delegates_to_upstream_vendor_pricing(self) -> None:
         pricing = get_model_pricing("openrouter", "openai/gpt-4.1")
         assert pricing == MODEL_PRICING[("openai", "gpt-4.1")]
@@ -193,6 +211,8 @@ class TestEndToEndReportDollarCost:
         html = HTMLReport().generate(eval_report)
         assert "Estimated Cost" in html
         assert "$0.0150" in html
+        assert "Total Tokens" in html
+        assert "3000" in html
 
     @pytest.mark.asyncio
     async def test_empty_dataset_reports_zero_estimated_cost(self) -> None:
@@ -208,3 +228,72 @@ class TestEndToEndReportDollarCost:
         finally:
             engine.shutdown()
         assert eval_report.summary["total_estimated_cost_usd"] == 0.0
+
+
+class _UnpricedStubLLM(_PricedStubLLM):
+    model_name = "brand-new-model"
+
+
+class _NoUsageStubLLM(_PricedStubLLM):
+    async def generate_with_usage(self, prompt: str, **_: Any) -> LLMResponse:
+        del prompt
+        return LLMResponse(
+            content="Paris",
+            model=self.model_name,
+            provider=self.name,
+            usage=TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0),
+            latency_ms=12.0,
+        )
+
+
+def _cost_config(model: str) -> Config:
+    return Config(
+        dataset=DatasetConfig(path="unused.json"),
+        llm=LLMConfig(provider="openai", model=model),
+        retriever=RetrieverConfig(provider="mock"),
+        metrics=MetricsConfig(
+            retrieval=[], generation=["exact_match"], performance=[], cost=[]
+        ),
+    )
+
+
+_ONE_ITEM = [{"question": "Capital of France?", "ground_truth": "Paris"}]
+
+
+class TestUnknownCost:
+    """Unknown pricing or missing usage must not be reported as a known $0."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("llm_cls", [_UnpricedStubLLM, _NoUsageStubLLM])
+    async def test_unknown_cost_is_reported_as_unknown(self, llm_cls: type) -> None:
+        llm = llm_cls()
+        engine = Engine(
+            _cost_config(llm.model_name), retriever=_StubRetriever(), llm=llm
+        )
+        try:
+            eval_report = await engine.run(_ONE_ITEM)
+        finally:
+            engine.shutdown()
+
+        assert eval_report.summary["total_estimated_cost_usd"] is None
+        assert eval_report.summary["unpriced_items"] == 1
+        item = eval_report.result.results[0]
+        assert item.metadata["estimated_cost_usd"] is None
+
+        parsed = json.loads(JSONReport().generate(eval_report))["summary"]
+        assert "total_estimated_cost_usd" not in parsed
+        assert parsed["unpriced_items"] == 1
+        for text in (
+            MarkdownReport().generate(eval_report),
+            TerminalReport().generate(eval_report),
+            HTMLReport().generate(eval_report),
+        ):
+            assert "Unknown (1 items unpriced)" in text
+            assert "$0.0000" not in text
+
+    def test_partial_total_is_marked(self) -> None:
+        summary = {"total_estimated_cost_usd": 0.0075, "unpriced_items": 2}
+        assert (
+            MarkdownReport._format_cost_summary(summary)
+            == "$0.007500 (partial, 2 items unpriced)"
+        )

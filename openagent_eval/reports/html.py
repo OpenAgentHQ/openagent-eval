@@ -138,9 +138,7 @@ class HTMLReport(ReportGenerator):
             "failed": summary.get("failed_evaluations", 0),
             "total_tokens": summary.get("total_tokens"),
             "total_estimated_cost_usd": total_cost,
-            "formatted_estimated_cost": (
-                self._format_usd(float(total_cost)) if total_cost is not None else None
-            ),
+            "formatted_estimated_cost": self._format_cost_summary(summary),
             "overall_score": overall_score,
             "metrics": metrics,
             "errors": error_types,

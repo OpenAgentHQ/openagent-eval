@@ -179,3 +179,18 @@ class ReportGenerator(ABC):
         if 0 < abs(cost) < 0.01:
             return f"${cost:.6f}"
         return f"${cost:.4f}"
+
+    @classmethod
+    def _format_cost_summary(cls, summary: dict[str, Any]) -> str | None:
+        """Format the run's estimated cost, marking unpriced items.
+
+        Returns None when the summary has no cost information at all.
+        """
+        cost = summary.get("total_estimated_cost_usd")
+        unpriced = int(summary.get("unpriced_items") or 0)
+        if cost is None:
+            return f"Unknown ({unpriced} items unpriced)" if unpriced else None
+        formatted = cls._format_usd(float(cost))
+        if unpriced:
+            return f"{formatted} (partial, {unpriced} items unpriced)"
+        return formatted

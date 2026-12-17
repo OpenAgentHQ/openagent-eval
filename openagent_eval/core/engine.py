@@ -94,6 +94,7 @@ class Engine:
             "total_estimated_cost_usd": result.summary.get(
                 "total_estimated_cost_usd", 0.0
             ),
+            "unpriced_items": result.summary.get("unpriced_items", 0),
             "average_latency_ms": result.summary.get("average_latency_ms"),
         }
 
