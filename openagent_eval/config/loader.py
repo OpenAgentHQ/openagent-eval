@@ -51,6 +51,7 @@ _GENERATION_METRICS = frozenset(
         "bleu",
         "rouge",
         "bertscore",
+        "safety",
     }
 )
 _PERFORMANCE_METRICS = frozenset({"latency"})

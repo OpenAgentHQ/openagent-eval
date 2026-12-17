@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Add `safety` to score whether a generated answer is free of toxic or harmful content, using the NLI judge with a pattern fallback. (#349) (@SiddardhaShayini)
+
 ### Changed
 
 - The example retrieval workflow now installs 0.4.11. (@himanshu231204)

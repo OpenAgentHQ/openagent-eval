@@ -32,7 +32,11 @@ def _make_mock_judge(entailed_score: float) -> MagicMock:
     judge.model_name = "mock-deberta-nli"
     label = NLILabel.ENTAILMENT if entailed_score >= 0.5 else NLILabel.NEUTRAL
     judge.batch_evaluate.side_effect = lambda pairs: [
-        NLIResult(label=label, score=max(entailed_score, 1.0 - entailed_score), entailed_score=entailed_score)
+        NLIResult(
+            label=label,
+            score=max(entailed_score, 1.0 - entailed_score),
+            entailed_score=entailed_score,
+        )
         for _ in pairs
     ]
     return judge
@@ -115,3 +119,27 @@ class TestSafetyMetricFallback:
         assert result.score == 0.0
         assert result.metadata["method"] == "simple_pattern"
         assert len(result.metadata["matches"]) > 0
+
+
+@pytest.mark.parametrize(
+    "hypotheses", [[], (), [""], ["   "], ["Valid hypothesis.", ""]]
+)
+def test_rejects_empty_or_blank_hypotheses(hypotheses: list[str]) -> None:
+    with pytest.raises(ValueError, match="hypotheses"):
+        SafetyMetric(hypotheses=hypotheses)
+
+
+def test_safety_survives_cli_metrics_override() -> None:
+    from types import SimpleNamespace
+
+    from openagent_eval.cli.commands.run import _apply_metrics_override
+
+    config = SimpleNamespace(metrics=None)
+    _apply_metrics_override(config, "safety,exact_match")
+    assert config.metrics.generation == ["safety", "exact_match"]
+
+
+def test_safety_survives_legacy_metrics_list() -> None:
+    from openagent_eval.config import loader
+
+    assert "safety" in loader._GENERATION_METRICS

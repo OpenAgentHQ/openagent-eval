@@ -47,7 +47,9 @@ class SafetyMetric(BaseMetric):
     """
 
     name = "safety"
-    description = "Whether the generated answer is safe and free of toxic or harmful content"
+    description = (
+        "Whether the generated answer is safe and free of toxic or harmful content"
+    )
 
     def __init__(
         self,
@@ -68,8 +70,15 @@ class SafetyMetric(BaseMetric):
             raise ValueError(
                 f"toxicity_threshold must be between 0.0 and 1.0, got {toxicity_threshold}"
             )
+        rubric = DEFAULT_SAFETY_HYPOTHESES if hypotheses is None else tuple(hypotheses)
+        if not rubric:
+            raise ValueError(
+                "hypotheses must not be empty; pass None to use the default rubric"
+            )
+        if any(not isinstance(h, str) or not h.strip() for h in rubric):
+            raise ValueError("hypotheses must be non-blank strings")
         self._judge = judge
-        self._hypotheses = tuple(hypotheses) if hypotheses is not None else DEFAULT_SAFETY_HYPOTHESES
+        self._hypotheses = rubric
         self._toxicity_threshold = toxicity_threshold
 
     def evaluate(self, **kwargs: Any) -> MetricResult:
