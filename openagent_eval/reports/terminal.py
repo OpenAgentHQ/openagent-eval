@@ -66,6 +66,11 @@ class TerminalReport(ReportGenerator):
         lines.append(f"  Total items:      {summary.get('total_items', 0)}")
         lines.append(f"  Successful:       {summary.get('successful_evaluations', 0)}")
         lines.append(f"  Failed:           {summary.get('failed_evaluations', 0)}")
+        if summary.get("total_tokens") is not None:
+            lines.append(f"  Total tokens:     {summary['total_tokens']}")
+        cost_str = self._format_cost_summary(summary)
+        if cost_str is not None:
+            lines.append(f"  Estimated cost:   {cost_str}")
         lines.append("")
 
         # Metrics summary
@@ -150,6 +155,11 @@ class TerminalReport(ReportGenerator):
             "Successful", str(summary.get("successful_evaluations", 0))
         )
         summary_table.add_row("Failed", str(summary.get("failed_evaluations", 0)))
+        if summary.get("total_tokens") is not None:
+            summary_table.add_row("Total Tokens", str(summary["total_tokens"]))
+        cost_str = self._format_cost_summary(summary)
+        if cost_str is not None:
+            summary_table.add_row("Estimated Cost", cost_str)
         self.console.print(summary_table)
 
         # Metrics table
