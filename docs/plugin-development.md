@@ -91,6 +91,51 @@ The entry point contains:
 
 After installing the package, OpenAgent Eval automatically detects the plugin during startup.
 
+## Load-Time Validation
+
+Every plugin is checked when it is loaded, before it is registered or used. A plugin passes when:
+
+- The entry point resolves to a class, not a function or an instance.
+- The class subclasses the base class for its group:
+
+| Entry point group | Base class |
+| --- | --- |
+| `openagent_eval.metrics` | `openagent_eval.metrics.base.BaseMetric` |
+| `openagent_eval.providers` | `openagent_eval.providers.base.llm.LLMProvider` |
+| `openagent_eval.retrievers` | `openagent_eval.providers.base.retriever.Retriever` |
+| `openagent_eval.dataset_loaders` | `openagent_eval.datasets.base.BaseDatasetLoader` |
+| `openagent_eval.report_generators` | `openagent_eval.reports.base.ReportGenerator` |
+
+- It implements every abstract method of that base class.
+- It defines `name` and `description` class attributes.
+- Its `plugin_api_version`, if set, is not newer than the version this release supports (`openagent_eval.plugins.PLUGIN_API_VERSION`, currently `1`).
+
+A plugin that fails a check is logged with the reason and skipped, so one broken plugin doesn't stop the rest. A retriever named in `config.yaml` that fails a check stops the run with a `ProviderError` that gives the reason. To make any failure raise, load plugins in strict mode:
+
+```python
+from openagent_eval.core.registry import Registry
+from openagent_eval.plugins import PluginManager
+
+PluginManager(Registry()).initialize(strict=True)  # raises PluginValidationError
+```
+
+To check a plugin class in your own tests:
+
+```python
+from openagent_eval.plugins import validate_plugin_class
+
+validate_plugin_class("metrics", "word_count", WordCountMetric)
+```
+
+Declare the plugin API version your plugin was written for, so a future release can tell you if it needs updating:
+
+```python
+class WordCountMetric(BaseMetric):
+    name = "word_count"
+    description = "Counts the number of words in the answer"
+    plugin_api_version = 1
+```
+
 ## Testing Your Plugin Locally
 
 Before publishing a plugin, test it locally to ensure that it works correctly with OpenAgent Eval.

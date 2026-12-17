@@ -13,8 +13,10 @@ from __future__ import annotations
 from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Any
 
+from openagent_eval.exceptions.plugin import PluginValidationError
 from openagent_eval.exceptions.provider import ProviderError, ProviderNotFoundError
 from openagent_eval.plugins.discovery import ENTRY_POINT_GROUPS
+from openagent_eval.plugins.validation import validate_plugin_class
 from openagent_eval.providers.base.llm import LLMProvider
 from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document, LLMResponse, TokenUsage
@@ -111,9 +113,13 @@ def _retriever_class(key: str) -> type[Retriever]:
             raise ProviderError(
                 f"Cannot load retriever {entry.value}: {exc}", key
             ) from exc
-        if not isinstance(cls, type) or not issubclass(cls, Retriever):
-            raise ProviderError(f"{entry.value} must be a Retriever subclass", key)
-        return cls
+        try:
+            validated: type[Retriever] = validate_plugin_class(
+                "retrievers", entry.name, cls
+            )
+        except PluginValidationError as exc:
+            raise ProviderError(str(exc), key) from exc
+        return validated
     if key in _RETRIEVER_PROVIDERS:
         return _resolve(_RETRIEVER_PROVIDERS[key])
     available = sorted(set(_RETRIEVER_PROVIDERS) | {entry.name for entry in entries})

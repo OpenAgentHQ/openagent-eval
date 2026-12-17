@@ -12,8 +12,14 @@ from openagent_eval.plugins.discovery import (
 )
 from openagent_eval.plugins.loader import PluginLoader
 from openagent_eval.plugins.manager import PluginManager
+from openagent_eval.plugins.validation import (
+    PLUGIN_API_VERSION,
+    validate_plugin_class,
+)
 
 __all__ = [
+    "PLUGIN_API_VERSION",
+    "validate_plugin_class",
     "discover_all_plugins",
     "discover_plugins",
     "get_plugin_info",

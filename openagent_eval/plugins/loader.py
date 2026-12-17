@@ -11,6 +11,7 @@ from typing import Any
 from loguru import logger
 
 from openagent_eval.plugins.discovery import discover_all_plugins, discover_plugins
+from openagent_eval.plugins.validation import validate_plugin_class
 
 
 class PluginLoader:
@@ -29,13 +30,17 @@ class PluginLoader:
         self.registry = registry
         self._loaded_plugins: dict[str, dict[str, type[Any]]] = {}
 
-    def load_all_plugins(self) -> dict[str, int]:
+    def load_all_plugins(self, *, strict: bool = False) -> dict[str, int]:
         """Load all available plugins.
+
+        Args:
+            strict: Raise on the first plugin that fails to load or validate,
+                instead of logging it and skipping it.
 
         Returns:
             Dictionary mapping group names to number of plugins loaded.
         """
-        all_plugins = discover_all_plugins()
+        all_plugins = discover_all_plugins(strict=strict)
         load_counts: dict[str, int] = {}
 
         for group_name, plugins in all_plugins.items():
@@ -48,16 +53,17 @@ class PluginLoader:
 
         return load_counts
 
-    def load_plugins_by_group(self, group_name: str) -> int:
+    def load_plugins_by_group(self, group_name: str, *, strict: bool = False) -> int:
         """Load plugins for a specific group.
 
         Args:
             group_name: The plugin group to load (e.g., "metrics").
+            strict: Raise on a plugin that fails to load or validate.
 
         Returns:
             Number of plugins loaded.
         """
-        plugins = discover_plugins(group_name)
+        plugins = discover_plugins(group_name, strict=strict)
         count = self._register_plugins(group_name, plugins)
         self._loaded_plugins[group_name] = plugins
 
@@ -97,7 +103,10 @@ class PluginLoader:
 
         Raises:
             ValueError: If the group name is unknown.
+            PluginValidationError: If the class isn't a valid plugin for the
+                group, for example it doesn't subclass the group's base class.
         """
+        validate_plugin_class(group_name, plugin_name, plugin_class)
         if group_name == "metrics":
             self.registry.register_metric(plugin_name, plugin_class)
         elif group_name == "providers":

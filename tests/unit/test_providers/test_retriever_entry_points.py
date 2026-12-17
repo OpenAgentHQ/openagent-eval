@@ -57,7 +57,7 @@ def test_plugin_precedes_builtin(installed_retrievers):
     ("name", "message"),
     [
         ("unavailable", "Cannot load"),
-        ("invalid", "Retriever subclass"),
+        ("invalid", "must subclass .*Retriever"),
         ("duplicate", "Multiple installed"),
     ],
 )
