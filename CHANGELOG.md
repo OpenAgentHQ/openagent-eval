@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Add configurable per-provider token-bucket rate limiting through `LLMConfig.rate_limit`. (#354) (@Muzaqil555) (@himanshu231204)
 - Add shared exponential-backoff retries across the six LLM providers, including `Retry-After` handling and unified Groq rate-limit behavior. (#342, #360) (@Muzaqil555) (@himanshu231204)
 - Add opt-in local disk LLM response caching (`cache: true`) with request-specific keys, isolated storage, and per-run hit/miss reporting, including JSON exports. Cached answers are priced at $0. (#343, #393) (@Muzaqil555) (@himanshu231204)
+- Add load-time checks for third-party plugins: an entry point must resolve to a class that subclasses its group's base class, implements its abstract methods, defines `name` and `description`, and doesn't need a newer `plugin_api_version`. A failing plugin is skipped with the reason, or raises `PluginValidationError` with `PluginManager.initialize(strict=True)`. (#359) (@himanshu231204)
 
 ### Changed
 

@@ -30,8 +30,14 @@ class PluginManager:
         self.loader = PluginLoader(registry)
         self._initialized = False
 
-    def initialize(self) -> dict[str, int]:
+    def initialize(self, *, strict: bool = False) -> dict[str, int]:
         """Initialize the plugin system by loading all plugins.
+
+        Each plugin is validated before it is registered. An invalid plugin is
+        logged with the reason and skipped, or raises when *strict* is true.
+
+        Args:
+            strict: Raise on the first plugin that fails to load or validate.
 
         Returns:
             Dictionary mapping group names to number of plugins loaded.
@@ -40,7 +46,7 @@ class PluginManager:
             logger.warning("Plugin system already initialized")
             return {}
 
-        load_counts = self.loader.load_all_plugins()
+        load_counts = self.loader.load_all_plugins(strict=strict)
         self._initialized = True
 
         logger.info(
@@ -48,15 +54,18 @@ class PluginManager:
         )
         return load_counts
 
-    def reload_plugins(self) -> dict[str, int]:
+    def reload_plugins(self, *, strict: bool = False) -> dict[str, int]:
         """Reload all plugins.
+
+        Args:
+            strict: Raise on the first plugin that fails to load or validate.
 
         Returns:
             Dictionary mapping group names to number of plugins loaded.
         """
         logger.info("Reloading plugins...")
         self._initialized = False
-        return self.initialize()
+        return self.initialize(strict=strict)
 
     def get_available_plugins(self) -> dict[str, list[str]]:
         """Get list of available plugins by group.

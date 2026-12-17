@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+from openagent_eval.metrics.generation.exact_match import ExactMatch
 from openagent_eval.plugins.discovery import (
     ENTRY_POINT_GROUPS,
     discover_all_plugins,
@@ -40,11 +41,7 @@ class TestDiscoverPlugins:
         mock_ep = MagicMock()
         mock_ep.name = "test_metric"
         mock_ep.value = "test_module:TestMetric"
-        mock_ep.load.return_value = type(
-            "TestMetric",
-            (),
-            {"name": "test_metric", "description": "A test metric"},
-        )
+        mock_ep.load.return_value = ExactMatch
 
         mock_entry_points.return_value = {"openagent_eval.metrics": [mock_ep]}
 
