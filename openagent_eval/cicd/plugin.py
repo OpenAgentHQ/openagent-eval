@@ -190,8 +190,11 @@ class OAEvalPlugin:
             try:
                 asyncio.get_running_loop()
             except RuntimeError:
-                # No loop is running: the normal synchronous case.
-                result = asyncio.run(engine.run(dataset_items))
+                # No loop is running: the normal synchronous case. The
+                # timeout applies here too, not only on the thread path.
+                result = asyncio.run(
+                    asyncio.wait_for(engine.run(dataset_items), timeout=timeout)
+                )
             else:
                 # We're already inside a live async context; offload to a
                 # thread and run it there, preserving the timeout.
@@ -227,13 +230,17 @@ class OAEvalPlugin:
 
         except Exception as e:
             duration = time.time() - start_time
+            error = (
+                f"Evaluation timed out after {timeout}s"
+                if isinstance(e, TimeoutError)
+                else str(e)
+            )
             # Create a failed result
-            evaluator = ThresholdEvaluator(cicd_config)
             return EvaluationResult(
                 passed=False,
                 gate_results=[],
                 summary={
-                    "error": str(e),
+                    "error": error,
                     "duration_seconds": duration,
                 },
             )
@@ -300,6 +307,12 @@ if sys.modules.get("pytest") is not None:
     import pytest
 
     pytest_runtest_setup = pytest.hookimpl(tryfirst=True)(pytest_runtest_setup)
+    # ``pytest_runtest_makereport`` yields, so pytest must call it as a
+    # wrapper. As a plain hook, its generator object became the test report
+    # and every test run with ``-p openagent_eval.cicd.plugin`` crashed.
+    pytest_runtest_makereport = pytest.hookimpl(hookwrapper=True)(
+        pytest_runtest_makereport
+    )
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:

@@ -21,6 +21,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - The example retrieval workflow now installs 0.4.11. (@himanshu231204)
 
+### Fixed
+
+- `pytest -p openagent_eval.cicd.plugin` no longer crashes pytest with an INTERNALERROR on every test. (@himanshu231204)
+- A threshold with `required: false` no longer fails its gate or the `oaeval test` run. (@himanshu231204)
+- `oaeval test --timeout` and the plugin's `timeout` now also apply when no event loop is running, and a timeout is reported as such. (@himanshu231204)
+- `schema_conformance` is no longer dropped from legacy flat metric lists and `--metrics`, and `--metrics` now warns about unknown names. (@himanshu231204)
+- `oaeval` commands no longer print an `evalport-sdk is not installed` warning; it now appears only when an EvalPort report is made. (@himanshu231204)
+
 ---
 
 ## [0.4.11] - 2026-12-05

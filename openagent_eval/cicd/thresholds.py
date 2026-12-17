@@ -142,10 +142,11 @@ class ThresholdEvaluator:
             result = self.evaluate_threshold(threshold, actual_float)
             threshold_results.append(result)
 
-            if not result.passed:
+            # An optional threshold (required=False) is reported but does not
+            # fail the gate, so it cannot block the pipeline.
+            if not result.passed and threshold.required:
                 all_passed = False
-                if threshold.required:
-                    failure_reasons.append(result.message)
+                failure_reasons.append(result.message)
 
         return GateResult(
             gate_name=gate.name,

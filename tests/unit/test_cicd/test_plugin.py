@@ -67,3 +67,69 @@ class TestPluginMarkers:
         assert hasattr(plugin, "pytest_addoption")
         assert hasattr(plugin, "pytest_configure")
         assert hasattr(plugin, "pytest_collection_modifyitems")
+
+
+def test_plugin_loads_with_pytest_p_flag(tmp_path):
+    """``pytest -p openagent_eval.cicd.plugin`` runs tests without crashing.
+
+    ``pytest_runtest_makereport`` yields, so it must be a hook wrapper; as a
+    plain hook its generator became the report and pytest raised
+    INTERNALERROR on every test.
+    """
+    import subprocess
+    import sys
+
+    (tmp_path / "test_sample.py").write_text("def test_ok():\n    assert True\n")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "-p",
+            "openagent_eval.cicd.plugin",
+            str(tmp_path / "test_sample.py"),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "INTERNALERROR" not in result.stdout + result.stderr
+    assert "1 passed" in result.stdout
+
+
+def test_run_evaluation_applies_timeout_without_running_loop(tmp_path, monkeypatch):
+    """The timeout also bounds the normal (no running loop) path."""
+    import asyncio
+    import time
+    from types import SimpleNamespace
+
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text("")
+
+    class SlowEngine:
+        def __init__(self, _config):
+            pass
+
+        async def run(self, _items):
+            await asyncio.sleep(30)
+
+    monkeypatch.setattr(
+        "openagent_eval.config.loader.load_config",
+        lambda _path: SimpleNamespace(),
+    )
+    monkeypatch.setattr("openagent_eval.core.engine.Engine", SlowEngine)
+    monkeypatch.setattr(
+        "openagent_eval.cli.utils.helpers.load_dataset_for_run", lambda _cfg: []
+    )
+
+    start = time.monotonic()
+    result = OAEvalPlugin.run_evaluation(config_path=config_file, timeout=1)
+
+    assert time.monotonic() - start < 10
+    assert result.passed is False
+    assert result.summary["error"] == "Evaluation timed out after 1s"
