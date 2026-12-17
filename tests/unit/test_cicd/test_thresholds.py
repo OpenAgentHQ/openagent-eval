@@ -290,3 +290,50 @@ class TestEvaluationResult:
         assert result.passed is True
         assert result.gate_results == []
         assert result.summary == {}
+
+
+def test_optional_threshold_failure_does_not_fail_gate() -> None:
+    """A threshold with required=False is reported but does not block CI."""
+    config = CICDConfig(
+        gates=[
+            EvaluationGate(
+                name="quality",
+                thresholds=[
+                    ThresholdConfig(metric="faithfulness", value=0.7),
+                    ThresholdConfig(metric="latency", value=0.9, required=False),
+                ],
+            )
+        ]
+    )
+
+    result = ThresholdEvaluator(config).evaluate_all_gates(
+        {"faithfulness": 0.9, "latency": 0.5}
+    )
+
+    assert result.passed is True
+    gate = result.gate_results[0]
+    assert gate.passed is True
+    assert gate.failure_reasons == []
+    assert [tr.passed for tr in gate.threshold_results] == [True, False]
+    assert result.summary["failed_thresholds"] == 1
+
+
+def test_required_threshold_failure_still_fails_gate() -> None:
+    config = CICDConfig(
+        gates=[
+            EvaluationGate(
+                name="quality",
+                thresholds=[
+                    ThresholdConfig(metric="faithfulness", value=0.7),
+                    ThresholdConfig(metric="latency", value=0.9, required=False),
+                ],
+            )
+        ]
+    )
+
+    result = ThresholdEvaluator(config).evaluate_all_gates(
+        {"faithfulness": 0.5, "latency": 0.95}
+    )
+
+    assert result.passed is False
+    assert len(result.gate_results[0].failure_reasons) == 1
