@@ -107,6 +107,8 @@ def dataset_dicts(dataset_file: Path) -> list[dict]:
 def mock_config(dataset_file: Path) -> Config:
     return Config(
         dataset=DatasetConfig(path=str(dataset_file)),
+        cache=True,
+        cache_dir=str(dataset_file.parent / "response-cache"),
         llm=LLMConfig(provider="mock", model="mock-model"),
         retriever=RetrieverConfig(provider="mock", settings={"collection_name": "c"}),
         metrics=MetricsConfig(
@@ -182,6 +184,15 @@ async def test_full_pipeline_generates_all_report_formats(
     assert payload["summary"]["metrics_summary"]["exact_match"] == 1.0
     json_answers = [item["answer"] for item in payload["results"]]
     assert json_answers == [SENTINEL_0, SENTINEL_1]
+
+    warm_report = await engine.run(dataset_dicts)
+    warm_export = JSONReport().generate_to_file(
+        warm_report, Path(mock_config.dataset.path).parent / "warm-report.json"
+    )
+    warm_summary = json.loads(warm_export.read_text(encoding="utf-8"))["summary"]
+    assert warm_summary["cache_hits"] == 2
+    assert warm_summary["cache_misses"] == 0
+    assert warm_summary["cache_hit_rate"] == 1.0
 
     engine.shutdown()
 

@@ -52,6 +52,7 @@ async def test_pipeline_generate_with_ollama_returns_non_empty_answer() -> None:
     config = Config(
         dataset=DatasetConfig(path="unused.json"),
         llm=LLMConfig(provider="ollama", model="llama3.2"),
+        cache=False,
     )
     pipeline = Pipeline(config, llm=provider)
 

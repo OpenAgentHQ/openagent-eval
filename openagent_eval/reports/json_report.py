@@ -57,6 +57,9 @@ class JSONReport(ReportGenerator):
             "successful_evaluations": summary.get("successful_evaluations", 0),
             "failed_evaluations": summary.get("failed_evaluations", 0),
             "metrics_summary": summary.get("metrics_summary", {}),
+            "cache_hits": summary.get("cache_hits", 0),
+            "cache_misses": summary.get("cache_misses", 0),
+            "cache_hit_rate": summary.get("cache_hit_rate", 0.0),
         }
         if summary.get("total_tokens") is not None:
             summary_data["total_tokens"] = summary["total_tokens"]

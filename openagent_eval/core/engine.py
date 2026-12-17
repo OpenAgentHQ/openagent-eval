@@ -102,6 +102,9 @@ class Engine:
             ),
             "unpriced_items": result.summary.get("unpriced_items", 0),
             "average_latency_ms": result.summary.get("average_latency_ms"),
+            "cache_hits": result.summary.get("cache_hits", 0),
+            "cache_misses": result.summary.get("cache_misses", 0),
+            "cache_hit_rate": result.summary.get("cache_hit_rate", 0.0),
         }
 
         return EvaluationReport(
