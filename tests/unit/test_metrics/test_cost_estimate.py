@@ -114,15 +114,43 @@ class TestCostEstimateMetric:
         assert result.score == pytest.approx(0.985)
         assert "$0.015000" in result.reason
 
-    def test_unknown_model_marks_pricing_not_found(self) -> None:
+    def test_unknown_model_is_not_scored(self, caplog) -> None:
         metric = CostEstimateMetric()
-        result = metric.evaluate(
-            prompt_tokens=100,
-            completion_tokens=50,
-            provider="unknown",
-            model="mystery",
-        )
+        with caplog.at_level("WARNING"):
+            result = metric.evaluate(
+                prompt_tokens=100,
+                completion_tokens=50,
+                provider="unknown",
+                model="mystery-model-for-test",
+            )
         assert result.metadata["pricing_found"] is False
+        assert result.metadata["estimated_cost_usd"] is None
+        assert result.metadata["skipped"] is True
+        assert "mystery-model-for-test" in caplog.text
+
+    def test_paid_model_without_usage_is_not_scored(self) -> None:
+        result = CostEstimateMetric().evaluate(
+            prompt_tokens=0, completion_tokens=0, provider="openai", model="gpt-4o"
+        )
+        assert result.metadata["skipped"] is True
+        assert result.metadata["estimated_cost_usd"] is None
+
+    def test_free_provider_is_scored_at_zero_cost(self) -> None:
+        result = CostEstimateMetric().evaluate(
+            prompt_tokens=0, completion_tokens=0, provider="mock", model="mock"
+        )
+        assert "skipped" not in result.metadata
+        assert result.score == 1.0
+
+    def test_cached_answer_costs_nothing(self) -> None:
+        result = CostEstimateMetric().evaluate(
+            prompt_tokens=0,
+            completion_tokens=0,
+            provider="openai",
+            model="gpt-4o",
+            cached=True,
+        )
+        assert "skipped" not in result.metadata
         assert result.metadata["estimated_cost_usd"] == 0.0
         assert result.score == 1.0
 
@@ -297,3 +325,44 @@ class TestUnknownCost:
             MarkdownReport._format_cost_summary(summary)
             == "$0.007500 (partial, 2 items unpriced)"
         )
+
+
+class TestCostGateWithUnknownPrices:
+    """Unpriced items must not pull the cost score toward a perfect 1.0."""
+
+    @pytest.mark.asyncio
+    async def test_unpriced_items_are_left_out_of_the_cost_average(self) -> None:
+        from openagent_eval.core.pipeline import Pipeline
+
+        config = Config(
+            dataset=DatasetConfig(path="unused.json"),
+            llm=LLMConfig(provider="openai", model="gpt-4o"),
+            retriever=RetrieverConfig(provider="mock"),
+            metrics=MetricsConfig(
+                retrieval=[], generation=[], performance=[], cost=["cost_estimate"]
+            ),
+        )
+        metric = CostEstimateMetric(max_cost_usd=0.01)
+        priced = Pipeline(
+            config,
+            retriever=_StubRetriever(),
+            llm=_PricedStubLLM(),
+            metrics=[("cost_estimate", metric)],
+        )
+        unpriced = Pipeline(
+            config,
+            retriever=_StubRetriever(),
+            llm=_UnpricedStubLLM(),
+            metrics=[("cost_estimate", metric)],
+        )
+
+        priced_result = await priced.execute(_ONE_ITEM)
+        unpriced_result = await unpriced.execute(_ONE_ITEM)
+
+        # $0.0075 against a $0.01 budget scores 0.25.
+        assert priced_result.summary["metrics"]["cost_estimate"] == pytest.approx(0.25)
+        assert "cost_estimate" not in unpriced_result.summary["metrics"]
+        assert unpriced_result.summary["skipped_metrics"] == {"cost_estimate": 1}
+        item = unpriced_result.results[0]
+        assert "cost_estimate" not in item.metrics
+        assert "no price on file" in item.metadata["metric_skipped"]["cost_estimate"]
