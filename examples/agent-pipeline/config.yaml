@@ -1,0 +1,18 @@
+# Run from the repository root:
+#   oaeval run examples/agent-pipeline/config.yaml
+dataset:
+  path: examples/agent-pipeline/tasks.jsonl
+pipeline: agent
+agent:
+  target: examples/agent-pipeline/support_agent.py:SupportAgent
+  tools: examples/agent-pipeline/support_agent.py:TOOLS
+  max_steps: 5
+llm:
+  provider: mock
+  model: mock-model
+metrics:
+  retrieval: []
+  generation: [exact_match]
+  performance: []
+  cost: []
+  agent: [tool_call_correctness]
