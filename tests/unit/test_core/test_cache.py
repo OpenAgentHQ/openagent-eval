@@ -286,6 +286,41 @@ class TestPipelineResponseCache:
         assert second.summary["unpriced_items"] == 0
         assert first.summary["total_estimated_cost_usd"] > 0.0
 
+        # Latency and token scores count real model calls only: a warm run
+        # leaves them unscored instead of reporting a near-perfect cache read.
+        assert set(first.summary["metrics_summary"]) == {
+            "exact_match",
+            "latency",
+            "token_count",
+        }
+        assert set(second.summary["metrics_summary"]) == {"exact_match"}
+        for item in second.result.results:
+            assert set(item.metrics) == {"exact_match"}
+            assert item.metadata["metric_skipped"] == {
+                "latency": "Not scored: cached answer",
+                "token_count": "Not scored: cached answer",
+            }
+        assert second.result.summary["skipped_metrics"] == {
+            "latency": 2,
+            "token_count": 2,
+        }
+        assert first.result.summary["skipped_metrics"] == {}
+        assert second.summary["skipped_metrics"] == {"latency": 2, "token_count": 2}
+
+        from openagent_eval.reports.json_report import JSONReport
+        from openagent_eval.reports.markdown import MarkdownReport
+        from openagent_eval.reports.terminal import TerminalReport
+
+        note = "Not scored: latency (2 items), token_count (2 items)"
+        assert note in MarkdownReport().generate(second)
+        assert note in TerminalReport().generate(second)
+        assert "Not scored" not in TerminalReport().generate(first)
+        import json
+
+        assert json.loads(JSONReport().generate(second))["summary"][
+            "skipped_metrics"
+        ] == {"latency": 2, "token_count": 2}
+
     @pytest.mark.asyncio
     async def test_cache_false_disables_caching_completely(
         self, tmp_path: Path
@@ -321,3 +356,110 @@ def test_cache_is_off_by_default() -> None:
         llm=LLMConfig(provider="mock", model="test"),
     )
     assert config.cache is False
+
+
+def test_reports_show_skips_when_no_metric_was_scored() -> None:
+    """A fully cached run that only gates latency still says what was skipped."""
+    from types import SimpleNamespace
+
+    from openagent_eval.core.pipeline import PipelineResult
+    from openagent_eval.reports.markdown import MarkdownReport
+    from openagent_eval.reports.terminal import TerminalReport
+
+    config = Config(
+        dataset=DatasetConfig(path="unused.json"),
+        llm=LLMConfig(provider="mock", model="mock"),
+        retriever=RetrieverConfig(provider="mock"),
+    )
+    report = SimpleNamespace(
+        config=config,
+        result=PipelineResult(),
+        summary={
+            "total_items": 1,
+            "metrics_summary": {},
+            "skipped_metrics": {"latency": 1},
+        },
+        metadata={},
+    )
+    note = "Not scored: latency (1 item)"
+    assert note in MarkdownReport().generate(report)
+    assert note in TerminalReport().generate(report)
+
+
+@pytest.mark.asyncio
+async def test_failed_item_does_not_carry_dataset_skip_metadata(
+    tmp_path: Path,
+) -> None:
+    """A dataset field named metric_skipped can't break the run summary."""
+
+    class _FailingLLM:
+        name = "mock"
+        model_name = "mock"
+
+        async def generate_with_usage(self, prompt: str, **_: Any) -> LLMResponse:
+            raise RuntimeError("boom")
+
+    pipeline = _pipeline(tmp_path, _FailingLLM(), cache=False)
+    result = await pipeline.execute(
+        [{"question": "q", "metadata": {"metric_skipped": 7}}]
+    )
+
+    assert result.results[0].metadata["failed"] is True
+    assert result.results[0].metadata["metric_skipped"] == {}
+    assert result.summary["skipped_metrics"] == {}
+
+
+@pytest.mark.asyncio
+async def test_failed_item_is_not_scored_by_call_metrics(tmp_path: Path) -> None:
+    """A failed call gets no latency, token or cost score, not a 0.0 placeholder.
+
+    In a cached run the placeholder could be the only latency value, so a gate
+    like ``latency <= 0.2`` would pass on a call that never happened.
+    """
+    from openagent_eval.metrics.cost.estimate import CostEstimateMetric
+    from openagent_eval.metrics.cost.tokens import TokenCountMetric
+    from openagent_eval.metrics.generation.exact_match import ExactMatch
+    from openagent_eval.metrics.performance.latency import LatencyMetric
+
+    class _FailOnSecondLLM(_CountingStubLLM):
+        async def generate_with_usage(self, prompt: str, **kwargs: Any) -> Any:
+            if "Q2" in prompt:
+                raise RuntimeError("provider down")
+            return await super().generate_with_usage(prompt, **kwargs)
+
+    config = Config(
+        dataset=DatasetConfig(path="unused.json"),
+        llm=LLMConfig(provider="openai", model="gpt-4o-mini"),
+        cache=True,
+        cache_dir=str(tmp_path),
+    )
+    metrics = [
+        ("exact_match", ExactMatch()),
+        ("latency", LatencyMetric()),
+        ("token_count", TokenCountMetric()),
+        ("cost_estimate", CostEstimateMetric()),
+    ]
+    dataset = [
+        {"question": "Q1", "ground_truth": "answer-1"},
+        {"question": "Q2", "ground_truth": "x"},
+    ]
+    llm = _FailOnSecondLLM(delay_seconds=0)
+    pipeline = Pipeline(config, llm=llm, metrics=metrics)
+    await pipeline.execute(dataset[:1])  # warm the cache for Q1
+
+    result = await pipeline.execute(dataset)
+
+    cached, failed = result.results
+    assert cached.metadata["cached"] is True
+    assert failed.metadata["failed"] is True
+    assert failed.metrics == {"exact_match": 0.0}
+    assert failed.metadata["metric_skipped"] == {
+        "latency": "Not scored: item failed",
+        "token_count": "Not scored: item failed",
+        "cost_estimate": "Not scored: item failed",
+    }
+    # Neither item has a latency score: one was cached, one failed.
+    assert "latency" not in result.summary["metrics"]
+    assert result.summary["skipped_metrics"]["latency"] == 2
+    assert result.summary["metrics"]["exact_match"] == pytest.approx(0.5)
+    assert len(result.errors) == 1

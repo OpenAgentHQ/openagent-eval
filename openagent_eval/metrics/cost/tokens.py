@@ -32,10 +32,20 @@ class TokenCountMetric(BaseMetric):
             completion_tokens: Number of completion/output tokens.
             provider: LLM provider name (e.g., "openai").
             model: Model identifier (e.g., "gpt-4o").
+            cached: True when the answer came from the response cache. The
+                item is then not scored (``metadata["skipped"]``).
 
         Returns:
             MetricResult with token counts and estimated cost.
         """
+        if kwargs.get("cached") is True:
+            # A cached answer used no tokens, so a score would always be 1.0.
+            return MetricResult(
+                score=0.0,
+                reason="Not scored: cached answer",
+                metadata={"skipped": True},
+            )
+
         prompt_tokens = kwargs.get("prompt_tokens", 0)
         completion_tokens = kwargs.get("completion_tokens", 0)
         provider = kwargs.get("provider", "unknown")

@@ -105,6 +105,7 @@ class Engine:
             "cache_hits": result.summary.get("cache_hits", 0),
             "cache_misses": result.summary.get("cache_misses", 0),
             "cache_hit_rate": result.summary.get("cache_hit_rate", 0.0),
+            "skipped_metrics": result.summary.get("skipped_metrics", {}),
         }
 
         return EvaluationReport(

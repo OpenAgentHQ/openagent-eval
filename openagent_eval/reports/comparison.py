@@ -69,9 +69,23 @@ class ComparisonReport(ReportGenerator):
 
             improved = 0
             regressed = 0
+            not_compared = 0
             for metric_name in all_metrics:
-                base_val = baseline_metrics.get(metric_name, 0.0)
-                exp_val = experiment_metrics.get(metric_name, 0.0)
+                base_opt = baseline_metrics.get(metric_name)
+                exp_opt = experiment_metrics.get(metric_name)
+                if base_opt is None or exp_opt is None:
+                    # Scored on one side only (a different config, or every
+                    # item skipped, e.g. a warm cache run). A missing side is
+                    # not a 0.0 score, so it is shown but not compared.
+                    not_compared += 1
+                    base_txt = "n/a" if base_opt is None else f"{base_opt:.4f}"
+                    exp_txt = "n/a" if exp_opt is None else f"{exp_opt:.4f}"
+                    lines.append(
+                        f"  {metric_name:<30} {base_txt:>10} {exp_txt:>10} {'n/a':>10}"
+                    )
+                    continue
+                base_val = base_opt
+                exp_val = exp_opt
                 delta = exp_val - base_val
 
                 if delta > 0.001:
@@ -96,8 +110,11 @@ class ComparisonReport(ReportGenerator):
             lines.append(f"  Metrics improved:  {improved}")
             lines.append(f"  Metrics regressed: {regressed}")
             lines.append(
-                f"  Metrics unchanged: {len(all_metrics) - improved - regressed}"
+                "  Metrics unchanged: "
+                f"{len(all_metrics) - improved - regressed - not_compared}"
             )
+            if not_compared:
+                lines.append(f"  Not compared:      {not_compared}")
             lines.append("")
 
             # Overall scores (common metrics only for fair comparison)

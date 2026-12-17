@@ -33,6 +33,13 @@ logger = logging.getLogger(__name__)
 # instance to price the item at $0 instead of treating zero tokens as unknown.
 _CACHE_HIT_USAGE = TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
 
+# Metrics that measure the model call itself. A failed item made no usable
+# call, so these give it no score instead of a 0.0 placeholder that a gate
+# would read as a real (very fast, very cheap) measurement. The configured
+# ``performance`` and ``cost`` metrics are treated the same way.
+_CALL_METRICS = frozenset({"latency", "token_count", "cost_estimate"})
+_FAILED_ITEM_SKIP_REASON = "Not scored: item failed"
+
 
 @dataclass
 class EvaluationResult:
@@ -151,17 +158,18 @@ class Pipeline:
             )
 
             # 3. Metrics
-            metrics, metric_errors, metric_methods = self._run_metrics(
+            cached = token_usage is _CACHE_HIT_USAGE
+            metrics, metric_errors, metric_methods, metric_skipped = self._run_metrics(
                 item,
                 answer,
                 contexts,
                 latency_ms,
                 token_usage,
+                cached=cached,
             )
 
             provider_name = getattr(self._llm, "name", None)
             model_name = getattr(self._llm, "model_name", None) or self.config.llm.model
-            cached = token_usage is _CACHE_HIT_USAGE
             item_cost_usd = (
                 0.0
                 if cached
@@ -191,9 +199,11 @@ class Pipeline:
                     "cached": cached,
                     "metric_errors": metric_errors,
                     "metric_methods": metric_methods,
+                    "metric_skipped": metric_skipped,
                 },
             )
         except Exception as e:  # pragma: no cover - defensive boundary
+            call_metrics = self._call_metric_names()
             result.errors.append(
                 {
                     "item": {k: v for k, v in item.items() if k != "metadata"},
@@ -206,7 +216,9 @@ class Pipeline:
                 answer="",
                 ground_truth=ground_truth,
                 contexts=[],
-                metrics={name: 0.0 for name, _ in self._metrics},
+                metrics={
+                    name: 0.0 for name, _ in self._metrics if name not in call_metrics
+                },
                 metadata={
                     # Item metadata goes first so a dataset field can't hide
                     # the failure markers.
@@ -214,8 +226,21 @@ class Pipeline:
                     "failed": True,
                     "error": str(e),
                     "error_type": type(e).__name__,
+                    "metric_skipped": {
+                        name: _FAILED_ITEM_SKIP_REASON
+                        for name, _ in self._metrics
+                        if name in call_metrics
+                    },
                 },
             )
+
+    def _call_metric_names(self) -> frozenset[str]:
+        """Names of configured metrics that measure the model call itself."""
+        names = set(_CALL_METRICS)
+        metrics_config = getattr(self.config, "metrics", None)
+        for category in ("performance", "cost"):
+            names.update(getattr(metrics_config, category, None) or [])
+        return frozenset(names)
 
     # ------------------------------------------------------------------ #
     # Steps                                                               #
@@ -386,15 +411,23 @@ class Pipeline:
         contexts: list[str],
         latency_ms: float | None,
         token_usage: Any | None,
-    ) -> tuple[dict[str, float], dict[str, str], dict[str, str]]:
+        *,
+        cached: bool = False,
+    ) -> tuple[dict[str, float], dict[str, str], dict[str, str], dict[str, str]]:
         """Run every configured metric and collect scores.
 
+        A metric that returns ``metadata["skipped"] = True`` gives no score
+        for the item: it is left out of ``scores`` (and so out of the run
+        averages and threshold gates) and its reason is kept in ``skipped``.
+
         Returns:
-            Scores, errors, and scoring methods keyed by metric name.
+            Scores, errors, scoring methods and skip reasons keyed by metric
+            name.
         """
         scores: dict[str, float] = {}
         errors: dict[str, str] = {}
         methods: dict[str, str] = {}
+        skipped: dict[str, str] = {}
 
         prompt_tokens = token_usage.prompt_tokens if token_usage else 0
         completion_tokens = token_usage.completion_tokens if token_usage else 0
@@ -421,8 +454,12 @@ class Pipeline:
                     provider=provider_name,
                     model=model_name,
                     metadata=item.get("metadata", {}),
+                    cached=cached,
                     **traces,
                 )
+                if result.metadata.get("skipped") is True:
+                    skipped[name] = result.reason or "not scored"
+                    continue
                 scores[name] = result.score
                 method = result.metadata.get("method")
                 if isinstance(method, str):
@@ -431,7 +468,7 @@ class Pipeline:
                 scores[name] = 0.0
                 errors[name] = str(e)
 
-        return scores, errors, methods
+        return scores, errors, methods, skipped
 
     # ------------------------------------------------------------------ #
     # Helpers                                                             #
@@ -493,6 +530,7 @@ class Pipeline:
                 "total_tokens": 0,
                 "total_estimated_cost_usd": 0.0,
                 "unpriced_items": 0,
+                "skipped_metrics": {},
             }
 
         metric_sums: dict[str, float] = {}
@@ -508,6 +546,14 @@ class Pipeline:
             for name in metric_sums
             if metric_counts[name] > 0
         }
+
+        skipped_metrics: dict[str, int] = {}
+        for result in results:
+            item_skipped = result.metadata.get("metric_skipped")
+            if not isinstance(item_skipped, dict):
+                continue
+            for metric_name in item_skipped:
+                skipped_metrics[metric_name] = skipped_metrics.get(metric_name, 0) + 1
 
         total_tokens = sum((r.metadata.get("total_tokens") or 0) for r in results)
         item_costs = [self._result_cost_usd(r) for r in results]
@@ -539,6 +585,7 @@ class Pipeline:
             "cache_hits": cache_stats.hits,
             "cache_misses": cache_stats.misses,
             "cache_hit_rate": cache_hit_rate,
+            "skipped_metrics": skipped_metrics,
         }
 
     def _result_cost_usd(self, result: EvaluationResult) -> float | None:
