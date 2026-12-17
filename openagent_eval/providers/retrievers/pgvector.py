@@ -61,7 +61,9 @@ class PGVectorRetriever(Retriever):
         self._conn: Any = None
 
         try:
-            if importlib.util.find_spec("psycopg") is None:  # pragma: no cover - depends on installed dep
+            if (
+                importlib.util.find_spec("psycopg") is None
+            ):  # pragma: no cover - depends on installed dep
                 raise ImportError(
                     "psycopg + pgvector are required for the pgvector retriever. "
                     "Install it with: pip install openagent-eval[pgvector]"

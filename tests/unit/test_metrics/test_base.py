@@ -83,7 +83,6 @@ class TestBaseMetric:
             def evaluate(self, **kwargs):
                 return MetricResult(score=0.5)
 
-
         metric = ValidMetric()
         assert metric.name == "valid"
         result = metric.evaluate()

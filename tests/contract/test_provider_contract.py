@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Iterator
+from typing import TYPE_CHECKING
 
 import pytest
 
-from openagent_eval.providers.base.llm import LLMProvider
-from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.factory import _LLM_PROVIDERS, _resolve
 from openagent_eval.providers.llm.mock import MockLLMProvider
 from openagent_eval.providers.retrievers.mock import MockRetriever
 from tests.contract.provider_contracts import LLMProviderContract, RetrieverContract
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from openagent_eval.providers.base.llm import LLMProvider
+    from openagent_eval.providers.base.retriever import Retriever
 
 
 class TestMockLLMProviderContract(LLMProviderContract):
