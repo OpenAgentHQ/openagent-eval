@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Add configurable per-provider token-bucket rate limiting through `LLMConfig.rate_limit`. (#354) (@Muzaqil555) (@himanshu231204)
 - Add shared exponential-backoff retries across the six LLM providers, including `Retry-After` handling and unified Groq rate-limit behavior. (#342, #360) (@Muzaqil555) (@himanshu231204)
 - Add opt-in local disk LLM response caching (`cache: true`) with request-specific keys, isolated storage, and per-run hit/miss reporting, including JSON exports. Cached answers are priced at $0. (#343, #393) (@Muzaqil555) (@himanshu231204)
+- Add step-level blame for agent trajectories: `oaeval diagnose` now compares an item's tool calls with its expected calls and names the first failing step (wrong tool, wrong arguments, missing or extra call, tool error or step limit) under a new `tool_call` blame target, instead of reporting an empty retrieval. Results now keep `expected_tool_calls` and `actual_tool_calls` in their metadata so saved reports can be diagnosed. RAG items are diagnosed as before. (#351) (@himanshu231204)
 
 ### Changed
 

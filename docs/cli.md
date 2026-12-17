@@ -139,6 +139,22 @@ oaeval history latency --output-dir results/
 oaeval --json history faithfulness
 ```
 
+## `oaeval diagnose`
+
+Attribute each failed item in a saved report to the component that caused it: retrieval, generation or chunking for RAG items. For items with tool-call traces (`expected_tool_calls` and `actual_tool_calls`, or the trajectory saved by `pipeline: agent`), it compares the calls step by step and names the first step that went wrong: a wrong tool, wrong arguments, a missing or extra call, a tool error, or the step limit. Those failures are blamed on `tool_call`.
+
+```bash
+oaeval diagnose reports/<report-id>.json
+oaeval diagnose reports/<report-id>.json --verbose     # each failure with its step
+oaeval diagnose reports/<report-id>.json --threshold 0.5
+```
+
+| Option | Description |
+| --- | --- |
+| `--output`, `-o` | `terminal` (default) or `json` |
+| `--threshold`, `-t` | Minimum confidence for a failure to be reported (default `0.3`) |
+| `--verbose`, `-v` | Show each failure, its step and its reason |
+
 ## `oaeval list`
 
 List previous evaluation runs.
