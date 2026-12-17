@@ -89,8 +89,24 @@ logger = logging.getLogger(__name__)
 
 try:
     from openeval import OPENEVAL_VERSION
+
+    _HAS_EVALPORT_SDK = True
 except ImportError:  # pragma: no cover - evalport-sdk is an optional extra
     OPENEVAL_VERSION = "1.0.0"
+    _HAS_EVALPORT_SDK = False
+
+# The missing-SDK warning is logged when an export is made, not at import:
+# ``openagent_eval.reports`` imports this module, so a warning here printed
+# on every ``oaeval`` command for anyone without the optional extra.
+_sdk_warning_logged = False
+
+
+def _warn_if_sdk_missing() -> None:
+    """Log once per process that the bundled spec version is in use."""
+    global _sdk_warning_logged
+    if _HAS_EVALPORT_SDK or _sdk_warning_logged:
+        return
+    _sdk_warning_logged = True
     logger.warning(
         "evalport-sdk is not installed; EvalPortReport is falling back to a "
         "bundled OPENEVAL_VERSION=%r, which may be stale. Install the "
@@ -98,6 +114,7 @@ except ImportError:  # pragma: no cover - evalport-sdk is an optional extra
         "the SDK's real current spec version.",
         OPENEVAL_VERSION,
     )
+
 
 __all__ = ["EvalPortReport", "evaluation_report_to_result_set"]
 
@@ -298,6 +315,7 @@ def evaluation_report_to_result_set(
             ``report.result.results`` is empty -- EvalPort's schema requires
             at least one ``Result`` per ``ResultSet``.
     """
+    _warn_if_sdk_missing()
     _validate_threshold("default_threshold", default_threshold)
     for metric_name, threshold in (evalport_thresholds or {}).items():
         _validate_threshold(f"evalport_thresholds[{metric_name!r}]", threshold)
