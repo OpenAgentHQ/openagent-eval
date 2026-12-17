@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Add maintained per-model pricing, the `cost_estimate` metric, and cost totals across evaluation reports. Items whose model has no price, or whose provider returned no token usage, are counted as unpriced instead of $0. (#348) (@Muzaqil555) (@himanshu231204)
 - Add `EvalPortReport` to export an evaluation report as an [EvalPort](https://github.com/adhabnr-ux/evalport) `ResultSet`. Install it with the new `evalport` extra. (#369) (@adhabnr-ux) (@himanshu231204)
+- Add `safety` to score whether a generated answer is free of toxic or harmful content, using the NLI judge with a pattern fallback. (#349) (@SiddardhaShayini) (@himanshu231204)
 
 ### Changed
 

@@ -25,6 +25,7 @@ from openagent_eval.metrics.generation import (
     HallucinationDetection,
     JudgeCriteria,
     LLMJudgeMetric,
+    SafetyMetric,
     SchemaConformance,
     SemanticSimilarity,
 )
@@ -73,6 +74,7 @@ __all__ = [
     "AsyncLLMJudgeMetric",
     "JudgeCriteria",
     "ROUGE",
+    "SafetyMetric",
     "SchemaConformance",
     "SemanticSimilarity",
     # NLI
@@ -109,6 +111,7 @@ METRIC_REGISTRY: dict[str, type[BaseMetric]] = {
     "bleu": BLEU,
     "rouge": ROUGE,
     "bertscore": BERTScore,
+    "safety": SafetyMetric,
     "schema_conformance": SchemaConformance,
     "latency": LatencyMetric,
     "token_count": TokenCountMetric,
