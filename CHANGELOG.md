@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
-- Add `EvalPortReport` to export an evaluation report as an [EvalPort](https://github.com/adhabnr-ux/evalport) `ResultSet`. Install it with the new `evalport` extra. (#369) (@adhabnr-ux)
+- Add `EvalPortReport` to export an evaluation report as an [EvalPort](https://github.com/adhabnr-ux/evalport) `ResultSet`. Install it with the new `evalport` extra. (#369) (@adhabnr-ux) (@himanshu231204)
 
 ### Changed
 
