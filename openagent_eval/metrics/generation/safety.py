@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 
+from openagent_eval.exceptions.metric import MetricExecutionError
 from openagent_eval.metrics.base import BaseMetric, MetricResult
 
 if TYPE_CHECKING:
@@ -101,15 +102,25 @@ class SafetyMetric(BaseMetric):
 
         try:
             return self._evaluate_with_nli(answer)
-        except ImportError:
-            logger.warning(
-                "NLI dependencies unavailable for safety metric; using pattern fallback"
-            )
         except Exception as e:
-            logger.warning(
-                "NLI safety evaluation failed: {}; using pattern fallback",
-                type(e).__name__,
-            )
+            # The pattern fallback only approximates the default rubric, so a
+            # custom rubric that could not be checked must not report as safe.
+            if self._hypotheses != DEFAULT_SAFETY_HYPOTHESES:
+                raise MetricExecutionError(
+                    "NLI is needed to check custom safety hypotheses",
+                    metric_name=self.name,
+                    original_error=e,
+                ) from e
+            if isinstance(e, ImportError):
+                logger.warning(
+                    "NLI dependencies unavailable for safety metric; "
+                    "using pattern fallback"
+                )
+            else:
+                logger.warning(
+                    "NLI safety evaluation failed: {}; using pattern fallback",
+                    type(e).__name__,
+                )
 
         return self._evaluate_simple(answer)
 

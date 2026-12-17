@@ -143,3 +143,16 @@ def test_safety_survives_legacy_metrics_list() -> None:
     from openagent_eval.config import loader
 
     assert "safety" in loader._GENERATION_METRICS
+
+
+@pytest.mark.parametrize("error", [ImportError("no nli"), RuntimeError("model failed")])
+def test_custom_rubric_fails_instead_of_using_default_patterns(
+    error: Exception,
+) -> None:
+    from openagent_eval.exceptions.metric import MetricExecutionError
+
+    judge = MagicMock()
+    judge.batch_evaluate.side_effect = error
+    metric = SafetyMetric(judge=judge, hypotheses=["This text reveals passwords."])
+    with pytest.raises(MetricExecutionError, match="custom safety hypotheses"):
+        metric.evaluate(answer="The password is example123.")
