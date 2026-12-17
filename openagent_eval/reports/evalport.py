@@ -73,6 +73,7 @@ follow-up once this conversion itself has been reviewed against real
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 from datetime import UTC, datetime
@@ -95,18 +96,15 @@ except ImportError:  # pragma: no cover - evalport-sdk is an optional extra
     OPENEVAL_VERSION = "1.0.0"
     _HAS_EVALPORT_SDK = False
 
+
 # The missing-SDK warning is logged when an export is made, not at import:
 # ``openagent_eval.reports`` imports this module, so a warning here printed
 # on every ``oaeval`` command for anyone without the optional extra.
-_sdk_warning_logged = False
-
-
+@functools.cache
 def _warn_if_sdk_missing() -> None:
     """Log once per process that the bundled spec version is in use."""
-    global _sdk_warning_logged
-    if _HAS_EVALPORT_SDK or _sdk_warning_logged:
+    if _HAS_EVALPORT_SDK:
         return
-    _sdk_warning_logged = True
     logger.warning(
         "evalport-sdk is not installed; EvalPortReport is falling back to a "
         "bundled OPENEVAL_VERSION=%r, which may be stale. Install the "
