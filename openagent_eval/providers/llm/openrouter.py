@@ -26,6 +26,7 @@ from openagent_eval.exceptions.provider import (
     ProviderExecutionError,
 )
 from openagent_eval.providers.base.llm import LLMProvider
+from openagent_eval.providers.base.retry import retry_with_backoff
 from openagent_eval.providers.models import LLMResponse, TokenUsage
 
 
@@ -180,16 +181,22 @@ class OpenRouter(LLMProvider):
         return fallback
 
     def _raise_http_error(
-        self, status_code: int, raw_body: str, error_data: dict[str, Any]
+        self, response: httpx.Response, error_data: dict[str, Any]
     ) -> NoReturn:
         """Raise ProviderExecutionError for a non-200 OpenRouter HTTP response."""
+        status_code = response.status_code
+        raw_body = response.text
         fallback = f"HTTP {status_code}: {raw_body}"
         error_message = self._extract_error_message(
             error_data.get("error"), fallback=fallback
         )
+        status_error = httpx.HTTPStatusError(
+            f"HTTP {status_code}", request=response.request, response=response
+        )
         raise ProviderExecutionError(
             message=f"OpenRouter API error: {error_message}",
             provider_name="openrouter",
+            original_error=status_error,
             details={
                 "status_code": status_code,
                 "response": error_data,
@@ -217,6 +224,7 @@ class OpenRouter(LLMProvider):
             original_error=exc,
         ) from exc
 
+    @retry_with_backoff()
     async def generate_with_usage(self, prompt: str, **kwargs: Any) -> LLMResponse:
         """Generate a response and return it with token usage and latency.
 
@@ -260,9 +268,7 @@ class OpenRouter(LLMProvider):
                                 error_data = parsed_error
                         except ValueError:
                             error_data = {}
-                    self._raise_http_error(
-                        response.status_code, response.text, error_data
-                    )
+                    self._raise_http_error(response, error_data)
 
                 # Parse response
                 result = response.json()
@@ -346,7 +352,7 @@ class OpenRouter(LLMProvider):
                                 error_data = parsed_error
                         except json.JSONDecodeError:
                             error_data = {}
-                    self._raise_http_error(response.status_code, raw_body, error_data)
+                    self._raise_http_error(response, error_data)
 
                 data_lines: list[str] = []
                 async for line in response.aiter_lines():
