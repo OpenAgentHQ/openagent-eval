@@ -7,6 +7,7 @@ Regression guard for #47: config model names must be importable directly from
 from __future__ import annotations
 
 import openagent_eval.config as config_pkg
+from openagent_eval.config.models import AgentConfig as ModelsAgentConfig
 from openagent_eval.config.models import CorpusConfig as ModelsCorpusConfig
 from openagent_eval.config.models import OutputFormat as ModelsOutputFormat
 from openagent_eval.config.models import ReportConfig as ModelsReportConfig
@@ -15,6 +16,7 @@ from openagent_eval.config.models import ReportConfig as ModelsReportConfig
 def test_all_lists_the_full_public_surface() -> None:
     """``__all__`` must enumerate exactly the intended public names."""
     assert set(config_pkg.__all__) == {
+        "AgentConfig",
         "Config",
         "CorpusConfig",
         "DatasetConfig",
@@ -30,6 +32,7 @@ def test_all_lists_the_full_public_surface() -> None:
 
 def test_exported_names_match_defining_objects() -> None:
     """Re-exported names must be the same objects as the defining module."""
+    assert config_pkg.AgentConfig is ModelsAgentConfig
     assert config_pkg.CorpusConfig is ModelsCorpusConfig
     assert config_pkg.OutputFormat is ModelsOutputFormat
     assert config_pkg.ReportConfig is ModelsReportConfig

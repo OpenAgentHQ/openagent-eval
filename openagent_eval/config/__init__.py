@@ -2,6 +2,7 @@
 
 from openagent_eval.config.loader import load_config
 from openagent_eval.config.models import (
+    AgentConfig,
     Config,
     CorpusConfig,
     DatasetConfig,
@@ -14,6 +15,7 @@ from openagent_eval.config.models import (
 )
 
 __all__ = [
+    "AgentConfig",
     "Config",
     "CorpusConfig",
     "DatasetConfig",

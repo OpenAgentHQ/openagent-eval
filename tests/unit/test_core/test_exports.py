@@ -9,6 +9,7 @@ copying).
 from __future__ import annotations
 
 import openagent_eval.core as core
+from openagent_eval.core.agent_pipeline import AgentPipeline as ModuleAgentPipeline
 from openagent_eval.core.engine import Engine as EngineEngine
 from openagent_eval.core.engine import EvaluationReport as EngineEvaluationReport
 from openagent_eval.core.executor import Executor as ExecutorExecutor
@@ -21,6 +22,7 @@ from openagent_eval.core.registry import Registry as RegistryRegistry
 def test_all_lists_the_full_public_surface() -> None:
     """``__all__`` must enumerate exactly the intended public names."""
     assert set(core.__all__) == {
+        "AgentPipeline",
         "Engine",
         "EvaluationReport",
         "EvaluationResult",
@@ -40,6 +42,7 @@ def test_every_name_in_all_is_importable() -> None:
 def test_reexported_names_are_the_defining_objects() -> None:
     """Every re-exported name must be the same object as its original."""
     from openagent_eval.core import (
+        AgentPipeline,
         Engine,
         EvaluationReport,
         EvaluationResult,
@@ -49,6 +52,7 @@ def test_reexported_names_are_the_defining_objects() -> None:
         Registry,
     )
 
+    assert AgentPipeline is ModuleAgentPipeline
     assert Engine is EngineEngine
     assert EvaluationReport is EngineEvaluationReport
     assert EvaluationResult is PipelineEvaluationResult
