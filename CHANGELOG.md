@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - The example retrieval workflow now installs 0.4.11. (@himanshu231204)
 - Remove `EvalPortReport` and the `evalport` extra, which were added in this release cycle and never released, so 1.0.0 doesn't ship an export that isn't wired into `--output`. (@himanshu231204)
+- `AGENT.md` and `CLAUDE.md` now say that commits, PRs, issue comments and review comments carry no AI attribution. (@himanshu231204)
 
 ### Fixed
 
