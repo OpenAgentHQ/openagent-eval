@@ -172,6 +172,11 @@ class AgentPipeline(Pipeline):
                 "steps": len(trajectory),
                 "stop_reason": stop_reason,
                 "trajectory": [step.model_dump(mode="json") for step in trajectory],
+                **(
+                    {"expected_tool_calls": item["expected_tool_calls"]}
+                    if item.get("expected_tool_calls") is not None
+                    else {}
+                ),
                 "actual_tool_calls": actual_calls,
                 "latency_ms": latency_ms,
                 "prompt_tokens": prompt_tokens,

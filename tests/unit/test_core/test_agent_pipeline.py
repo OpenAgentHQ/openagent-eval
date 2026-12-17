@@ -149,6 +149,9 @@ class TestAgentPipelineRun:
         assert item.metadata["actual_tool_calls"] == [
             {"name": "weather", "arguments": {"city": "Paris"}}
         ]
+        assert (
+            item.metadata["expected_tool_calls"] == WEATHER_ITEM["expected_tool_calls"]
+        )
         assert item.metadata["trajectory"][0]["tool_output"] == "sunny, 21C"
         assert report.summary["metrics_summary"]["tool_call_correctness"] == 1.0
         assert report.metadata["pipeline"] == "agent"
