@@ -177,7 +177,14 @@ class Pipeline:
                 ground_truth=ground_truth,
                 contexts=[],
                 metrics={name: 0.0 for name, _ in self._metrics},
-                metadata={"failed": True, "error": str(e)},
+                metadata={
+                    # Item metadata goes first so a dataset field can't hide
+                    # the failure markers.
+                    **item.get("metadata", {}),
+                    "failed": True,
+                    "error": str(e),
+                    "error_type": type(e).__name__,
+                },
             )
 
     # ------------------------------------------------------------------ #
