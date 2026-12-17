@@ -1,7 +1,8 @@
 """Hallucination Detection metric.
 
 Measures whether the generated answer contains information not present in the contexts.
-Uses DeepEval hallucination metric when available, falls back to simple detection.
+Uses DeepEval's hallucination metric when available, and otherwise an approximate
+word-coverage score.
 """
 
 from __future__ import annotations
@@ -11,15 +12,19 @@ from typing import Any
 from loguru import logger
 
 from openagent_eval.metrics.base import BaseMetric, MetricResult
+from openagent_eval.metrics.generation._negation import contradicts_by_negation
 
 
 class HallucinationDetection(BaseMetric):
     """Detects hallucinated content in generated answers.
 
-    Hallucination Rate = |hallucinated claims| / |total claims|
-
     A score of 0.0 means no hallucination detected (lower is better).
     A score of 1.0 means all content is hallucinated.
+
+    With DeepEval, the score is the share of contexts the answer contradicts.
+    Without it, the score is only approximate: the share of the answer's words
+    missing from the contexts, or 1.0 if the answer and a context disagree on a
+    negation. A correct paraphrase can therefore score high.
     """
 
     name = "hallucination"
@@ -58,9 +63,21 @@ class HallucinationDetection(BaseMetric):
             return self._evaluate_with_deepeval(answer, contexts)
         except (ImportError, Exception) as e:
             logger.debug("DeepEval hallucination unavailable, using fallback: {}", e)
+            self._warn_word_coverage()
 
         # Fallback: word coverage
         return self._evaluate_simple(answer, contexts)
+
+    def _warn_word_coverage(self) -> None:
+        """Warn once per metric instance that scores are only approximate."""
+        if getattr(self, "_warned_word_coverage", False):
+            return
+        self._warned_word_coverage = True
+        logger.warning(
+            "hallucination is using approximate word coverage, so correct paraphrases "
+            "can score high. For claim checking: pip install "
+            "'openagent-eval[evaluation]' and set OPENAI_API_KEY"
+        )
 
     def _evaluate_with_deepeval(self, answer: str, contexts: list[str]) -> MetricResult:
         """Evaluate using DeepEval hallucination metric."""
@@ -73,7 +90,7 @@ class HallucinationDetection(BaseMetric):
         test_case = LLMTestCase(
             input=context_text,
             actual_output=answer,
-            retrieval_context=contexts,
+            context=contexts,
         )
         metric = HallucinationMetric(threshold=0.5)
         metric.measure(test_case)
@@ -103,12 +120,22 @@ class HallucinationDetection(BaseMetric):
                 metadata={"method": "word_coverage"},
             )
 
+        if contradicts_by_negation(answer, contexts):
+            return MetricResult(
+                score=1.0,
+                reason="Approximate: answer and context disagree on a negation",
+                metadata={"method": "word_coverage"},
+            )
+
         unsupported = answer_words - context_words
         score = len(unsupported) / len(answer_words)
 
         return MetricResult(
             score=min(score, 1.0),
-            reason=f"{len(unsupported)}/{len(answer_words)} words not in context",
+            reason=(
+                f"Approximate: {len(unsupported)}/{len(answer_words)} "
+                "words not in context"
+            ),
             metadata={
                 "method": "word_coverage",
                 "unsupported_words": len(unsupported),

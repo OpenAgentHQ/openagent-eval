@@ -198,7 +198,6 @@ New to the project? [CONTRIBUTING.md](CONTRIBUTING.md) walks through setup, the 
 
 - Latency tracking (embedding, retrieval, LLM stages)
 - Token counting (prompt, completion, total)
-- Cost estimation per provider
 
 </details>
 

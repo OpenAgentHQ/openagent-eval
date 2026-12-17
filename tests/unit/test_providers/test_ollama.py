@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 
 from openagent_eval.exceptions.provider import (
@@ -357,3 +359,43 @@ class TestOllamaContextManager:
         async with provider as ctx:
             assert ctx is provider
         await provider.close()
+
+
+# ---------------------------------------------------------------------------
+# Transport mode (#392)
+# ---------------------------------------------------------------------------
+class TestOllamaTransportMode:
+    """The entry point, not the caller's options, selects the transport."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("stream", [True, False])
+    async def test_stream_option_does_not_change_transport(self, stream: bool):
+        bodies: list[dict] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            bodies.append(body)
+            if body["stream"]:
+                return httpx.Response(
+                    200,
+                    text='{"response":"a","done":false}\n{"response":"b","done":true}\n',
+                )
+            return httpx.Response(
+                200, json={"model": "llama3.2", "response": "full", "done": True}
+            )
+
+        provider = Ollama()
+        await provider.close()
+        options = {"stream": stream, "temperature": 0.1}
+        async with httpx.AsyncClient(
+            base_url="http://localhost:11434", transport=httpx.MockTransport(handler)
+        ) as client:
+            provider._client = client
+            assert await provider.generate("Hi", **options) == "full"
+            response = await provider.generate_with_usage("Hi", **options)
+            assert response.content == "full"
+            chunks = [c async for c in provider.generate_stream("Hi", **options)]
+
+        assert chunks == ["a", "b"]
+        assert [body["stream"] for body in bodies] == [False, False, True]
+        assert all(body["options"]["temperature"] == 0.1 for body in bodies)

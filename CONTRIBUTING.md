@@ -125,6 +125,17 @@ uv run pytest tests/unit/test_exceptions.py
 uv run pytest -m slow
 ```
 
+### Provider contract tests
+
+When adding an LLM provider or retriever, add a contract test in
+`tests/contract/test_provider_contract.py` by subclassing
+`LLMProviderContract` or `RetrieverContract` from
+`tests/contract/provider_contracts.py`. Override the fixture to return a
+configured provider backed by a mock client or local data. These shared tests
+check the public metadata and behavior expected of every provider; keep
+provider-specific configuration and API error cases in the provider's unit
+tests. Run the shared checks with `uv run pytest tests/contract`.
+
 ### Writing Tests
 
 ```python
@@ -148,7 +159,7 @@ class TestMyMetric:
 
 ### Test Coverage
 
-- Target: 80%+ coverage
+- Target: 75%+ coverage (enforced in CI)
 - Mock all external dependencies
 - Test both success and failure paths
 
@@ -188,6 +199,7 @@ All new features, fixes, or breaking changes **must** be documented in the `CHAN
 1. Use the standard sections: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Breaking`, `Security`.
 2. Each entry must start with a clear, concise summary.
 3. Use Markdown bullet points (`-` or `*`) for list items.
+4. End the entry with the GitHub username of the PR author, e.g. `- Add BERTScore metric. (@username)`. CI fails PRs without one.
 
 #### Validation
 

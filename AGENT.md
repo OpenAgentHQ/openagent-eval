@@ -83,6 +83,7 @@
 - **Never** develop on `main`
 - Branch: `feature/{desc}`, `fix/{desc}`, `docs/{desc}`, `refactor/{desc}`, `test/{desc}`, `chore/{desc}`
 - Push → PR → user reviews (never merge yourself)
+- Follow `CHANGELOG.md`: every PR must add an entry under `## [Unreleased]` that says what changed and names the GitHub user who opened the PR, as `- Description (@username)`. If a PR has no changelog entry, block it: don't approve or merge it until one is added.
 
 ---
 

@@ -1,6 +1,6 @@
 [project]
 name = "openagent-eval"
-version = "0.4.10"
+version = "0.4.11"
 description = "Open-source CLI framework for evaluating RAG systems and AI Agents"
 readme = "README.md"
 license = {text = "Apache-2.0"}
@@ -47,6 +47,9 @@ dev = [
     "pytest-asyncio>=0.23.0",
     "ruff>=0.4.0",
     "mypy>=1.10.0",
+    "openai>=1.0.0",
+    "tiktoken>=0.5.0",
+    "pypdf>=4.0.0",
 ]
 evaluation = [
     "ragas>=0.1.0",
@@ -178,8 +181,11 @@ exclude_lines = [
 [dependency-groups]
 dev = [
     "mypy>=2.2.0",
+    "openai>=1.0.0",
+    "pypdf>=4.0.0",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.15.20",
+    "tiktoken>=0.5.0",
 ]

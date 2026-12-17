@@ -235,11 +235,9 @@ class TestNLIJudge:
     def test_evaluate_entailment(self):
         mock_pipe = MagicMock()
         mock_pipe.return_value = [
-            [
-                {"label": "entailment", "score": 0.95},
-                {"label": "neutral", "score": 0.03},
-                {"label": "contradiction", "score": 0.02},
-            ]
+            {"label": "entailment", "score": 0.95},
+            {"label": "neutral", "score": 0.03},
+            {"label": "contradiction", "score": 0.02},
         ]
 
         judge = NLIJudge()
@@ -250,15 +248,17 @@ class TestNLIJudge:
         )
         assert result.label == NLILabel.ENTAILMENT
         assert result.entailed_score == 0.95
+        mock_pipe.assert_called_once_with(
+            {"text": "The sky is blue.", "text_pair": "The sky has a color."},
+            truncation="only_first",
+        )
 
     def test_evaluate_contradiction(self):
         mock_pipe = MagicMock()
         mock_pipe.return_value = [
-            [
-                {"label": "entailment", "score": 0.05},
-                {"label": "neutral", "score": 0.1},
-                {"label": "contradiction", "score": 0.85},
-            ]
+            {"label": "entailment", "score": 0.05},
+            {"label": "neutral", "score": 0.1},
+            {"label": "contradiction", "score": 0.85},
         ]
 
         judge = NLIJudge()
@@ -269,6 +269,14 @@ class TestNLIJudge:
         )
         assert result.label == NLILabel.CONTRADICTION
         assert result.score == 0.85
+
+    def test_rejects_unrecognized_labels(self):
+        self.judge._pipeline = MagicMock(
+            return_value=[{"label": "LABEL_0", "score": 1.0}]
+        )
+
+        with pytest.raises(ValueError, match="unexpected labels"):
+            self.judge.evaluate("A premise", "A claim")
 
     def test_batch_evaluate(self):
         with patch.object(NLIJudge, "evaluate") as mock_eval:

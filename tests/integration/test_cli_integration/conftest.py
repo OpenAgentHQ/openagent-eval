@@ -23,8 +23,8 @@ def sample_config(tmp_path: Path) -> Path:
     config_content = """\
 dataset: data/questions.json
 llm:
-  provider: openai
-  model: gpt-4o
+  provider: mock
+  model: mock
 retriever:
   provider: chroma
 metrics:

@@ -115,7 +115,6 @@ class Pipeline:
         ground_truth = item.get("ground_truth")
         context = item.get("context")
         gt_contexts = item.get("ground_truth_contexts", []) or []
-        metadata = item.get("metadata", {})
         try:
             # 1. Retrieval
             contexts = await self._retrieve(question, context, gt_contexts)
@@ -126,15 +125,12 @@ class Pipeline:
             )
 
             # 3. Metrics
-            metrics, metric_errors = self._run_metrics(
-                question,
+            metrics, metric_errors, metric_methods = self._run_metrics(
+                item,
                 answer,
-                ground_truth,
                 contexts,
-                gt_contexts,
                 latency_ms,
                 token_usage,
-                metadata,
             )
 
             return EvaluationResult(
@@ -144,6 +140,7 @@ class Pipeline:
                 contexts=contexts,
                 metrics=metrics,
                 metadata={
+                    **item.get("metadata", {}),
                     "latency_ms": latency_ms,
                     "prompt_tokens": token_usage.prompt_tokens if token_usage else None,
                     "completion_tokens": token_usage.completion_tokens
@@ -151,7 +148,7 @@ class Pipeline:
                     else None,
                     "total_tokens": token_usage.total_tokens if token_usage else None,
                     "metric_errors": metric_errors,
-                    **item.get("metadata", {}),
+                    "metric_methods": metric_methods,
                 },
             )
         except Exception as e:  # pragma: no cover - defensive boundary
@@ -275,62 +272,64 @@ class Pipeline:
         if self._llm is None:
             return "", None, None
 
-        try:
-            response = await self._llm.generate_with_usage(
-                prompt, ground_truth=ground_truth
-            )
-            return response.content, response.usage, response.latency_ms
-        except Exception:
-            # Generation failure -> empty answer; metrics will report accordingly.
-            return "", None, None
+        response = await self._llm.generate_with_usage(
+            prompt, ground_truth=ground_truth
+        )
+        return response.content, response.usage, response.latency_ms
 
     def _run_metrics(
         self,
-        question: str,
+        item: dict[str, Any],
         answer: str,
-        ground_truth: str | None,
         contexts: list[str],
-        gt_contexts: list[str],
         latency_ms: float | None,
         token_usage: Any | None,
-        metadata: dict[str, Any],
-    ) -> tuple[dict[str, float], dict[str, str]]:
+    ) -> tuple[dict[str, float], dict[str, str], dict[str, str]]:
         """Run every configured metric and collect scores.
 
         Returns:
-            A tuple of ``(metrics, metric_errors)`` where ``metric_errors`` maps
-            metric name -> error message for any metric that raised.
+            Scores, errors, and scoring methods keyed by metric name.
         """
         scores: dict[str, float] = {}
         errors: dict[str, str] = {}
+        methods: dict[str, str] = {}
 
         prompt_tokens = token_usage.prompt_tokens if token_usage else 0
         completion_tokens = token_usage.completion_tokens if token_usage else 0
         provider_name = getattr(self._llm, "name", None)
         model_name = getattr(self._llm, "model_name", None) or self.config.llm.model
+        traces = {
+            field: item[field]
+            for field in ("expected_tool_calls", "actual_tool_calls")
+            if field in item
+        }
 
         for name, metric in self._metrics:
             try:
                 result = metric.evaluate(
-                    question=question,
+                    question=item.get("question", ""),
                     answer=answer,
-                    ground_truth=ground_truth,
+                    ground_truth=item.get("ground_truth"),
                     contexts=contexts,
                     retrieved_contexts=contexts,
-                    ground_truth_contexts=gt_contexts,
+                    ground_truth_contexts=item.get("ground_truth_contexts") or [],
                     latency_ms=latency_ms,
                     prompt_tokens=prompt_tokens,
                     completion_tokens=completion_tokens,
                     provider=provider_name,
                     model=model_name,
-                    metadata=metadata,
+                    metadata=item.get("metadata", {}),
+                    **traces,
                 )
                 scores[name] = result.score
+                method = result.metadata.get("method")
+                if isinstance(method, str):
+                    methods[name] = method
             except Exception as e:
                 scores[name] = 0.0
                 errors[name] = str(e)
 
-        return scores, errors
+        return scores, errors, methods
 
     # ------------------------------------------------------------------ #
     # Helpers                                                             #

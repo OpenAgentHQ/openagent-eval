@@ -220,6 +220,7 @@ __marimo__/
 # OpenCode and Agent configurations
 .opencode/
 .agents/
+.superpowers/
 .tmp/
 
 # Release guide (local-only)

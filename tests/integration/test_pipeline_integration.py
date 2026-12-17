@@ -27,7 +27,7 @@ class TestPipelineIntegration:
         """Test that the engine can be initialized with a config file path."""
         config = Config(
             dataset=DatasetConfig(path=str(sample_config_path)),
-            llm=LLMConfig(provider="openai", model="gpt-4o"),
+            llm=LLMConfig(provider="mock", model="mock"),
             metrics=MetricsConfig(
                 retrieval=["context_precision"],
                 generation=["faithfulness"],
@@ -57,7 +57,7 @@ class TestPipelineIntegration:
         """Test that configuration validation works with default values."""
         config = Config(
             dataset=DatasetConfig(path="test.json"),
-            llm=LLMConfig(provider="openai", model="gpt-4o"),
+            llm=LLMConfig(provider="mock", model="mock"),
         )
         assert config.retriever.provider == "chroma"
         assert config.metrics.retrieval == [

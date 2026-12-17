@@ -37,6 +37,23 @@ EXPECTED_STEP_SCHEMA = (
         },
         {"name", "id", "run"},
     ),
+    (
+        "Build image for smoke test",
+        {
+            "uses": BUILD_PUSH_ACTION,
+            "with": {
+                "context": ".",
+                "load": "true",
+                "tags": "openagent-eval:smoke-test",
+            },
+        },
+        {"name", "uses", "with"},
+    ),
+    (
+        "Check that the image starts",
+        {"run": "docker run --rm openagent-eval:smoke-test --version"},
+        {"name", "run"},
+    ),
     ("Build and push", {"uses": BUILD_PUSH_ACTION}, {"name", "uses", "with"}),
 )
 
@@ -48,7 +65,7 @@ def _load_workflow() -> dict:
 
 
 def _workflow_schema() -> tuple[dict, dict, dict[str, dict]]:
-    """Validate the sole build job and return its semantic five-step schema."""
+    """Validate the sole build job and return its semantic seven-step schema."""
     workflow = _load_workflow()
     assert isinstance(workflow, dict), "workflow must be a mapping"
 
@@ -81,7 +98,7 @@ def _workflow_schema() -> tuple[dict, dict, dict[str, dict]]:
     steps = build_job.get("steps")
     assert isinstance(steps, list), "the Docker build job must define steps as a list"
     assert len(steps) == len(EXPECTED_STEP_SCHEMA), (
-        "the Docker build job must retain its exact five-step inventory"
+        "the Docker build job must retain its exact seven-step inventory"
     )
 
     steps_by_name = {}
@@ -209,11 +226,12 @@ def test_workflow_triggers_include_pull_request_and_main_push() -> None:
     )
 
 
-def test_workflow_has_one_buildx_and_docker_build_action() -> None:
-    """Docker CI must have exactly one setup and one build-push action."""
+def test_workflow_has_one_buildx_and_two_docker_build_actions() -> None:
+    """Docker CI must have exactly one setup and two build-push actions."""
     _, _, steps = _workflow_schema()
 
     assert steps["Set up Docker Buildx"]["uses"] == BUILDX_ACTION
+    assert steps["Build image for smoke test"]["uses"] == BUILD_PUSH_ACTION
     assert steps["Build and push"]["uses"] == BUILD_PUSH_ACTION
 
 

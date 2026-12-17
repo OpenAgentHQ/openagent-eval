@@ -17,7 +17,7 @@ def sample_config() -> Config:
     """Create a sample configuration for testing."""
     return Config(
         dataset=DatasetConfig(path="tests/sample_data/test_dataset.json"),
-        llm=LLMConfig(provider="openai", model="gpt-4o"),
+        llm=LLMConfig(provider="mock", model="mock"),
         metrics=MetricsConfig(
             retrieval=["context_precision", "context_recall"],
             generation=["faithfulness"],
