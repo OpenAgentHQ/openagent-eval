@@ -17,7 +17,7 @@ Variables fall into two groups:
 - **[Provider API keys](#provider-api-keys)** — credentials for the hosted LLM
   providers.
 - **[Configuration](#configuration)** — where OpenAgent Eval looks for your
-  config file.
+  config file, and the Redis cache URL.
 
 ## Provider API keys
 
@@ -68,6 +68,7 @@ diagnostics:
 | Variable | Controls | Default | Example |
 | --- | --- | --- | --- |
 | `OAEVAL_CONFIG` | Absolute or relative path to the configuration file. When set and pointing at an existing file, it is used ahead of any auto-discovered `config.yaml`/`oaeval.yaml`. | *unset* (falls back to config auto-discovery) | `/etc/oaeval/config.yaml` |
+| `OAEVAL_CACHE_URL` | Redis URL for `cache_backend: redis` when `cache_url` isn't set in the config. Use it to keep a Redis password out of `config.yaml`. | *unset* (falls back to `redis://localhost:6379/0`) | `redis://:password@cache.internal:6379/0` |
 
 `OAEVAL_CONFIG` is the first entry in the config-discovery order (see
 [Config auto-discovery](cli.md#config-auto-discovery)). If it is set but the
@@ -78,6 +79,10 @@ the directory search.
 
 - `openagent_eval/cli/utils/discovery.py:15`, `:33` (the resolution logic).
 - `openagent_eval/cli/commands/doctor.py:190` (reported by `oaeval doctor`).
+
+`OAEVAL_CACHE_URL` is read in `build_response_cache` in
+`openagent_eval/core/cache.py`, only when `cache: true` and
+`cache_backend: redis`.
 
 ## How variables reach the process
 
