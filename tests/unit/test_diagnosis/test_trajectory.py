@@ -211,3 +211,49 @@ class TestAnalyzerWithTrajectories:
         report = DiagnosisAnalyzer().analyze([agent_item, rag_item])
         assert report.blame_summary["tool_call"] == 1
         assert report.blame_summary["retrieval"] >= 1
+
+
+class TestReviewFollowUps:
+    def test_short_low_relevancy_answer_without_contexts_is_flagged(self) -> None:
+        item = _recorded([LOOKUP, REFUND])
+        item["answer"] = "x"
+        item["metrics"] = {"answer_relevancy": 0.1}
+
+        report = DiagnosisAnalyzer().analyze([item])
+        assert report.blame_summary == {"generation": 1}
+        assert report.failure_summary == {"off_topic_answer": 1}
+
+    def test_short_relevant_answer_without_contexts_is_fine(self) -> None:
+        item = _recorded([LOOKUP, REFUND])
+        item["answer"] = "Done."
+        item["metrics"] = {"answer_relevancy": 0.9}
+
+        assert DiagnosisAnalyzer().analyze([item]).overall_health == 1.0
+
+    def test_recorded_calls_win_over_a_different_trajectory(self) -> None:
+        wrong = {"name": "cancel_order", "arguments": {"order_id": "A100"}}
+        item = _recorded([LOOKUP, wrong])
+        item["metadata"]["trajectory"] = [{"tool_call": LOOKUP}, {"tool_call": REFUND}]
+
+        result = _blame(item)
+        assert result.step == 2
+        assert result.failure_modes[0].mode == FailureMode.WRONG_TOOL
+
+    def test_matching_trajectory_adds_its_tool_errors(self) -> None:
+        item = _recorded([LOOKUP, REFUND])
+        item["metadata"]["trajectory"] = [
+            {"tool_call": LOOKUP},
+            {"tool_call": REFUND, "tool_error": "TimeoutError: slow"},
+        ]
+
+        result = _blame(item)
+        assert [f.mode for f in result.failure_modes] == [FailureMode.TOOL_ERROR]
+        assert result.step == 2
+
+    def test_actual_only_trace_is_not_counted_as_a_match(self) -> None:
+        item = _recorded([LOOKUP])
+        del item["metadata"]["expected_tool_calls"]
+
+        report = DiagnosisAnalyzer().analyze([item])
+        assert report.overall_health == 0.0
+        assert report.failure_summary == {"empty_retrieval": 1}

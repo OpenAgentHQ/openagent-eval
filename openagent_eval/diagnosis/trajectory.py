@@ -76,18 +76,30 @@ def has_trace(item: dict[str, object]) -> bool:
 def extract_trace(item: dict[str, object]) -> AgentTrace:
     """Read the expected and actual tool calls from an evaluation result.
 
-    The agent pipeline's ``metadata["trajectory"]`` is preferred for the
-    actual calls, because it also records tool errors.
+    ``actual_tool_calls`` are the actual calls when present, because they are
+    what ``tool_call_correctness`` scored. The agent pipeline's
+    ``metadata["trajectory"]`` is used when they're absent, and adds tool
+    errors when it records the same calls.
     """
     metadata = item.get("metadata")
     meta: dict[str, Any] = metadata if isinstance(metadata, dict) else {}
     expected_raw = _first_list(item, meta, "expected_tool_calls")
+    recorded = _first_list(item, meta, "actual_tool_calls")
     trajectory = meta.get("trajectory")
-    if isinstance(trajectory, list):
-        actual = [s for s in (_from_step(raw) for raw in trajectory) if s.tool]
+    steps = (
+        [s for s in (_from_step(raw) for raw in trajectory) if s.tool]
+        if isinstance(trajectory, list)
+        else None
+    )
+    if recorded is None:
+        actual = steps or []
     else:
-        recorded = _first_list(item, meta, "actual_tool_calls") or []
+        # The recorded calls are what tool_call_correctness scored, so they
+        # decide the comparison. A trajectory only adds its tool errors when
+        # it records exactly the same calls.
         actual = [_from_call(raw) for raw in recorded]
+        if steps is not None and _same_calls(steps, actual):
+            actual = steps
     stop_reason = meta.get("stop_reason")
     return AgentTrace(
         expected=[_from_call(raw) for raw in expected_raw or []],
@@ -126,6 +138,13 @@ def _from_step(raw: Any) -> TrajectoryStep:
         tool=call.tool,
         arguments=call.arguments,
         tool_error=str(error) if error is not None else None,
+    )
+
+
+def _same_calls(a: list[TrajectoryStep], b: list[TrajectoryStep]) -> bool:
+    return len(a) == len(b) and all(
+        x.tool == y.tool and not _arguments_diff(x.arguments, y.arguments)
+        for x, y in zip(a, b, strict=True)
     )
 
 

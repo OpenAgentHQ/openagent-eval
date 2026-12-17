@@ -4,7 +4,9 @@ import json
 import shutil
 from pathlib import Path
 
+import pytest
 from rich.text import Text
+from typer.testing import CliRunner
 
 from openagent_eval.cli.main import app
 from openagent_eval.diagnosis import DiagnosisAnalyzer
@@ -12,7 +14,9 @@ from openagent_eval.diagnosis import DiagnosisAnalyzer
 EXAMPLE = Path(__file__).resolve().parents[3] / "examples" / "tool-call-correctness"
 
 
-def test_diagnose_names_the_failing_step(runner, monkeypatch, tmp_path):
+def test_diagnose_names_the_failing_step(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     shutil.copytree(EXAMPLE, tmp_path / "examples" / EXAMPLE.name)
     monkeypatch.chdir(tmp_path)
 
@@ -36,3 +40,33 @@ def test_diagnose_names_the_failing_step(runner, monkeypatch, tmp_path):
     plain = Text.from_ansi(diagnosed.output).plain
     assert "Wrong Tool Arguments" in plain
     assert "Step: 1" in plain
+
+    as_json = runner.invoke(app, ["diagnose", str(report_path), "-o", "json"])
+    assert as_json.exit_code == 0, as_json.output
+    payload = json.loads(as_json.output)
+    assert payload["blame_summary"] == {"tool_call": 2}
+
+
+def test_diagnose_prints_markup_like_arguments_literally(
+    runner: CliRunner, tmp_path: Path
+) -> None:
+    item = {
+        "question": "Post a note",
+        "answer": "",
+        "contexts": [],
+        "metrics": {},
+        "metadata": {
+            "expected_tool_calls": [{"name": "post", "arguments": {"text": "hi"}}],
+            "actual_tool_calls": [{"name": "post", "arguments": {"text": "[/oops]"}}],
+        },
+    }
+    report_path = tmp_path / "report.json"
+    report_path.write_text(json.dumps({"results": [item]}), encoding="utf-8")
+
+    verbose = runner.invoke(app, ["diagnose", str(report_path), "-v"])
+    assert verbose.exit_code == 0, verbose.output
+    assert "[/oops]" in Text.from_ansi(verbose.output).plain
+
+    as_json = runner.invoke(app, ["diagnose", str(report_path), "-o", "json"])
+    assert as_json.exit_code == 0, as_json.output
+    assert "[/oops]" in json.loads(as_json.output)["failures"][0]["reason"]

@@ -181,11 +181,15 @@ class DiagnosisAnalyzer:
 
         A wrong tool call comes before the answer and usually explains it, so
         a trajectory failure is blamed first. Retrieval and chunking checks
-        only run when the item retrieved contexts.
+        only run when the item retrieved contexts. An item with actual calls
+        but no expected calls to compare them with, and no tool error or step
+        limit, goes through the usual RAG checks instead of counting as a
+        verified match.
         """
-        trajectory_result = self._trajectory_blamer.analyze(
-            scores.question, extract_trace(item)
-        )
+        trace = extract_trace(item)
+        trajectory_result = self._trajectory_blamer.analyze(scores.question, trace)
+        if trajectory_result.target != BlameTarget.TOOL_CALL and not trace.has_expected:
+            return self._blamer.analyze(scores)
         other = (
             self._blamer.analyze(scores).failure_modes
             if scores.context_count > 0
