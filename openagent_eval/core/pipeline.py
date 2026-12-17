@@ -33,6 +33,13 @@ logger = logging.getLogger(__name__)
 # instance to price the item at $0 instead of treating zero tokens as unknown.
 _CACHE_HIT_USAGE = TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
 
+# Metrics that measure the model call itself. A failed item made no usable
+# call, so these give it no score instead of a 0.0 placeholder that a gate
+# would read as a real (very fast, very cheap) measurement. The configured
+# ``performance`` and ``cost`` metrics are treated the same way.
+_CALL_METRICS = frozenset({"latency", "token_count", "cost_estimate"})
+_FAILED_ITEM_SKIP_REASON = "Not scored: item failed"
+
 
 @dataclass
 class EvaluationResult:
@@ -196,6 +203,7 @@ class Pipeline:
                 },
             )
         except Exception as e:  # pragma: no cover - defensive boundary
+            call_metrics = self._call_metric_names()
             result.errors.append(
                 {
                     "item": {k: v for k, v in item.items() if k != "metadata"},
@@ -208,7 +216,9 @@ class Pipeline:
                 answer="",
                 ground_truth=ground_truth,
                 contexts=[],
-                metrics={name: 0.0 for name, _ in self._metrics},
+                metrics={
+                    name: 0.0 for name, _ in self._metrics if name not in call_metrics
+                },
                 metadata={
                     # Item metadata goes first so a dataset field can't hide
                     # the failure markers.
@@ -216,9 +226,21 @@ class Pipeline:
                     "failed": True,
                     "error": str(e),
                     "error_type": type(e).__name__,
-                    "metric_skipped": {},
+                    "metric_skipped": {
+                        name: _FAILED_ITEM_SKIP_REASON
+                        for name, _ in self._metrics
+                        if name in call_metrics
+                    },
                 },
             )
+
+    def _call_metric_names(self) -> frozenset[str]:
+        """Names of configured metrics that measure the model call itself."""
+        names = set(_CALL_METRICS)
+        metrics_config = getattr(self.config, "metrics", None)
+        for category in ("performance", "cost"):
+            names.update(getattr(metrics_config, category, None) or [])
+        return frozenset(names)
 
     # ------------------------------------------------------------------ #
     # Steps                                                               #

@@ -407,3 +407,59 @@ async def test_failed_item_does_not_carry_dataset_skip_metadata(
     assert result.results[0].metadata["failed"] is True
     assert result.results[0].metadata["metric_skipped"] == {}
     assert result.summary["skipped_metrics"] == {}
+
+
+@pytest.mark.asyncio
+async def test_failed_item_is_not_scored_by_call_metrics(tmp_path: Path) -> None:
+    """A failed call gets no latency, token or cost score, not a 0.0 placeholder.
+
+    In a cached run the placeholder could be the only latency value, so a gate
+    like ``latency <= 0.2`` would pass on a call that never happened.
+    """
+    from openagent_eval.metrics.cost.estimate import CostEstimateMetric
+    from openagent_eval.metrics.cost.tokens import TokenCountMetric
+    from openagent_eval.metrics.generation.exact_match import ExactMatch
+    from openagent_eval.metrics.performance.latency import LatencyMetric
+
+    class _FailOnSecondLLM(_CountingStubLLM):
+        async def generate_with_usage(self, prompt: str, **kwargs: Any) -> Any:
+            if "Q2" in prompt:
+                raise RuntimeError("provider down")
+            return await super().generate_with_usage(prompt, **kwargs)
+
+    config = Config(
+        dataset=DatasetConfig(path="unused.json"),
+        llm=LLMConfig(provider="openai", model="gpt-4o-mini"),
+        cache=True,
+        cache_dir=str(tmp_path),
+    )
+    metrics = [
+        ("exact_match", ExactMatch()),
+        ("latency", LatencyMetric()),
+        ("token_count", TokenCountMetric()),
+        ("cost_estimate", CostEstimateMetric()),
+    ]
+    dataset = [
+        {"question": "Q1", "ground_truth": "answer-1"},
+        {"question": "Q2", "ground_truth": "x"},
+    ]
+    llm = _FailOnSecondLLM(delay_seconds=0)
+    pipeline = Pipeline(config, llm=llm, metrics=metrics)
+    await pipeline.execute(dataset[:1])  # warm the cache for Q1
+
+    result = await pipeline.execute(dataset)
+
+    cached, failed = result.results
+    assert cached.metadata["cached"] is True
+    assert failed.metadata["failed"] is True
+    assert failed.metrics == {"exact_match": 0.0}
+    assert failed.metadata["metric_skipped"] == {
+        "latency": "Not scored: item failed",
+        "token_count": "Not scored: item failed",
+        "cost_estimate": "Not scored: item failed",
+    }
+    # Neither item has a latency score: one was cached, one failed.
+    assert "latency" not in result.summary["metrics"]
+    assert result.summary["skipped_metrics"]["latency"] == 2
+    assert result.summary["metrics"]["exact_match"] == pytest.approx(0.5)
+    assert len(result.errors) == 1
