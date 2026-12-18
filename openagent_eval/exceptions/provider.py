@@ -21,7 +21,7 @@ class ProviderError(OpenAgentEvalError):
         self,
         message: str,
         provider_name: str | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -60,7 +60,7 @@ class ProviderNotFoundError(ProviderError):
         self,
         provider_name: str,
         available_providers: list[str] | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -97,7 +97,7 @@ class ProviderConnectionError(ProviderError):
         message: str,
         provider_name: str | None = None,
         original_error: Exception | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -131,7 +131,7 @@ class ProviderExecutionError(ProviderError):
         message: str,
         provider_name: str | None = None,
         original_error: Exception | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 

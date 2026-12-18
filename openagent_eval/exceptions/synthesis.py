@@ -16,7 +16,7 @@ class SynthesisError(OpenAgentEvalError):
     def __init__(
         self,
         message: str,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -38,7 +38,7 @@ class SynthesisExecutionError(SynthesisError):
         self,
         message: str,
         original_error: Exception | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 

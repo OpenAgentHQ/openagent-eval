@@ -10,7 +10,7 @@ class OpenAgentEvalError(Exception):
     This enables consistent error handling and catching.
     """
 
-    def __init__(self, message: str, details: dict | None = None) -> None:
+    def __init__(self, message: str, details: dict[str, object] | None = None) -> None:
         """Initialize the exception.
 
         Args:

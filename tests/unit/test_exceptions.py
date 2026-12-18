@@ -117,6 +117,21 @@ class TestDatasetError:
         assert "line_number" not in error.details
         assert "line_number" not in str(error)
 
+    def test_invalid_dataset_error_preserves_custom_details(self) -> None:
+        """Keep caller-provided details alongside the format and line number."""
+        error = InvalidDatasetError(
+            "Missing fields",
+            data_format="jsonl",
+            line_number=3,
+            details={"missing_fields": ["question", "answer"]},
+        )
+
+        assert error.details == {
+            "missing_fields": ["question", "answer"],
+            "format": "jsonl",
+            "line_number": 3,
+        }
+
     def test_validation_error(self) -> None:
         """Test dataset validation error."""
         error = DatasetValidationError(

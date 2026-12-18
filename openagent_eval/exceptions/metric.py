@@ -18,7 +18,7 @@ class MetricError(OpenAgentEvalError):
         self,
         message: str,
         metric_name: str | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -42,7 +42,7 @@ class MetricNotFoundError(MetricError):
         self,
         metric_name: str,
         available_metrics: list[str] | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -77,7 +77,7 @@ class MetricExecutionError(MetricError):
         message: str,
         metric_name: str | None = None,
         original_error: Exception | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -109,7 +109,7 @@ class MetricTimeoutError(MetricError):
         message: str,
         metric_name: str | None = None,
         timeout_seconds: float | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 

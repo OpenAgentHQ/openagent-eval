@@ -69,5 +69,7 @@ def test_invalid_plugin_reports_reason(installed_retrievers, name, message):
 def test_unknown_name_lists_plugins_and_builtins(installed_retrievers):
     with pytest.raises(ProviderNotFoundError) as error:
         get_retriever(RetrieverConfig(provider="absent"))
-    choices = error.value.details["available_retrievers"].split(", ")
+    available = error.value.details["available_retrievers"]
+    assert isinstance(available, str)
+    choices = available.split(", ")
     assert {"archive", "memory"} <= set(choices)

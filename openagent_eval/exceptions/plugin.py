@@ -18,7 +18,7 @@ class PluginError(OpenAgentEvalError):
         self,
         message: str,
         plugin_name: str | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -42,7 +42,7 @@ class PluginNotFoundError(PluginError):
         self,
         plugin_name: str,
         available_plugins: list[str] | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -77,7 +77,7 @@ class PluginLoadError(PluginError):
         message: str,
         plugin_name: str | None = None,
         original_error: Exception | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 

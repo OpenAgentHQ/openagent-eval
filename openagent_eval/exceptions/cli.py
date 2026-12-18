@@ -18,7 +18,7 @@ class CLIError(OpenAgentEvalError):
         self,
         message: str,
         command: str | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -47,7 +47,7 @@ class CommandError(CLIError):
         message: str,
         command: str | None = None,
         exit_code: int = 1,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -75,7 +75,7 @@ class ValidationError(CLIError):
         command: str | None = None,
         field: str | None = None,
         value: str | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 

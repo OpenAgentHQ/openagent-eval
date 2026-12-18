@@ -27,7 +27,7 @@ class DiagnosisExecutionError(DiagnosisError):
     def __init__(
         self,
         message: str,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
         step: str | None = None,
     ) -> None:
         """Initialize the exception.
@@ -57,7 +57,7 @@ class BlameAttributionError(DiagnosisError):
     def __init__(
         self,
         message: str,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 

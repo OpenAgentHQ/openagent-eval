@@ -18,7 +18,7 @@ class CorpusError(OpenAgentEvalError):
         self,
         message: str,
         corpus_path: str | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -41,7 +41,7 @@ class CorpusNotFoundError(CorpusError):
     def __init__(
         self,
         corpus_path: str,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -61,7 +61,7 @@ class CorpusValidationError(CorpusError):
         message: str,
         corpus_path: str | None = None,
         validation_errors: list[str] | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -90,7 +90,7 @@ class CorpusAuditError(CorpusError):
         corpus_path: str | None = None,
         analyzer_name: str | None = None,
         original_error: Exception | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 

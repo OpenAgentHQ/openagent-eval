@@ -20,7 +20,7 @@ class ConfigurationError(OpenAgentEvalError):
         message: str,
         config_path: str | None = None,
         field: str | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 

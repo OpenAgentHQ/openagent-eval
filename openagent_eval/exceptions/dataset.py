@@ -18,7 +18,7 @@ class DatasetError(OpenAgentEvalError):
         self,
         message: str,
         dataset_path: str | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -41,7 +41,7 @@ class DatasetNotFoundError(DatasetError):
     def __init__(
         self,
         dataset_path: str,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -67,7 +67,7 @@ class InvalidDatasetError(DatasetError):
         dataset_path: str | None = None,
         data_format: str | None = None,
         line_number: int | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -103,7 +103,7 @@ class DatasetValidationError(DatasetError):
         message: str,
         dataset_path: str | None = None,
         validation_errors: list[str] | None = None,
-        details: dict | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
