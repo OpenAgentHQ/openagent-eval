@@ -49,8 +49,11 @@ class TestOpenAgentEvalError:
         assert error.details == {}
 
     def test_error_with_details(self) -> None:
-        """Test error with details."""
-        error = OpenAgentEvalError("Test error", details={"key": "value"})
+        """Keep the original error context when the caller updates its dictionary."""
+        details = {"key": "value"}
+        error = OpenAgentEvalError("Test error", details=details)
+        details["key"] = "changed"
+
         assert "key=value" in str(error)
         assert error.details == {"key": "value"}
 
@@ -132,6 +135,15 @@ class TestDatasetError:
             "line_number": 3,
         }
 
+    def test_invalid_dataset_error_leaves_caller_details_unchanged(self) -> None:
+        """Add the line number only to the exception's details."""
+        details: dict[str, object] = {"field": "question"}
+
+        error = InvalidDatasetError("Missing field", line_number=42, details=details)
+
+        assert error.details == {"field": "question", "line_number": 42}
+        assert details == {"field": "question"}
+
     def test_validation_error(self) -> None:
         """Test dataset validation error."""
         error = DatasetValidationError(
@@ -202,6 +214,14 @@ class TestProviderError:
         error = ProviderError("Invalid provider")
         assert str(error) == "Provider Error: Invalid provider"
         assert error.error_type == "Provider Error"
+
+    def test_provider_error_accepts_prebuilt_string_details(self) -> None:
+        """Keep the dictionary separate so mypy checks a dict[str, str] argument."""
+        details: dict[str, str] = {"path": "input"}
+
+        error = ProviderError("Missing input", details=details)
+
+        assert error.details == {"path": "input"}
 
     def test_error_with_provider_name(self) -> None:
         """Test provider error with provider name in standardized format."""

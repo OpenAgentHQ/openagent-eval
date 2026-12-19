@@ -1,6 +1,6 @@
 """Provider-related exceptions."""
 
-from __future__ import annotations
+from collections.abc import Mapping
 
 from openagent_eval.exceptions.base import OpenAgentEvalError
 
@@ -21,16 +21,16 @@ class ProviderError(OpenAgentEvalError):
         self,
         message: str,
         provider_name: str | None = None,
-        details: dict[str, object] | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
         Args:
             message: Human-readable error message.
             provider_name: Name of the provider.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if provider_name is not None:
             error_details["provider_name"] = provider_name
 
@@ -60,16 +60,16 @@ class ProviderNotFoundError(ProviderError):
         self,
         provider_name: str,
         available_providers: list[str] | None = None,
-        details: dict[str, object] | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
         Args:
             provider_name: Name of the provider that was not found.
             available_providers: List of available provider names.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if available_providers is not None:
             error_details["available_providers"] = available_providers
 
@@ -97,7 +97,7 @@ class ProviderConnectionError(ProviderError):
         message: str,
         provider_name: str | None = None,
         original_error: Exception | None = None,
-        details: dict[str, object] | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -105,9 +105,9 @@ class ProviderConnectionError(ProviderError):
             message: Human-readable error message.
             provider_name: Name of the provider that failed to connect.
             original_error: The original exception that caused the failure.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if original_error is not None:
             error_details["original_error"] = str(original_error)
 
@@ -131,7 +131,7 @@ class ProviderExecutionError(ProviderError):
         message: str,
         provider_name: str | None = None,
         original_error: Exception | None = None,
-        details: dict[str, object] | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -139,9 +139,9 @@ class ProviderExecutionError(ProviderError):
             message: Human-readable error message.
             provider_name: Name of the provider that failed.
             original_error: The original exception that caused the failure.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if original_error is not None:
             error_details["original_error"] = str(original_error)
 

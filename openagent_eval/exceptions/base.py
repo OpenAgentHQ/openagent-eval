@@ -1,6 +1,6 @@
 """Base exception class for OpenAgent Eval."""
 
-from __future__ import annotations
+from collections.abc import Mapping
 
 
 class OpenAgentEvalError(Exception):
@@ -10,16 +10,18 @@ class OpenAgentEvalError(Exception):
     This enables consistent error handling and catching.
     """
 
-    def __init__(self, message: str, details: dict[str, object] | None = None) -> None:
+    def __init__(
+        self, message: str, details: Mapping[str, object] | None = None
+    ) -> None:
         """Initialize the exception.
 
         Args:
             message: Human-readable error message.
-            details: Optional dictionary with additional error context.
+            details: Additional context, shallow-copied for the exception.
         """
         super().__init__(message)
         self.message = message
-        self.details = details or {}
+        self.details: dict[str, object] = dict(details) if details is not None else {}
 
     def __str__(self) -> str:
         """Return string representation of the error."""

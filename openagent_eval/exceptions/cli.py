@@ -1,6 +1,6 @@
 """CLI-related exceptions."""
 
-from __future__ import annotations
+from collections.abc import Mapping
 
 from openagent_eval.exceptions.base import OpenAgentEvalError
 
@@ -18,16 +18,16 @@ class CLIError(OpenAgentEvalError):
         self,
         message: str,
         command: str | None = None,
-        details: dict[str, object] | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
         Args:
             message: Human-readable error message.
             command: The CLI command that caused the error.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if command is not None:
             error_details["command"] = command
 
@@ -47,7 +47,7 @@ class CommandError(CLIError):
         message: str,
         command: str | None = None,
         exit_code: int = 1,
-        details: dict[str, object] | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -75,7 +75,7 @@ class ValidationError(CLIError):
         command: str | None = None,
         field: str | None = None,
         value: str | None = None,
-        details: dict[str, object] | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -84,9 +84,9 @@ class ValidationError(CLIError):
             command: The CLI command where validation failed.
             field: The field that failed validation.
             value: The invalid value.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if field is not None:
             error_details["field"] = field
         if value is not None:

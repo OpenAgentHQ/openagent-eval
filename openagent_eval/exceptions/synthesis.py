@@ -1,6 +1,6 @@
 """Synthesis-related exceptions."""
 
-from __future__ import annotations
+from collections.abc import Mapping
 
 from openagent_eval.exceptions.base import OpenAgentEvalError
 
@@ -16,7 +16,7 @@ class SynthesisError(OpenAgentEvalError):
     def __init__(
         self,
         message: str,
-        details: dict[str, object] | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -38,16 +38,16 @@ class SynthesisExecutionError(SynthesisError):
         self,
         message: str,
         original_error: Exception | None = None,
-        details: dict[str, object] | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
         Args:
             message: Human-readable error message.
             original_error: The original exception that caused the failure.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if original_error is not None:
             error_details["original_error"] = str(original_error)
 

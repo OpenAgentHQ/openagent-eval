@@ -1,6 +1,6 @@
 """Corpus audit exceptions."""
 
-from __future__ import annotations
+from collections.abc import Mapping
 
 from openagent_eval.exceptions.base import OpenAgentEvalError
 
@@ -18,16 +18,16 @@ class CorpusError(OpenAgentEvalError):
         self,
         message: str,
         corpus_path: str | None = None,
-        details: dict[str, object] | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
         Args:
             message: Human-readable error message.
             corpus_path: Path to the corpus.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if corpus_path is not None:
             error_details["corpus_path"] = corpus_path
 
@@ -41,7 +41,7 @@ class CorpusNotFoundError(CorpusError):
     def __init__(
         self,
         corpus_path: str,
-        details: dict[str, object] | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -61,7 +61,7 @@ class CorpusValidationError(CorpusError):
         message: str,
         corpus_path: str | None = None,
         validation_errors: list[str] | None = None,
-        details: dict[str, object] | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -69,9 +69,9 @@ class CorpusValidationError(CorpusError):
             message: Human-readable error message.
             corpus_path: Path to the corpus.
             validation_errors: List of specific validation errors.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if validation_errors is not None:
             error_details["validation_errors"] = validation_errors
 
@@ -90,7 +90,7 @@ class CorpusAuditError(CorpusError):
         corpus_path: str | None = None,
         analyzer_name: str | None = None,
         original_error: Exception | None = None,
-        details: dict[str, object] | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -99,9 +99,9 @@ class CorpusAuditError(CorpusError):
             corpus_path: Path to the corpus.
             analyzer_name: Name of the analyzer that failed.
             original_error: The original exception that caused the failure.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if analyzer_name is not None:
             error_details["analyzer_name"] = analyzer_name
         if original_error is not None:

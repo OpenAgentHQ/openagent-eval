@@ -1,6 +1,6 @@
 """Configuration-related exceptions."""
 
-from __future__ import annotations
+from collections.abc import Mapping
 
 from openagent_eval.exceptions.base import OpenAgentEvalError
 
@@ -20,7 +20,7 @@ class ConfigurationError(OpenAgentEvalError):
         message: str,
         config_path: str | None = None,
         field: str | None = None,
-        details: dict[str, object] | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -28,9 +28,9 @@ class ConfigurationError(OpenAgentEvalError):
             message: Human-readable error message.
             config_path: Path to the configuration file.
             field: The specific configuration field that is invalid.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if config_path is not None:
             error_details["config_path"] = config_path
         if field is not None:
