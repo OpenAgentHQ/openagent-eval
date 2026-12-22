@@ -517,6 +517,41 @@ class TestSemanticSimilarity:
         result = self.metric.evaluate(answer="", ground_truth="Some text")
         assert result.score == 0.0
 
+    def _word_overlap_score(self, answer: str) -> float:
+        """Exercise the fallback when the transformer dependency is unavailable."""
+        from unittest.mock import patch
+
+        with patch.object(
+            self.metric, "_evaluate_with_transformers", side_effect=ImportError
+        ) as mock_transformers:
+            result = self.metric.evaluate(
+                answer=answer, ground_truth="Attach the trace before you rerun"
+            )
+
+        mock_transformers.assert_called_once()
+        assert result.metadata["method"] == "word_overlap"
+        return result.score
+
+    def test_word_overlap_identical(self) -> None:
+        assert self._word_overlap_score("Attach the trace before you rerun") == 1.0
+
+    def test_word_overlap_partial(self) -> None:
+        """Replacing 'before' with 'after' leaves five shared words out of seven."""
+        score = self._word_overlap_score("Attach the trace after you rerun")
+        assert score == pytest.approx(5 / 7)
+
+    def test_word_overlap_ignores_case_and_repetition(self) -> None:
+        """Only 'job' adds a new word after lowercasing and deduplication."""
+        score = self._word_overlap_score("ATTACH the trace before you rerun the job")
+        assert score == pytest.approx(6 / 7)
+
+    def test_word_overlap_disjoint(self) -> None:
+        assert self._word_overlap_score("Check application logs") == 0.0
+
+    def test_word_overlap_whitespace_only(self) -> None:
+        """Spaces reach the fallback but yield no words after splitting."""
+        assert self._word_overlap_score("   ") == 0.0
+
 
 class TestFaithfulness:
     """Tests for Faithfulness metric."""
