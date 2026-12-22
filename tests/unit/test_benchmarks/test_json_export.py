@@ -75,3 +75,11 @@ def test_complete_export_reads_its_configuration_section() -> None:
     assert payload.metrics == {"exact_match": 0.5}
     assert payload.config.retriever == "bm25"
     assert payload.config.top_k == "1-3"
+
+
+def test_failed_items_do_not_hide_a_truncated_export() -> None:
+    exported = _exported(items=15, matched=10, max_examples=10)
+    exported["summary"].update(successful_evaluations=10, failed_evaluations=5)
+
+    with pytest.raises(BenchmarkPayloadError, match="10 of its 15"):
+        build_payload(exported, "general_qa")

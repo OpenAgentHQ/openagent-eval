@@ -86,7 +86,7 @@ def test_submit_shows_destination_payload_and_public_notice(
     assert "https://github.com/OpenAgentHQ/openagent-eval-benchmarks" in result.output
     assert '"sample_count": 12' in result.output
     assert "public" in result.output
-    assert "IP address" in result.output
+    assert "IP address" in " ".join(result.output.split())
     assert "Opening this form sends the displayed payload to GitHub" in result.output
 
 
@@ -126,6 +126,7 @@ def test_submit_yes_skips_prompt(reports_dir: Path, opened: MagicMock) -> None:
     )
 
     assert result.exit_code == 0, result.output
+    assert "Opening this form sends the displayed payload to GitHub" in result.output
     assert "[y/N]" not in result.output
     opened.assert_called_once()
 

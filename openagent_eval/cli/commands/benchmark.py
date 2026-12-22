@@ -51,9 +51,9 @@ OutputDirOpt = Annotated[
 ]
 
 PUBLIC_NOTICE = (
-    "This summary will be public. GitHub, which hosts the benchmarks "
-    "repository, will see your GitHub username and network details such as "
-    "your IP address when you file it."
+    "Opening this form sends the displayed payload to GitHub and reveals your "
+    "IP address to GitHub. Filing the issue makes the payload and your GitHub "
+    "username public."
 )
 
 
@@ -107,11 +107,7 @@ def submit_command(
     console.print("Payload:")
     console.print(payload_json(payload), markup=False)
     console.print(f"\n[yellow]{PUBLIC_NOTICE}[/yellow]")
-    prompt = (
-        "Opening this form sends the displayed payload to GitHub. "
-        "Filing the issue makes it public. Open the form?"
-    )
-    if not yes and not typer.confirm(prompt, default=False):
+    if not yes and not typer.confirm("Open the form?", default=False):
         console.print("Nothing was submitted.")
         raise typer.Exit(code=0)
     try:

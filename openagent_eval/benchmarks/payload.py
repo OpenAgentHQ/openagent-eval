@@ -111,10 +111,12 @@ def _require_all_results(report: Mapping[str, Any], sample_count: int) -> None:
     """
     results = report.get("results")
     kept = len(results) if isinstance(results, list) else 0
-    if kept < sample_count:
+    total = _mapping(report.get("summary")).get("total_items")
+    expected = max(total, sample_count) if _is_count(total) else sample_count
+    if kept < expected:
         raise BenchmarkPayloadError(
             message=(
-                f"This report keeps only {kept} of its {sample_count} successful "
+                f"This report keeps only {kept} of its {expected} "
                 "results, as a limited JSON export does, so its scores would not "
                 "describe the run. Submit the full saved report instead, by its "
                 "report ID or 'latest' (see 'oaeval list')"
