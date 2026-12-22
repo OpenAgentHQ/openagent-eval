@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Add configurable per-provider token-bucket rate limiting through `LLMConfig.rate_limit`. (#354) (@Muzaqil555) (@himanshu231204)
 - Add shared exponential-backoff retries across the six LLM providers, including `Retry-After` handling and unified Groq rate-limit behavior. (#342, #360) (@Muzaqil555) (@himanshu231204)
 - Add opt-in local disk LLM response caching (`cache: true`) with request-specific keys, isolated storage, and per-run hit/miss reporting, including JSON exports. Cached answers are priced at $0. (#343, #393) (@Muzaqil555) (@himanshu231204)
+- Add `pipeline: agent` to evaluate multi-step, tool-calling agents: OpenAgent Eval runs an `Agent` one step at a time, executes its tools, records the trajectory, and scores it with the usual metrics and gates, with `tool_call_correctness` comparing the recorded calls. The RAG pipeline is unchanged and stays the default. Design in `docs/rfcs/0002-agent-pipeline.md`, example in `examples/agent-pipeline/`. (#353) (@himanshu231204)
 - Add load-time checks for third-party plugins: an entry point must resolve to a class that subclasses its group's base class, implements its abstract methods, defines `name` and `description`, and doesn't need a newer `plugin_api_version`. A failing plugin is skipped with the reason, or raises `PluginValidationError` with `PluginManager.initialize(strict=True)`. (#359) (@himanshu231204)
 
 ### Changed
@@ -22,9 +23,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Entry-point plugins must now subclass the base class for their group, such as `BaseMetric` or `Retriever`; a class that only has the right methods is skipped with the reason. (#359) (@himanshu231204)
 - The example retrieval workflow now installs 0.4.11. (@himanshu231204)
 - Remove `EvalPortReport` and the `evalport` extra, which were added in this release cycle and never released, so 1.0.0 doesn't ship an export that isn't wired into `--output`. (@himanshu231204)
+- `AGENT.md` and `CLAUDE.md` now say that commits, PRs, issue comments and review comments carry no AI attribution. (@himanshu231204)
 
 ### Fixed
 
+- Exception constructors now accept string-keyed mappings for `details`, including `dict[str, str]`, and no longer modify the caller's dictionary. (#344) (@TraceAndTinker)
 - CI now fails a PR on Ruff lint or formatting errors, and the existing findings are fixed. MyPy stays non-blocking for now. (#344) (@himanshu231204)
 - `cost_estimate` no longer gives a model with no price on file, or a paid model that reported no usage, a perfect score. It skips those items with a warning, so a cost gate averages only items it could price. (@himanshu231204)
 - With `cache: true`, cached answers are no longer scored by `latency` and `token_count`, which now count only real model calls. An item whose model call fails also gets no `latency`, `token_count` or `cost_estimate` score instead of a 0.0 placeholder, and is still counted as failed. Reports say how many items each metric skipped. (@himanshu231204)

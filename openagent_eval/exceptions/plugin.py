@@ -1,6 +1,6 @@
 """Plugin-related exceptions."""
 
-from __future__ import annotations
+from collections.abc import Mapping
 
 from openagent_eval.exceptions.base import OpenAgentEvalError
 
@@ -18,16 +18,16 @@ class PluginError(OpenAgentEvalError):
         self,
         message: str,
         plugin_name: str | None = None,
-        details: dict | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
         Args:
             message: Human-readable error message.
             plugin_name: Name of the plugin.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if plugin_name is not None:
             error_details["plugin_name"] = plugin_name
 
@@ -42,16 +42,16 @@ class PluginNotFoundError(PluginError):
         self,
         plugin_name: str,
         available_plugins: list[str] | None = None,
-        details: dict | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
         Args:
             plugin_name: Name of the plugin that was not found.
             available_plugins: List of available plugin names.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if available_plugins is not None:
             error_details["available_plugins"] = available_plugins
 
@@ -77,7 +77,7 @@ class PluginLoadError(PluginError):
         message: str,
         plugin_name: str | None = None,
         original_error: Exception | None = None,
-        details: dict | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -85,9 +85,9 @@ class PluginLoadError(PluginError):
             message: Human-readable error message.
             plugin_name: Name of the plugin that failed to load.
             original_error: The original exception that caused the failure.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if original_error is not None:
             error_details["original_error"] = str(original_error)
 

@@ -1,6 +1,6 @@
 """Metric-related exceptions."""
 
-from __future__ import annotations
+from collections.abc import Mapping
 
 from openagent_eval.exceptions.base import OpenAgentEvalError
 
@@ -18,16 +18,16 @@ class MetricError(OpenAgentEvalError):
         self,
         message: str,
         metric_name: str | None = None,
-        details: dict | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
         Args:
             message: Human-readable error message.
             metric_name: Name of the metric.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if metric_name is not None:
             error_details["metric_name"] = metric_name
 
@@ -42,16 +42,16 @@ class MetricNotFoundError(MetricError):
         self,
         metric_name: str,
         available_metrics: list[str] | None = None,
-        details: dict | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
         Args:
             metric_name: Name of the metric that was not found.
             available_metrics: List of available metric names.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if available_metrics is not None:
             error_details["available_metrics"] = available_metrics
 
@@ -77,7 +77,7 @@ class MetricExecutionError(MetricError):
         message: str,
         metric_name: str | None = None,
         original_error: Exception | None = None,
-        details: dict | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -85,9 +85,9 @@ class MetricExecutionError(MetricError):
             message: Human-readable error message.
             metric_name: Name of the metric that failed.
             original_error: The original exception that caused the failure.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if original_error is not None:
             error_details["original_error"] = str(original_error)
 
@@ -109,7 +109,7 @@ class MetricTimeoutError(MetricError):
         message: str,
         metric_name: str | None = None,
         timeout_seconds: float | None = None,
-        details: dict | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -117,9 +117,9 @@ class MetricTimeoutError(MetricError):
             message: Human-readable error message.
             metric_name: Name of the metric that timed out.
             timeout_seconds: The timeout duration in seconds.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if timeout_seconds is not None:
             error_details["timeout_seconds"] = timeout_seconds
 
