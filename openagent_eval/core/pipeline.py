@@ -11,14 +11,16 @@ registry. Each item is evaluated independently so the loop can run in parallel.
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import logging
 import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from openagent_eval.core.cache import ResponseCache
+from openagent_eval.core.cache import ResponseCache, build_response_cache
 from openagent_eval.core.executor import TokenBucketRateLimiter
+from openagent_eval.exceptions import CacheError
 from openagent_eval.providers.models import TokenUsage
 from openagent_eval.providers.pricing import get_model_pricing
 
@@ -64,8 +66,11 @@ class PipelineResult:
 
 @dataclass
 class _CacheStats:
+    """Cache counters and log state for one ``execute`` run."""
+
     hits: int = 0
     misses: int = 0
+    write_warned: bool = False
 
 
 class Pipeline:
@@ -95,8 +100,11 @@ class Pipeline:
         self._executor = executor
         self._k = self._resolve_k()
         self._retriever_supports_ground_truth_contexts: bool | None = None
-        # Generation checks the current config before using the cache.
-        self._cache = ResponseCache(cache_dir=config.cache_dir)
+        # Generation checks the current config before using the cache. Build
+        # it now when caching is on, so a bad backend fails before the run.
+        self._cache: ResponseCache | None = (
+            build_response_cache(config) if config.cache else None
+        )
         self._rate_limiter = self._resolve_rate_limiter()
 
     # ------------------------------------------------------------------ #
@@ -111,7 +119,17 @@ class Pipeline:
 
         Returns:
             PipelineResult with evaluation results and summary.
+
+        Raises:
+            ConfigurationError: If caching was turned on after construction
+                and the cache backend can't be built.
         """
+        if self.config.cache:
+            # Build a cache enabled after construction once, here, so a bad
+            # backend fails the run instead of every item. Then clear state
+            # from an earlier run, such as a Redis outage, so this run tries
+            # the cache again.
+            self._response_cache().reset()
         cache_stats = _CacheStats()
         result = PipelineResult()
         items = list(dataset)
@@ -369,30 +387,33 @@ class Pipeline:
         )
 
         settings = self._cache_settings(ground_truth) if self.config.cache else None
-        if settings is not None:
+        cache = self._response_cache() if settings is not None else None
+        if cache_stats is None:
+            cache_stats = _CacheStats()
+        if cache is not None:
             start = time.perf_counter()
-            cached = self._cache.get(
-                provider_name, model_name, prompt, settings=settings
+            # Backends may do network I/O (Redis), so keep it off the loop.
+            cached = await asyncio.to_thread(
+                cache.get, provider_name, model_name, prompt, settings=settings
             )
             if cached is not None:
                 cached_content, _ = cached
-                if cache_stats is not None:
-                    cache_stats.hits += 1
+                cache_stats.hits += 1
                 hit_latency_ms = round((time.perf_counter() - start) * 1000.0, 3)
                 # Cache hits consume zero fresh LLM API tokens. The shared
                 # instance marks the item as cached, so it is priced at $0.
                 return cached_content, _CACHE_HIT_USAGE, hit_latency_ms
-            if cache_stats is not None:
-                cache_stats.misses += 1
+            cache_stats.misses += 1
 
         if self._rate_limiter is not None:
             await self._rate_limiter.acquire()
         response = await self._llm.generate_with_usage(
             prompt, ground_truth=ground_truth
         )
-        if settings is not None:
+        if cache is not None:
             try:
-                self._cache.set(
+                await asyncio.to_thread(
+                    cache.set,
                     provider_name,
                     model_name,
                     prompt,
@@ -401,13 +422,23 @@ class Pipeline:
                     latency_ms=response.latency_ms,
                     settings=settings,
                 )
-            except (OSError, ValueError, TypeError) as exc:
-                logger.warning(
+            except (CacheError, OSError, ValueError, TypeError) as exc:
+                # Warn once per run; a broken cache would otherwise log per item.
+                level = logging.DEBUG if cache_stats.write_warned else logging.WARNING
+                cache_stats.write_warned = True
+                logger.log(
+                    level,
                     "Could not write response cache in %s (%s)",
-                    self._cache.cache_dir,
+                    cache.describe(),
                     type(exc).__name__,
                 )
         return response.content, response.usage, response.latency_ms
+
+    def _response_cache(self) -> ResponseCache:
+        """Return the response cache, building it if caching was turned on later."""
+        if self._cache is None:
+            self._cache = build_response_cache(self.config)
+        return self._cache
 
     def _cache_settings(self, ground_truth: str | None) -> dict[str, Any]:
         """Collect generation defaults from the configured or injected provider."""

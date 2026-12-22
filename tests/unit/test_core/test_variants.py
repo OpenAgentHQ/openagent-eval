@@ -130,7 +130,7 @@ class TestVariantConfig:
 
         message = str(excinfo.value)
         assert f"variant 'b' has unknown key(s) {key}" in message
-        assert "can override cache, cache_dir, corpus, llm" in message
+        assert "a variant can override cache, cache_backend, cache_dir" in message
         assert "retriever" in message
 
     def test_a_new_provider_replaces_the_section(self) -> None:

@@ -285,7 +285,7 @@ corpus:
 
 ## `variants`
 
-List two or more variants to evaluate several configurations on the same dataset with one `oaeval run`, and rank them. Each variant has a `name` and overrides other top-level fields of the config: `llm`, `retriever`, `corpus`, `parallel`, `max_workers`, `timeout`, `cache`, `cache_dir` and `verbose`. Any other key, such as a misspelled `retreiver`, is an error. Nested sections are merged, so `llm: {model: gpt-4o}` keeps the base `llm.provider` and `temperature`. A section that sets a different `provider` than the base replaces the base section instead, so `retriever: {provider: bm25}` doesn't inherit the base Chroma settings; list every setting the new provider needs. `dataset`, `metrics`, `report`, `pipeline` and `agent` can't be overridden, because every variant has to run the same items, metrics and pipeline to be compared.
+List two or more variants to evaluate several configurations on the same dataset with one `oaeval run`, and rank them. Each variant has a `name` and overrides other top-level fields of the config: `llm`, `retriever`, `corpus`, `parallel`, `max_workers`, `timeout`, `cache`, `cache_backend`, `cache_url`, `cache_ttl`, `cache_dir` and `verbose`. Any other key, such as a misspelled `retreiver`, is an error. Nested sections are merged, so `llm: {model: gpt-4o}` keeps the base `llm.provider` and `temperature`. A section that sets a different `provider` than the base replaces the base section instead, so `retriever: {provider: bm25}` doesn't inherit the base Chroma settings; list every setting the new provider needs. `dataset`, `metrics`, `report`, `pipeline` and `agent` can't be overridden, because every variant has to run the same items, metrics and pipeline to be compared.
 
 | Field | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -373,6 +373,11 @@ Global settings configure overall execution and concurrency behavior. These fiel
 | `parallel` | `bool` | `true` | No | Enable parallel processing of dataset items. |
 | `max_workers` | `int` | `4` | No | Maximum worker threads/processes for parallel execution (`>= 1`). |
 | `timeout` | `float` | `300.0` | No | Overall evaluation timeout limit in seconds (`>= 1.0`). |
+| `cache` | `bool` | `false` | No | Cache LLM responses so a repeated request is answered without calling the provider. Cached answers are priced at $0 and aren't scored by `latency` or `token_count`. |
+| `cache_backend` | `str` | `disk` | No | Where cached responses are stored: `disk` (one file per entry under `cache_dir`) or `redis` (a cache shared by a team or CI fleet; install the `redis` extra). |
+| `cache_dir` | `str` | `.cache/openagent_eval` | No | Directory for the `disk` backend. |
+| `cache_url` | `str` | *unset* | No | Redis URL for the `redis` backend. Falls back to `OAEVAL_CACHE_URL`, then `redis://localhost:6379/0`. Kept out of saved reports. |
+| `cache_ttl` | `int` | *unset* | No | Seconds each Redis entry is kept (`>= 1`). Unset keeps entries until they are cleared. |
 
 ### Example
 
@@ -381,4 +386,20 @@ verbose: false
 parallel: true
 max_workers: 4
 timeout: 300.0
+cache: false
 ```
+
+### Shared Redis cache
+
+```bash
+pip install 'openagent-eval[redis]'
+export OAEVAL_CACHE_URL="redis://cache.internal:6379/0"
+```
+
+```yaml
+cache: true
+cache_backend: redis
+cache_ttl: 604800  # one week
+```
+
+Connecting to Redis and each command time out after 2 seconds; a longer `socket_timeout` or `socket_connect_timeout` in the URL is capped at 2 seconds. Cache reads and writes run in worker threads, so a slow Redis doesn't hold up other items. If Redis can't be reached or doesn't answer, the run logs one warning, turns the cache off for the rest of the run and calls the provider as usual, so an outage costs one timeout rather than one per item. The next run tries Redis again. A failed write is logged once per run and doesn't change the result. A malformed `cache_url` or `OAEVAL_CACHE_URL`, or one with a query option Redis doesn't support, stops the run with a configuration error before it starts. The error never repeats the URL.

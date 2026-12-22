@@ -4,6 +4,7 @@ All exceptions inherit from OpenAgentEvalError for consistent error handling.
 """
 
 from openagent_eval.exceptions.base import OpenAgentEvalError
+from openagent_eval.exceptions.cache import CacheError
 from openagent_eval.exceptions.cli import CLIError, CommandError, ValidationError
 from openagent_eval.exceptions.config import ConfigurationError
 from openagent_eval.exceptions.corpus import (
@@ -45,6 +46,7 @@ from openagent_eval.exceptions.synthesis import SynthesisError, SynthesisExecuti
 
 __all__ = [
     "OpenAgentEvalError",
+    "CacheError",
     "ConfigurationError",
     "CorpusAuditError",
     "CorpusError",
