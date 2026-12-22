@@ -11,6 +11,7 @@
 *                                   @himanshu231204
 
 # Package modules
+/openagent_eval/benchmarks/         @himanshu231204
 /openagent_eval/cicd/               @himanshu231204
 /openagent_eval/cli/                @himanshu231204
 /openagent_eval/config/             @himanshu231204

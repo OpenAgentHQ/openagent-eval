@@ -120,5 +120,13 @@ Until a decision is recorded, the feature remains a proposal and no telemetry or
 
 The policy in this RFC is approved: submissions are opt-in for each report, aggregate-only, built from a default-deny allowlist, previewable offline, and sent to a destination separate from this repository. Nothing in `oaeval run` gains network behaviour.
 
-The open questions above are not yet answered. #438 tracks the implementation and lists them as decisions to record before the first implementation pull request: the destination and who operates it, the final schema, the minimum sample count and rounding, and the retention policy. Until those are recorded there, no submission code should be merged.
+The open questions were answered by the maintainer in #438 on 2026-12-22, before the first implementation pull request:
+
+- **Destination:** a separate `OpenAgentHQ/openagent-eval-benchmarks` repository with reviewed entries. `oaeval benchmark submit` makes no network request itself and needs no token: after confirmation it opens a pre-filled GitHub issue there in the browser, and the user files it from their own GitHub account, so their username is public on the entry.
+- **Operator and moderation:** the OpenAgentHQ maintainer. Removal requests are made as an issue in the benchmarks repository.
+- **Schema v1:** schema and tool version, a task label from a fixed vocabulary, the pipeline, the sample count, the means of built-in quality metrics, the built-in retriever name (or `other`) and a top-k bucket. Latency, token count, cost and plugin metrics are excluded. Run configs record no chunk size, so v1 has no chunk size field.
+- **Minimum sample count and rounding:** 10 successful evaluations, each included metric scored on at least 10 items, and values rounded to 2 decimal places.
+- **Retention:** entries stay published until a removal request. The project runs no server and keeps no request metadata; GitHub's own retention applies.
+
+The user guide is `docs/benchmarks.md`.
 

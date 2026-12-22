@@ -31,7 +31,8 @@ CLI is thin shell — zero business logic, only parse + delegate + display.
 | `synthesis/` | `generator.py`, `question_gen.py`, `adversarial.py` | Synthetic test data generation |
 | `plugins/` | `discovery.py`, `loader.py`, `manager.py` | Entry-point plugin system |
 | `cicd/` | `plugin.py`, `thresholds.py` | Pytest plugin for CI/CD gating |
-| `exceptions/` | `base.py` + 9 domain files | `OpenAgentEvalError` hierarchy |
+| `benchmarks/` | `schema.py`, `payload.py`, `submission.py` | Opt-in community benchmark payloads (RFC 0001) |
+| `exceptions/` | `base.py` + 11 domain files | `OpenAgentEvalError` hierarchy |
 
 ---
 
