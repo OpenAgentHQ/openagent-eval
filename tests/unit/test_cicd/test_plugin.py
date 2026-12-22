@@ -68,7 +68,7 @@ class TestPluginMarkers:
 
         assert hasattr(plugin, "pytest_addoption")
         assert hasattr(plugin, "pytest_configure")
-        assert hasattr(plugin, "pytest_collection_modifyitems")
+        assert hasattr(plugin, "pytest_collection_finish")
 
 
 def test_plugin_loads_with_pytest_p_flag(tmp_path):

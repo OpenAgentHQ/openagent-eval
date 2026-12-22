@@ -201,7 +201,9 @@ class TestCrashedMetric:
         assert "exact_match failed on 1 item" in " ".join(_plain(result.output).split())
 
 
-def _run_pytest(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def _run_pytest(
+    tmp_path: Path, *args: str, cache: bool = False
+) -> subprocess.CompletedProcess[str]:
     (tmp_path / "test_sample.py").write_text("def test_ok():\n    pass\n")
     return subprocess.run(
         [
@@ -210,8 +212,7 @@ def _run_pytest(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
             "pytest",
             "-q",
             "--color=no",
-            "-p",
-            "no:cacheprovider",
+            *([] if cache else ["-p", "no:cacheprovider"]),
             "-p",
             "openagent_eval.cicd.plugin",
             "test_sample.py",
@@ -256,6 +257,32 @@ class TestPytestOptions:
         )
 
         assert result.returncode == 1
+
+    def test_gate_survives_last_failed(self, tmp_path):
+        """``--lf`` filters the tests after other plugins have added theirs."""
+        _write_config(tmp_path)
+        flag = tmp_path / "fail"
+        flag.touch()
+        (tmp_path / "test_other.py").write_text(
+            "import pathlib\n\n\ndef test_other():\n"
+            "    assert not pathlib.Path('fail').exists()\n",
+            encoding="utf-8",
+        )
+        first = _run_pytest(tmp_path, "test_other.py", cache=True)
+        assert first.returncode == 1, first.stdout + first.stderr
+        flag.unlink()
+
+        result = _run_pytest(
+            tmp_path,
+            "test_other.py",
+            "--lf",
+            "--oaeval-config=config.yaml",
+            "--oaeval-threshold=exact_match:gt:5",
+            cache=True,
+        )
+
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "oaeval-gate" in result.stdout
 
     def test_threshold_without_config_is_a_usage_error(self, tmp_path):
         result = _run_pytest(tmp_path, "--oaeval-threshold=exact_match:gte:0.5")

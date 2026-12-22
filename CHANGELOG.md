@@ -32,7 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
-- `oaeval test` and `OAEvalPlugin` now fail when the configured retriever fails or a metric raises an error, not only when an item fails. `--no-fail-on-error` checks the thresholds only. (@himanshu231204)
+- `oaeval test` and `OAEvalPlugin` now fail when the configured retriever fails or a metric raises an error, not only when an item fails. `oaeval test --no-fail-on-error` checks the thresholds only. (@himanshu231204)
 - The `corpus` extra now installs `sentence-transformers`, which the duplicate and coverage checks need. (@himanshu231204)
 - Require Typer 0.19.2 or later. Older versions crash at startup with current Click. (@himanshu231204)
 - Mark the package as Production/Stable, and list 1.x as the supported version in `SECURITY.md`. (@himanshu231204)
@@ -51,7 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `oaeval benchmark preview` and `submit` leave out scores from metrics that raised and items whose retrieval failed. Before, a crashed `hallucination` was submitted as a perfect 0.0, and a retriever that never worked was credited with the run's scores. (@himanshu231204)
 - Benchmark entries for agent runs now name the retriever `other` with no top-k. They named the default, `chroma`, which agent runs don't use. (@himanshu231204)
 - `oaeval audit` no longer counts checks that couldn't run as healthy. It lists them with the reason, leaves them out of the score, and fails when none could run. LLM comparisons that fail or return an unreadable or malformed verdict are reported instead of counting as no contradiction. (@himanshu231204)
-- `oaeval audit --output json` now prints only valid JSON. Before, long lines were wrapped, and the banner and progress line came first unless `--quiet` was set. (@himanshu231204)
+- `oaeval audit --output json` now prints only valid JSON. Before, long lines were wrapped, and the banner and progress line came first unless `--quiet` was set. Errors now go to stderr. (@himanshu231204)
 - Correct documented commands and gates that didn't work: `audit --corpus`, `diagnose --report`, `latency:lte:5000`, which always passed because latency is a score from 0 to 1, and a corpus audit CI step that read a field `audit` never outputs. (@himanshu231204)
 - The Weaviate retriever now asks Weaviate for each result's certainty and scores documents with it. Collections without certainty use result rank. Local URLs, including plain `http` addresses such as a Docker service name, pass the hostname and port separately to the client. Before, it read a field Weaviate never returns, so every retrieved document scored 0. Unit tests with a mocked client now cover search, empty results, score clamping, connection setup and errors. (#430) (@himanshu231204)
 - Keep private provider settings, API keys and cache URLs out of saved and displayed report configuration, and keep the endpoint URL and its query out of HTTP retriever errors. (@himanshu231204)

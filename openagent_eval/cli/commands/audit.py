@@ -35,6 +35,8 @@ if TYPE_CHECKING:
     from openagent_eval.providers.base.llm import LLMProvider
 
 console = Console()
+# Errors stay off stdout, which JSON mode reserves for the report.
+err_console = Console(stderr=True)
 
 # Built-in defaults, used when neither a CLI flag nor a config value is given.
 # Kept in sync with the CorpusAuditor / CorpusConfig defaults.
@@ -101,7 +103,7 @@ def _build_audit_llm(
     if provider is None and model is None:
         return None
     if not provider or not model:
-        console.print(
+        err_console.print(
             "[red]Error:[/red] The contradiction check needs both an LLM provider "
             "and a model (--llm-provider and --llm-model, or corpus.llm_provider "
             "and corpus.model)."
@@ -110,7 +112,7 @@ def _build_audit_llm(
     try:
         return get_llm_provider(LLMConfig(provider=provider, model=model))
     except (OpenAgentEvalError, ImportError) as e:
-        console.print(f"[red]Error:[/red] {escape(str(e))}")
+        err_console.print(f"[red]Error:[/red] {escape(str(e))}")
         raise typer.Exit(code=2) from e
 
 
@@ -217,11 +219,11 @@ def audit_command(
         try:
             config = load_config_from_path(Path(config_path))
         except ConfigurationError as e:
-            console.print(f"[red]Error:[/red] {e.message}")
+            err_console.print(f"[red]Error:[/red] {e.message}")
             raise typer.Exit(code=2) from e
         corpus_cfg = config.corpus
         if corpus_cfg is None:
-            console.print(
+            err_console.print(
                 f"[red]Error:[/red] No 'corpus:' section found in {config_path}"
             )
             raise typer.Exit(code=2)
@@ -238,7 +240,7 @@ def audit_command(
     )
 
     if corpus_path is None:
-        console.print(
+        err_console.print(
             "[red]Error:[/red] No corpus path provided. Pass it as an argument "
             "or set 'corpus.path' in the config file."
         )
@@ -253,7 +255,7 @@ def audit_command(
     # Validate path
     path = Path(corpus_path)
     if not path.exists():
-        console.print(f"[red]Error:[/red] Path does not exist: {corpus_path}")
+        err_console.print(f"[red]Error:[/red] Path does not exist: {corpus_path}")
         raise typer.Exit(code=2)
 
     # Parse checks
@@ -263,8 +265,8 @@ def audit_command(
         valid_checks = {"contradiction", "staleness", "duplicate", "coverage"}
         for check in check_list:
             if check not in valid_checks:
-                console.print(f"[red]Error:[/red] Unknown check: {check}")
-                console.print(
+                err_console.print(f"[red]Error:[/red] Unknown check: {check}")
+                err_console.print(
                     f"[dim]Valid checks: {', '.join(sorted(valid_checks))}[/dim]"
                 )
                 raise typer.Exit(code=2)
@@ -309,10 +311,10 @@ def audit_command(
                 auditor.audit(corpus_path, progress_callback=progress_callback)
             )
         except CorpusNotFoundError as e:
-            console.print(f"[red]Error:[/red] {e.message}")
+            err_console.print(f"[red]Error:[/red] {e.message}")
             raise typer.Exit(code=2) from e
         except CorpusAuditError as e:
-            console.print(f"[red]Error:[/red] {escape(e.message)}")
+            err_console.print(f"[red]Error:[/red] {escape(e.message)}")
             raise typer.Exit(code=3) from e
 
     elapsed = time.time() - start_time

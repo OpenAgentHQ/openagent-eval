@@ -186,15 +186,16 @@ jobs:
       
       - name: Check corpus health
         run: |
-          # Fail on serious issues, and on checks that couldn't run
+          # Fail on serious issues, and on checks that couldn't run in full
           python -c "
           import json
           with open('corpus-audit.json') as f:
               report = json.load(f)
           serious = [i for i in report['issues'] if i['severity'] in ('critical', 'high')]
-          if serious or report['skipped_checks']:
+          if serious or report['skipped_checks'] or report['warnings']:
               print('Serious issues:', serious)
               print('Skipped checks:', report['skipped_checks'])
+              print('Warnings:', report['warnings'])
               exit(1)
           "
 

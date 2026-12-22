@@ -102,17 +102,15 @@ def pytest_configure(config: pytest.Config) -> None:
     )
 
 
-def pytest_collection_modifyitems(
-    session: pytest.Session, config: pytest.Config, items: list[pytest.Item]
-) -> None:
+def pytest_collection_finish(session: pytest.Session) -> None:
     """Add the ``--oaeval-config`` evaluation as one more test.
 
-    Runs after ``-k`` and ``-m`` deselection, so picking tests can't silently
-    drop the gate.
+    Runs once ``-k``, ``-m`` and ``--lf`` have picked their tests, so they
+    can't silently drop the gate.
     """
-    cicd_config: CICDConfig = config._oaeval_config  # type: ignore[attr-defined]
+    cicd_config: CICDConfig = session.config._oaeval_config  # type: ignore[attr-defined]
     if cicd_config.config_path:
-        items.append(_create_gate_item(session, cicd_config))
+        session.items.append(_create_gate_item(session, cicd_config))
 
 
 def _create_gate_item(session: pytest.Session, cicd_config: CICDConfig) -> pytest.Item:
@@ -372,9 +370,8 @@ if sys.modules.get("pytest") is not None:
     import pytest
 
     pytest_runtest_setup = pytest.hookimpl(tryfirst=True)(pytest_runtest_setup)
-    pytest_collection_modifyitems = pytest.hookimpl(trylast=True)(
-        pytest_collection_modifyitems
-    )
+    # First, so plugins that read the collected tests here see the gate too.
+    pytest_collection_finish = pytest.hookimpl(tryfirst=True)(pytest_collection_finish)
     # ``pytest_runtest_makereport`` yields, so pytest must call it as a
     # wrapper. As a plain hook, its generator object became the test report
     # and every test run with ``-p openagent_eval.cicd.plugin`` crashed.

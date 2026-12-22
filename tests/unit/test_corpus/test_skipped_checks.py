@@ -193,3 +193,19 @@ def test_cli_json_is_parseable_without_quiet(corpus):
 
     assert result.exit_code == 0
     assert json.loads(result.stdout)["checks_performed"] == ["staleness"]
+
+
+@pytest.mark.parametrize(
+    ("options", "exit_code"),
+    [
+        (["--checks", "contradiction"], 3),
+        (["--llm-provider", "openai"], 2),
+        (["--checks", "nonsense"], 2),
+    ],
+)
+def test_cli_errors_stay_off_json_stdout(corpus, options, exit_code):
+    result = runner.invoke(app, ["audit", str(corpus), "--output", "json", *options])
+
+    assert result.exit_code == exit_code
+    assert result.stdout == ""
+    assert "Error:" in _plain(result.stderr)
