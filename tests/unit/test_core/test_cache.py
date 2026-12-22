@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -178,16 +179,40 @@ async def test_cache_write_failures_warn_once_per_run(
 
     with caplog.at_level(logging.DEBUG, logger="openagent_eval.core.pipeline"):
         result = await pipeline.execute([{"question": f"q{i}"} for i in range(3)])
+        again = await pipeline.execute([{"question": f"r{i}"} for i in range(2)])
 
-    assert result.errors == []
+    assert result.errors == again.errors == []
     writes = [
         r for r in caplog.records if "Could not write response cache" in r.getMessage()
     ]
+    # Each run warns about its first failure.
     assert [r.levelno for r in writes] == [
         logging.WARNING,
         logging.DEBUG,
         logging.DEBUG,
+        logging.WARNING,
+        logging.DEBUG,
     ]
+
+
+async def test_cache_reads_and_writes_run_off_the_event_loop(tmp_path: Path) -> None:
+    pipeline = _pipeline(tmp_path, _CountingStubLLM(delay_seconds=0))
+    cache = pipeline._response_cache()
+    loop_thread = threading.get_ident()
+    threads: list[int] = []
+    for name in ("get", "set"):
+        method = getattr(cache.backend, name)
+
+        def record(*args: Any, _method: Any = method) -> Any:
+            threads.append(threading.get_ident())
+            return _method(*args)
+
+        setattr(cache.backend, name, record)
+
+    await pipeline.execute([{"question": "q"}])
+
+    assert len(threads) == 2
+    assert loop_thread not in threads
 
 
 async def test_cache_distinguishes_mock_answers_for_same_question(

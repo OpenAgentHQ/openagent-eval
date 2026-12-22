@@ -15,6 +15,7 @@ import logging
 import os
 import re
 import tempfile
+import threading
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -35,6 +36,7 @@ REDIS_CONNECT_TIMEOUT_SECONDS = 2.0
 REDIS_SOCKET_TIMEOUT_SECONDS = 2.0
 _REDIS_URL_SCHEMES = ("redis", "rediss", "unix")
 _KEY_PATTERN = re.compile(r"[0-9a-f]{64}")
+_REDIS_GLOB_SPECIAL = re.compile(r"([*?\[\]\\])")
 
 
 class CacheBackend(ABC):
@@ -63,6 +65,13 @@ class CacheBackend(ABC):
     @abstractmethod
     def describe(self) -> str:
         """Return where entries are stored, safe to log (no credentials)."""
+
+    def reset(self) -> None:  # noqa: B027 - optional hook, a no-op by default
+        """Clear per-run state, such as being turned off by an outage.
+
+        The pipeline calls this at the start of each run. Backends without
+        such state need not override it.
+        """
 
 
 class DiskCacheBackend(CacheBackend):
@@ -124,11 +133,15 @@ class RedisCacheBackend(CacheBackend):
     """Entries stored in Redis, so a team or CI fleet can share one cache.
 
     Needs the ``redis`` extra (``pip install 'openagent-eval[redis]'``).
-    Connecting and each command time out after two seconds. The first
-    connection error or timeout turns the backend off for the rest of the
-    run: it logs one warning, and from then on reads are misses and writes
-    and clears do nothing. An unreachable Redis therefore costs one timeout,
-    not one per item, and never fails the run.
+    Connecting and each command time out after two seconds; a longer
+    ``socket_timeout`` or ``socket_connect_timeout`` in the URL is capped at
+    that. The first connection error or timeout turns the backend off for
+    the rest of the run: it logs one warning, and from then on reads are
+    misses and writes and clears do nothing. An unreachable Redis therefore
+    costs one timeout, not one per item, and never fails the run. ``reset``
+    turns it back on for the next run.
+
+    Methods may be called from worker threads; the client is thread-safe.
     """
 
     name: ClassVar[str] = "redis"
@@ -151,8 +164,8 @@ class RedisCacheBackend(CacheBackend):
             client: An already-built Redis client (used by tests).
 
         Raises:
-            ConfigurationError: If *url* is malformed or the ``redis``
-                package isn't installed.
+            ConfigurationError: If *url* is malformed, has an option Redis
+                doesn't support, or the ``redis`` package isn't installed.
         """
         _check_redis_url(url)
         self.prefix = prefix
@@ -160,6 +173,7 @@ class RedisCacheBackend(CacheBackend):
         self._url = url
         self._read_error_logged = False
         self._available = True
+        self._state_lock = threading.Lock()
         if client is None:
             client = self._connect(url)
         self._client = client
@@ -175,14 +189,30 @@ class RedisCacheBackend(CacheBackend):
                 "pip install 'openagent-eval[redis]'.",
                 field="cache_backend",
             ) from exc
+        from redis.connection import ConnectionPool, parse_url
+        from redis.exceptions import RedisError
+
+        # Parse the URL ourselves rather than calling Redis.from_url, where
+        # query options override keyword arguments. Parser messages can
+        # quote the URL, so they are replaced and their chain dropped.
         try:
-            return redis.Redis.from_url(
-                url,
-                socket_connect_timeout=REDIS_CONNECT_TIMEOUT_SECONDS,
-                socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
-            )
-        except ValueError as exc:
-            raise _bad_url_error(str(exc)) from exc
+            options = parse_url(url)
+        except ValueError:
+            raise _bad_url_error("its options could not be parsed") from None
+        for name, limit in (
+            ("socket_connect_timeout", REDIS_CONNECT_TIMEOUT_SECONDS),
+            ("socket_timeout", REDIS_SOCKET_TIMEOUT_SECONDS),
+        ):
+            options[name] = _capped_timeout(options.get(name), limit)
+        try:
+            pool = ConnectionPool(**options)
+            # The client connects lazily, so build (without connecting) one
+            # connection now: an unsupported option then fails here, not as
+            # a TypeError on the first cache read.
+            pool.connection_class(**pool.connection_kwargs)
+        except (TypeError, ValueError, RedisError):
+            raise _bad_url_error("it has an option Redis doesn't support") from None
+        return redis.Redis(connection_pool=pool)
 
     @staticmethod
     def _error_types() -> tuple[
@@ -203,11 +233,18 @@ class RedisCacheBackend(CacheBackend):
         """``False`` once a connection error or timeout turned the backend off."""
         return self._available
 
+    def reset(self) -> None:
+        """Turn the backend back on, so a new run tries Redis again."""
+        with self._state_lock:
+            self._available = True
+            self._read_error_logged = False
+
     def _disable(self, exc: Exception) -> None:
         """Turn the backend off for the rest of the run, warning once."""
-        if not self._available:
-            return
-        self._available = False
+        with self._state_lock:
+            if not self._available:
+                return
+            self._available = False
         logger.warning(
             "Response cache at %s is unreachable (%s); caching is off for the "
             "rest of this run",
@@ -273,9 +310,16 @@ class RedisCacheBackend(CacheBackend):
         if not self._available:
             return 0
         removed = 0
+        # Escape glob characters so a prefix like "team[1]:" matches itself.
+        pattern = _REDIS_GLOB_SPECIAL.sub(r"\\\1", self.prefix) + "*"
         try:
-            for name in self._client.scan_iter(match=f"{self.prefix}*"):
-                text = name.decode() if isinstance(name, bytes) else str(name)
+            for name in self._client.scan_iter(match=pattern):
+                try:
+                    text = name.decode() if isinstance(name, bytes) else str(name)
+                except UnicodeDecodeError:
+                    continue  # not one of ours: our names are UTF-8
+                if not text.startswith(self.prefix):
+                    continue
                 if _KEY_PATTERN.fullmatch(text[len(self.prefix) :]) is None:
                     continue
                 removed += int(self._client.delete(name))
@@ -305,7 +349,19 @@ class RedisCacheBackend(CacheBackend):
         return f"{parts.scheme}://{host}{port}{parts.path}"
 
 
+def _capped_timeout(value: Any, limit: float) -> float:
+    """Return a URL's timeout *value* if it is shorter than *limit*, else *limit*."""
+    if isinstance(value, (int, float)) and 0 < value < limit:
+        return float(value)
+    return limit
+
+
 def _bad_url_error(reason: str) -> ConfigurationError:
+    """Build the error for an unusable cache URL.
+
+    *reason* must be fixed text: never the URL or a parser's message, which
+    may quote a password.
+    """
     return ConfigurationError(
         f"Invalid cache_url for cache_backend 'redis': {reason}. Use a URL like "
         f"{DEFAULT_REDIS_URL!r} (schemes: {', '.join(_REDIS_URL_SCHEMES)}).",
@@ -321,8 +377,10 @@ def _check_redis_url(url: str) -> SplitResult:
     try:
         parts = urlsplit(url)
         parts.port  # noqa: B018 - raises ValueError for a non-numeric port
-    except ValueError as exc:
-        raise _bad_url_error(str(exc)) from exc
+    except ValueError:
+        # Python's message can quote the URL (a password read as a port),
+        # so give a fixed reason and drop the chain.
+        raise _bad_url_error("its host or port could not be parsed") from None
     if parts.scheme not in _REDIS_URL_SCHEMES:
         raise _bad_url_error(f"unsupported scheme {parts.scheme!r}")
     return parts
@@ -427,6 +485,10 @@ class ResponseCache:
     def describe(self) -> str:
         """Return where entries are stored, safe to log."""
         return self.backend.describe()
+
+    def reset(self) -> None:
+        """Clear the backend's per-run state before a new run."""
+        self.backend.reset()
 
 
 def build_response_cache(config: Config) -> ResponseCache:

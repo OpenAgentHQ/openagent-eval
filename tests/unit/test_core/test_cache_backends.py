@@ -8,6 +8,7 @@ import logging
 import socket
 import threading
 import time
+import traceback
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -24,8 +25,9 @@ from openagent_eval.core.cache import (
     ResponseCache,
     build_response_cache,
 )
+from openagent_eval.core.pipeline import Pipeline
 from openagent_eval.exceptions import CacheError, ConfigurationError
-from openagent_eval.providers.models import TokenUsage
+from openagent_eval.providers.models import LLMResponse, TokenUsage
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -265,6 +267,86 @@ class TestRedisCacheBackend:
         assert kwargs["socket_timeout"] == REDIS_SOCKET_TIMEOUT_SECONDS
         assert REDIS_CONNECT_TIMEOUT_SECONDS == REDIS_SOCKET_TIMEOUT_SECONDS == 2.0
 
+    def test_url_cannot_raise_the_timeouts(self) -> None:
+        backend = RedisCacheBackend(
+            "redis://admin:s3cret@cache.internal:6380/2"
+            "?socket_timeout=60&socket_connect_timeout=0.5"
+        )
+        kwargs = backend._client.get_connection_kwargs()
+
+        assert kwargs["socket_timeout"] == REDIS_SOCKET_TIMEOUT_SECONDS
+        assert kwargs["socket_connect_timeout"] == 0.5
+        assert kwargs["db"] == 2
+        assert kwargs["username"] == "admin"
+        assert kwargs["password"] == "s3cret"
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "redis://cache.internal:6379/0?made_up=1",
+            "redis://cache.internal:6379/0?socket_timeout=soon",
+        ],
+    )
+    def test_unsupported_url_option_fails_at_construction(self, url: str) -> None:
+        with pytest.raises(ConfigurationError, match="Invalid cache_url") as error:
+            RedisCacheBackend(url)
+        assert error.value.field == "cache_url"
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "redis://:dummy-password",
+            "redis://admin:dummy-password@cache.internal:6379/0?made_up=1",
+            "redis://admin:dummy-password@cache.internal/0?db=dummy-password",
+        ],
+    )
+    def test_url_errors_never_show_the_password(self, url: str) -> None:
+        with pytest.raises(ConfigurationError) as error:
+            RedisCacheBackend(url)
+
+        shown = "".join(traceback.format_exception(error.value))
+        assert "dummy-password" not in shown
+        assert error.value.__cause__ is None
+        assert error.value.__suppress_context__ is True
+
+    def test_clear_treats_the_prefix_literally(self) -> None:
+        client = fakeredis.FakeRedis()
+        backend = RedisCacheBackend(prefix="team[1]:", client=client)
+        backend.set(KEY, {"content": "x"})
+        client.set(f"team1:{KEY}", "other")
+        client.set(f"teamX:{KEY}", "other")
+
+        assert backend.clear() == 1
+        assert sorted(client.keys()) == [
+            f"team1:{KEY}".encode(),
+            f"teamX:{KEY}".encode(),
+        ]
+
+    def test_clear_skips_names_that_are_not_utf8(self) -> None:
+        client = fakeredis.FakeRedis()
+        backend = RedisCacheBackend(client=client)
+        backend.set(KEY, {"content": "x"})
+        odd_name = backend.prefix.encode() + b"\xff" + KEY.encode()
+        client.set(odd_name, "other")
+
+        assert backend.clear() == 1
+        assert client.keys() == [odd_name]
+
+    def test_reset_turns_a_disabled_backend_back_on(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        client = _BrokenRedis()
+        backend = RedisCacheBackend(client=client)
+        with caplog.at_level(logging.WARNING, logger="openagent_eval.core.cache"):
+            assert backend.get(KEY) is None
+            assert backend.available is False
+            backend.reset()
+            assert backend.available is True
+            assert backend.get(KEY) is None
+
+        assert client.calls == 2
+        assert len(_warnings(caplog)) == 2
+
     def test_silent_server_costs_one_timeout_then_is_skipped(
         self,
         silent_server: int,
@@ -359,6 +441,86 @@ class TestRedisCacheBackend:
             RedisCacheBackend()
 
 
+class _StubLLM:
+    name = "openai"
+    model_name = "gpt-4o-mini"
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def generate_with_usage(self, prompt: str, **_: Any) -> LLMResponse:
+        self.calls += 1
+        return LLMResponse(
+            content=f"answer-{self.calls}",
+            model=self.model_name,
+            provider=self.name,
+            usage=TokenUsage(prompt_tokens=1, completion_tokens=1, total_tokens=2),
+            latency_ms=1.0,
+        )
+
+
+class _OutageThenUp:
+    """A Redis client that is unreachable until ``up`` is set."""
+
+    def __init__(self) -> None:
+        self.up = False
+        self.server = fakeredis.FakeRedis()
+
+    def __getattr__(self, name: str) -> Any:
+        if not self.up:
+            raise redis.exceptions.ConnectionError("connection refused")
+        return getattr(self.server, name)
+
+
+class TestPipelineWithRedis:
+    async def test_later_runs_try_redis_again_after_an_outage(self) -> None:
+        client = _OutageThenUp()
+        llm = _StubLLM()
+        pipeline = Pipeline(_config(cache=True), llm=llm)
+        backend = RedisCacheBackend(client=client)
+        pipeline._cache = ResponseCache(backend=backend)
+        rows = [{"question": "q"}, {"question": "r"}]
+
+        down = await pipeline.execute(rows)
+        assert down.errors == []
+        assert backend.available is False
+        assert down.summary["cache_misses"] == 2
+
+        client.up = True
+        cold = await pipeline.execute(rows)
+        warm = await pipeline.execute(rows)
+
+        assert backend.available is True
+        assert cold.summary["cache_misses"] == 2
+        assert warm.summary["cache_hits"] == 2
+        assert llm.calls == 4
+
+    async def test_bad_backend_enabled_after_construction_fails_the_run_once(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list[str] = []
+        real_build = build_response_cache
+
+        def counting_build(config: Config) -> ResponseCache:
+            calls.append(str(config.cache_backend))
+            return real_build(config)
+
+        monkeypatch.setattr(
+            "openagent_eval.core.pipeline.build_response_cache", counting_build
+        )
+        llm = _StubLLM()
+        pipeline = Pipeline(
+            _config(cache_backend="redis", cache_url="redis://h:6379/0?made_up=1"),
+            llm=llm,
+        )
+        pipeline.config.cache = True
+
+        with pytest.raises(ConfigurationError, match="Invalid cache_url"):
+            await pipeline.execute([{"question": f"q{i}"} for i in range(3)])
+        assert calls == ["redis"]
+        assert llm.calls == 0
+
+
 class TestBuildResponseCache:
     def test_disk_is_the_default(self, tmp_path: Path) -> None:
         cache = build_response_cache(_config(cache_dir=str(tmp_path)))
@@ -371,11 +533,11 @@ class TestBuildResponseCache:
     ) -> None:
         seen: list[str] = []
 
-        def from_url(url: str, **_: Any) -> Any:
+        def connect(url: str) -> Any:
             seen.append(url)
             return fakeredis.FakeRedis()
 
-        monkeypatch.setattr(redis.Redis, "from_url", staticmethod(from_url))
+        monkeypatch.setattr(RedisCacheBackend, "_connect", staticmethod(connect))
         monkeypatch.setenv(CACHE_URL_ENV_VAR, "redis://from-env:6379/0")
         cache = build_response_cache(
             _config(
@@ -395,11 +557,11 @@ class TestBuildResponseCache:
     ) -> None:
         seen: list[str] = []
 
-        def from_url(url: str, **_: Any) -> Any:
+        def connect(url: str) -> Any:
             seen.append(url)
             return fakeredis.FakeRedis()
 
-        monkeypatch.setattr(redis.Redis, "from_url", staticmethod(from_url))
+        monkeypatch.setattr(RedisCacheBackend, "_connect", staticmethod(connect))
         monkeypatch.setenv(CACHE_URL_ENV_VAR, "redis://from-env:6379/0")
         build_response_cache(_config(cache_backend="redis"))
         monkeypatch.delenv(CACHE_URL_ENV_VAR)

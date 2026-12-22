@@ -17,6 +17,7 @@ from openagent_eval.config.models import (
     MetricsConfig,
     RetrieverConfig,
 )
+from openagent_eval.core.cache import RedisCacheBackend
 from openagent_eval.core.engine import Engine
 from openagent_eval.providers.models import LLMResponse, TokenUsage
 
@@ -79,9 +80,9 @@ async def test_two_machines_share_one_redis_cache(
 ) -> None:
     server = fakeredis.FakeServer()
     monkeypatch.setattr(
-        redis.Redis,
-        "from_url",
-        staticmethod(lambda url, **_: fakeredis.FakeRedis(server=server)),
+        RedisCacheBackend,
+        "_connect",
+        staticmethod(lambda url: fakeredis.FakeRedis(server=server)),
     )
     dataset = [
         {"question": "Q1?", "ground_truth": "answer-1"},
@@ -110,9 +111,9 @@ async def test_unreachable_redis_still_completes_the_run(
     server = fakeredis.FakeServer()
     server.connected = False
     monkeypatch.setattr(
-        redis.Redis,
-        "from_url",
-        staticmethod(lambda url, **_: fakeredis.FakeRedis(server=server)),
+        RedisCacheBackend,
+        "_connect",
+        staticmethod(lambda url: fakeredis.FakeRedis(server=server)),
     )
     llm = _CountingLLM()
     result = await _run(llm, [{"question": "Q1?", "ground_truth": "answer-1"}])
