@@ -11,10 +11,17 @@ from typing import TYPE_CHECKING
 
 from rich.markup import escape
 
-from openagent_eval.core.variants import run_variants, variant_configs
+from openagent_eval.cli.utils.helpers import get_report_generator
+from openagent_eval.core.variants import (
+    VariantRunError,
+    run_variants,
+    variant_configs,
+)
 from openagent_eval.exceptions import ConfigurationError, OpenAgentEvalError
 from openagent_eval.reports.comparison import ComparisonReport
 from openagent_eval.reports.manager import ReportManager
+
+_FORMAT_EXTENSIONS = {"markdown": ".md", "html": ".html"}
 
 if TYPE_CHECKING:
     from rich.console import Console
@@ -28,26 +35,28 @@ def run_variant_comparison(
 ) -> None:
     """Evaluate every variant, save one report each plus the comparison.
 
+    If a variant fails, the reports of the variants that finished before it
+    are still saved, and their paths are part of the error.
+
     Raises:
         ConfigurationError: If a variant is invalid or its evaluation fails.
     """
     start = time.time()
+    output_dir = Path(config.report.output_dir)
     try:
         run = asyncio.run(run_variants(config, dataset_items))
+    except VariantRunError as e:
+        raise ConfigurationError(
+            message=_failure_message(e, output_dir, config.report.output.value)
+        ) from e
     except OpenAgentEvalError as e:
         raise ConfigurationError(message=f"Variant run failed: {e}") from e
     except Exception as e:
         raise ConfigurationError(message=f"Variant run failed: {e}") from e
 
-    output_dir = Path(config.report.output_dir)
-    manager = ReportManager()
-    report_paths = {
-        name: manager.save_report(report, output_dir)
-        for name, report in run.reports.items()
-    }
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    report_paths = _save_reports(run, output_dir, config.report.output.value)
     comparison_path = ComparisonReport().generate_to_file(
-        run.comparison, output_dir / f"comparison-{stamp}.txt"
+        run.comparison, _comparison_path(output_dir)
     )
     elapsed = time.time() - start
 
@@ -63,6 +72,47 @@ def run_variant_comparison(
     for name, path in report_paths.items():
         console.print(f"  {escape(name)}: {path}")
     console.print(f"  comparison: {comparison_path}")
+
+
+def _save_reports(
+    run: VariantRun, output_dir: Path, format_name: str
+) -> dict[str, Path]:
+    """Save each variant's JSON report, plus ``report.output`` as a file.
+
+    As in a single run, ``markdown`` and ``html`` are written next to the JSON
+    report with the same name. ``terminal`` and ``json`` add no file: the
+    ranking is printed and the saved reports are JSON already.
+    """
+    manager = ReportManager()
+    ext = _FORMAT_EXTENSIONS.get(format_name)
+    generator = get_report_generator(format_name) if ext else None
+    paths: dict[str, Path] = {}
+    for name, report in run.reports.items():
+        paths[name] = manager.save_report(report, output_dir)
+        if generator is not None:
+            generator.generate_to_file(report, output_dir / f"{paths[name].stem}{ext}")
+    return paths
+
+
+def _comparison_path(output_dir: Path) -> Path:
+    """A ``comparison-<time>.txt`` path that no earlier run has used."""
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    path = output_dir / f"comparison-{stamp}.txt"
+    counter = 1
+    while path.exists():
+        path = output_dir / f"comparison-{stamp}-{counter}.txt"
+        counter += 1
+    return path
+
+
+def _failure_message(error: VariantRunError, output_dir: Path, format_name: str) -> str:
+    """The error, plus where the reports of the finished variants went."""
+    message = f"Variant run failed: {error.message}"
+    if not error.run.reports:
+        return message
+    paths = _save_reports(error.run, output_dir, format_name)
+    saved = ", ".join(f"{name}: {path}" for name, path in paths.items())
+    return f"{message}\nReports of the variants that finished were saved: {saved}"
 
 
 def _json_result(

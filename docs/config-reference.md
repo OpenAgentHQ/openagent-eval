@@ -285,15 +285,17 @@ corpus:
 
 ## `variants`
 
-List two or more variants to evaluate several configurations on the same dataset with one `oaeval run`, and rank them. Each variant has a `name` and overrides any other part of the config. Nested sections are merged, so `llm: {model: gpt-4o}` keeps the base `llm.provider` and `temperature`. `dataset`, `metrics` and `report` can't be overridden, because every variant has to run the same items and metrics to be compared.
+List two or more variants to evaluate several configurations on the same dataset with one `oaeval run`, and rank them. Each variant has a `name` and overrides other top-level fields of the config: `llm`, `retriever`, `corpus`, `parallel`, `max_workers`, `timeout`, `cache`, `cache_dir` and `verbose`. Any other key, such as a misspelled `retreiver`, is an error. Nested sections are merged, so `llm: {model: gpt-4o}` keeps the base `llm.provider` and `temperature`. A section that sets a different `provider` than the base replaces the base section instead, so `retriever: {provider: bm25}` doesn't inherit the base Chroma settings; list every setting the new provider needs. `dataset`, `metrics` and `report` can't be overridden, because every variant has to run the same items and metrics to be compared.
 
 | Field | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
 | `variants` | `list` | `[]` | No | Two or more variants, or none. |
 | `variants[].name` | `str` | | Yes | Unique label: letters, digits, `_`, `.` and `-`, starting with a letter or digit. |
-| `variants[].<section>` | any | | No | Overrides for that section of the base config, such as `llm`, `retriever`, `agent` or `max_workers`. |
+| `variants[].<field>` | any | | No | Override for that top-level field of the base config, such as `llm`, `retriever` or `max_workers`. |
 
-Every variant config is checked before anything runs. The variants then run one after another, each with its items in parallel as usual. `oaeval run` saves one JSON report per variant (with `metadata.variant` set) and a `comparison-<time>.txt` in `report.output_dir`, and prints the ranking. With `--json`, it prints the ranking, the winner and each report's path instead.
+Every variant config is checked, and every variant's LLM, retriever and metrics are set up, before any item is evaluated, so a bad config or a provider without an API key fails before anything is spent. The variants then run one after another, each with its items in parallel as usual. `oaeval run` saves one JSON report per variant (with `metadata.variant` set) and a `comparison-<time>.txt` in `report.output_dir`, and prints the ranking. With `--json`, it prints the ranking, the winner and each report's path instead. If a variant fails while it runs, the reports of the variants that finished before it are still saved, the error lists their paths, and the command exits with code 1; no comparison is written.
+
+`report.output` (or `--output`) works as in a single run: `markdown` and `html` also write that report for each variant next to its JSON report. `terminal` and `json` add no files, because the ranking is printed and the saved reports are JSON already.
 
 Variants are ranked by the mean of the metrics that every variant scored. A metric some variants didn't score is shown but left out of that mean. Ties go to the variant with fewer failed items.
 

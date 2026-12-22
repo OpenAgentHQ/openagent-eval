@@ -121,8 +121,10 @@ class VariantConfig(BaseModel):
 
     ``name`` labels the variant. Every other key overrides the base config,
     and nested sections are merged, so ``llm: {model: gpt-4o}`` keeps the
-    base ``llm.provider``. ``dataset``, ``metrics`` and ``report`` can't be
-    overridden: all variants run the same items and metrics.
+    base ``llm.provider``. A section that names a different ``provider`` than
+    the base replaces the base section instead of being merged into it.
+    ``dataset``, ``metrics`` and ``report`` can't be overridden: all variants
+    run the same items and metrics. Any other key must be a ``Config`` field.
     """
 
     model_config = {"extra": "allow"}
@@ -134,12 +136,6 @@ class VariantConfig(BaseModel):
         pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*$",
         description="Variant label, used in reports",
     )
-
-    @field_validator("name")
-    @classmethod
-    def validate_name(cls, v: str) -> str:
-        """Keep names usable in file names and report labels."""
-        return v.strip()
 
     @property
     def overrides(self) -> dict[str, Any]:
@@ -268,7 +264,7 @@ class Config(BaseModel):
     @field_validator("variants")
     @classmethod
     def validate_variants(cls, v: list[VariantConfig]) -> list[VariantConfig]:
-        """Require unique names and only overridable sections."""
+        """Require unique names and only real, overridable config fields."""
         if len(v) == 1:
             raise ValueError("list at least two variants to compare, or none")
         names = [variant.name for variant in v]
@@ -281,5 +277,14 @@ class Config(BaseModel):
                 raise ValueError(
                     f"variant {variant.name!r} can't override {', '.join(fixed)}; "
                     "all variants share the dataset, metrics and report settings"
+                )
+        allowed = sorted(set(cls.model_fields) - VARIANT_FIXED_SECTIONS)
+        for variant in v:
+            unknown = sorted(variant.overrides.keys() - set(cls.model_fields))
+            if unknown:
+                raise ValueError(
+                    f"variant {variant.name!r} has unknown key(s) "
+                    f"{', '.join(unknown)}; a variant can override "
+                    f"{', '.join(allowed)}"
                 )
         return v

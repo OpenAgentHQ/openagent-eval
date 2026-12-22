@@ -71,3 +71,70 @@ def test_invalid_variant_exits_with_an_error(runner, monkeypatch, tmp_path):
     result = runner.invoke(app, ["run", config])
     assert result.exit_code == 1, result.output
     assert "Variant 'top-3'" in Text.from_ansi(result.output).plain
+
+
+def test_misspelled_variant_key_is_a_config_error(runner, monkeypatch, tmp_path):
+    config = _copy_example(tmp_path)
+    path = tmp_path / config
+    path.write_text(
+        path.read_text(encoding="utf-8").replace(
+            "  - name: top-1\n    retriever:", "  - name: top-1\n    retreiver:"
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(app, ["run", config])
+    assert result.exit_code == 2, result.output
+    plain = " ".join(Text.from_ansi(result.output).plain.split())
+    assert "variant 'top-1' has unknown key(s) retreiver" in plain
+    assert not (tmp_path / "reports").exists()
+
+
+def test_failed_variant_keeps_finished_reports(runner, monkeypatch, tmp_path):
+    from openagent_eval.core.engine import Engine
+
+    config = _copy_example(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    original_run = Engine.run
+
+    async def run(self, dataset):
+        if self.config.retriever.settings.get("k") == 2:
+            raise RuntimeError("provider went away")
+        return await original_run(self, dataset)
+
+    monkeypatch.setattr(Engine, "run", run)
+
+    result = runner.invoke(app, ["run", config])
+    assert result.exit_code == 1, result.output
+    plain = " ".join(Text.from_ansi(result.output).plain.split())
+    assert "Variant 'top-2' failed: provider went away" in plain
+    assert "variants that finished were saved: top-1:" in plain
+    saved = list((tmp_path / "reports").glob("*.json"))
+    assert len(saved) == 1
+    report = json.loads(saved[0].read_text(encoding="utf-8"))
+    assert report["metadata"]["variant"] == "top-1"
+    assert not list((tmp_path / "reports").glob("comparison-*"))
+
+
+def test_output_format_is_written_per_variant(runner, monkeypatch, tmp_path):
+    config = _copy_example(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(app, ["run", config, "--output", "markdown"])
+    assert result.exit_code == 0, result.output
+    reports = tmp_path / "reports"
+    stems = {p.stem for p in reports.glob("*.json")}
+    assert len(stems) == 3
+    assert {p.stem for p in reports.glob("*.md")} == stems
+
+
+def test_comparison_file_names_dont_collide(tmp_path):
+    from openagent_eval.cli.commands._variants import _comparison_path
+
+    first = _comparison_path(tmp_path)
+    first.write_text("x", encoding="utf-8")
+    second = _comparison_path(tmp_path)
+
+    assert second != first
+    assert second.name.startswith(first.stem)

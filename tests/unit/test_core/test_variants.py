@@ -17,7 +17,11 @@ from openagent_eval.config.models import (
 )
 from openagent_eval.core.engine import Engine
 from openagent_eval.core.pipeline import EvaluationResult, PipelineResult
-from openagent_eval.core.variants import run_variants, variant_configs
+from openagent_eval.core.variants import (
+    VariantRunError,
+    run_variants,
+    variant_configs,
+)
 from openagent_eval.exceptions import ConfigurationError
 from openagent_eval.providers.models import LLMResponse, TokenUsage
 from openagent_eval.reports.base import MultiExperimentComparison
@@ -118,6 +122,44 @@ class TestVariantConfig:
 
         with pytest.raises(ConfigurationError, match="Variant 'hot'.*llm.temperature"):
             variant_configs(config)
+
+    @pytest.mark.parametrize("key", ["retreiver", "agent"])
+    def test_unknown_override_keys_are_rejected(self, key: str) -> None:
+        with pytest.raises(ValidationError) as excinfo:
+            _config([{"name": "a"}, {"name": "b", key: {"settings": {"k": 1}}}])
+
+        message = str(excinfo.value)
+        assert f"variant 'b' has unknown key(s) {key}" in message
+        assert "can override cache, cache_dir, corpus, llm" in message
+        assert "retriever" in message
+
+    def test_a_new_provider_replaces_the_section(self) -> None:
+        config = _config(
+            [
+                {"name": "same", "retriever": {"provider": "mock", "settings": {}}},
+                {"name": "other", "retriever": {"provider": "bm25"}},
+            ],
+            retriever=RetrieverConfig(
+                provider="mock", settings={"collection": "docs", "k": 7}
+            ),
+        )
+        built = dict(variant_configs(config))
+
+        assert built["same"].retriever.settings == {"collection": "docs", "k": 7}
+        assert built["other"].retriever.provider == "bm25"
+        assert built["other"].retriever.settings == {}
+
+    def test_a_new_llm_provider_doesnt_keep_the_base_settings(self) -> None:
+        config = _config(
+            [{"name": "a"}, {"name": "b", "llm": {"provider": "openai", "model": "m"}}]
+        )
+        built = dict(variant_configs(config))
+
+        assert built["a"].llm.temperature == 0.2
+        assert built["b"].llm.provider == "openai"
+        assert (
+            built["b"].llm.temperature == LLMConfig(provider="x", model="m").temperature
+        )
 
     def test_no_variants(self) -> None:
         with pytest.raises(ConfigurationError, match="No variants"):
@@ -257,6 +299,69 @@ class TestRunVariants:
         with pytest.raises(ConfigurationError, match="Variant 'b'"):
             await run_variants(config, [{"question": "q"}], engine_factory=factory)
         assert built == []
+
+    async def test_engine_that_cant_be_built_fails_before_anything_runs(
+        self,
+    ) -> None:
+        engines: list[_TrackedEngine] = []
+
+        def factory(name: str, config: Config) -> Engine:
+            if name == "broken":
+                raise RuntimeError("no API key")
+            engine = _TrackedEngine(config, llm=_FixedLLM("x", "m"), retriever=None)
+            engines.append(engine)
+            return engine
+
+        config = _config([{"name": "a"}, {"name": "broken"}, {"name": "c"}])
+        with pytest.raises(VariantRunError, match="'broken' could not be set up") as e:
+            await run_variants(config, [{"question": "q"}], engine_factory=factory)
+
+        assert e.value.variant == "broken"
+        assert e.value.run.reports == {}
+        assert [engine.ran for engine in engines] == [False]
+        assert [engine.shut_down for engine in engines] == [True]
+
+    async def test_failed_variant_keeps_the_finished_reports(self) -> None:
+        engines: list[_TrackedEngine] = []
+
+        def factory(name: str, config: Config) -> Engine:
+            engine = _TrackedEngine(
+                config,
+                llm=_FixedLLM("Paris", "m"),
+                retriever=None,
+                fail=name == "b",
+            )
+            engines.append(engine)
+            return engine
+
+        config = _config([{"name": "a"}, {"name": "b"}, {"name": "c"}])
+        items = [{"question": "q", "ground_truth": "Paris"}]
+        with pytest.raises(VariantRunError, match="Variant 'b' failed: boom") as e:
+            await run_variants(config, items, engine_factory=factory)
+
+        assert e.value.variant == "b"
+        assert list(e.value.run.reports) == ["a"]
+        assert e.value.run.reports["a"].metadata["variant"] == "a"
+        assert [engine.ran for engine in engines] == [True, True, False]
+        assert all(engine.shut_down for engine in engines)
+
+
+class _TrackedEngine(Engine):
+    def __init__(self, *args: Any, fail: bool = False, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fail = fail
+        self.ran = False
+        self.shut_down = False
+
+    async def run(self, dataset: list[dict[str, Any]]) -> Any:
+        self.ran = True
+        if self.fail:
+            raise RuntimeError("boom")
+        return await super().run(dataset)
+
+    def shutdown(self) -> None:
+        self.shut_down = True
+        super().shutdown()
 
 
 class _HalfLLM:

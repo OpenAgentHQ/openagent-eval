@@ -17,7 +17,7 @@ from pydantic import ValidationError
 
 from openagent_eval.config.models import Config
 from openagent_eval.core.engine import Engine, EvaluationReport
-from openagent_eval.exceptions import ConfigurationError
+from openagent_eval.exceptions import ConfigurationError, OpenAgentEvalError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -61,13 +61,27 @@ class VariantRun:
 
 
 def _deep_merge(base: dict[str, Any], overrides: Mapping[str, Any]) -> dict[str, Any]:
+    """Merge *overrides* into a copy of *base*, section by section.
+
+    A section that names a different ``provider`` than the base replaces the
+    base section, so settings meant for one provider don't leak into another.
+    """
     merged = copy.deepcopy(base)
     for key, value in overrides.items():
-        if isinstance(value, dict) and isinstance(merged.get(key), dict):
-            merged[key] = _deep_merge(merged[key], value)
+        current = merged.get(key)
+        if (
+            isinstance(value, dict)
+            and isinstance(current, dict)
+            and not _switches_provider(current, value)
+        ):
+            merged[key] = _deep_merge(current, value)
         else:
             merged[key] = copy.deepcopy(value)
     return merged
+
+
+def _switches_provider(base: Mapping[str, Any], override: Mapping[str, Any]) -> bool:
+    return "provider" in override and override["provider"] != base.get("provider")
 
 
 def variant_configs(config: Config) -> list[tuple[str, Config]]:
@@ -104,6 +118,41 @@ def _default_engine(name: str, config: Config) -> Engine:
     return Engine(config)
 
 
+class VariantRunError(OpenAgentEvalError):
+    """A variant couldn't be set up or failed while it ran.
+
+    Attributes:
+        variant: Name of the variant that failed.
+        run: Reports of the variants that finished before it, in run order.
+            Empty when the failure happened while setting variants up.
+    """
+
+    def __init__(self, message: str, *, variant: str, run: VariantRun) -> None:
+        """Initialize the error with the failing variant and the finished runs."""
+        super().__init__(message=message, details={"variant": variant})
+        self.variant = variant
+        self.run = run
+
+
+def _build_engines(
+    configs: list[tuple[str, Config]], engine_factory: EngineFactory
+) -> list[tuple[str, Engine]]:
+    """Build every variant's engine, shutting down the built ones on failure."""
+    engines: list[tuple[str, Engine]] = []
+    for name, variant_config in configs:
+        try:
+            engines.append((name, engine_factory(name, variant_config)))
+        except Exception as e:
+            for _, engine in engines:
+                engine.shutdown()
+            raise VariantRunError(
+                f"Variant {name!r} could not be set up: {e}",
+                variant=name,
+                run=VariantRun(),
+            ) from e
+    return engines
+
+
 async def run_variants(
     config: Config,
     dataset: list[dict[str, Any]],
@@ -112,9 +161,10 @@ async def run_variants(
 ) -> VariantRun:
     """Evaluate every variant on *dataset* and rank them.
 
-    Variant configs are all validated before anything runs. Variants then
-    run one after another; each one's items still run in parallel when
-    ``parallel`` is on.
+    Every variant's config is validated and its engine built before anything
+    runs, so a bad config or a provider that can't be created fails before
+    any items are evaluated. Variants then run one after another; each one's
+    items still run in parallel when ``parallel`` is on.
 
     Args:
         config: Base config with a ``variants`` list.
@@ -124,16 +174,30 @@ async def run_variants(
 
     Returns:
         Each variant's report, with ``metadata["variant"]`` set, and the ranking.
+
+    Raises:
+        ConfigurationError: If a variant's merged config isn't valid.
+        VariantRunError: If a variant's engine can't be built, or a variant
+            fails while running. Its ``run`` holds the variants that finished.
     """
+    engines = _build_engines(variant_configs(config), engine_factory)
     run = VariantRun()
-    for name, variant_config in variant_configs(config):
-        engine = engine_factory(name, variant_config)
-        try:
-            report = await engine.run(dataset)
-        finally:
+    try:
+        for name, engine in engines:
+            try:
+                report = await engine.run(dataset)
+                engine.shutdown()
+            except Exception as e:
+                raise VariantRunError(
+                    f"Variant {name!r} failed: {e}", variant=name, run=run
+                ) from e
+            report.metadata["variant"] = name
+            run.reports[name] = report
+    finally:
+        # Shutting down twice is harmless; this covers the engines that
+        # never ran because an earlier variant failed.
+        for _, engine in engines:
             engine.shutdown()
-        report.metadata["variant"] = name
-        run.reports[name] = report
     from openagent_eval.reports.comparison import ComparisonReport
 
     run.ranking = ComparisonReport().rank(run.comparison)

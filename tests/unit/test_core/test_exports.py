@@ -29,6 +29,7 @@ def test_all_lists_the_full_public_surface() -> None:
         "PipelineResult",
         "Registry",
         "VariantRun",
+        "VariantRunError",
         "run_variants",
         "variant_configs",
     }
