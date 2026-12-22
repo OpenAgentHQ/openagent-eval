@@ -146,6 +146,24 @@ oaeval history latency --output-dir results/
 oaeval --json history faithfulness
 ```
 
+## `oaeval benchmark`
+
+Preview or submit an aggregate-only summary of one saved report to the
+community benchmark repository. Submission is opt-in each time and never
+happens during `oaeval run`. See [Community benchmarks](benchmarks.md) for
+exactly what is sent.
+
+```bash
+oaeval benchmark preview latest --task general_qa   # print the payload, offline
+oaeval benchmark submit latest --task general_qa    # confirm, then open the issue form
+```
+
+| Option | Description |
+|--------|-------------|
+| `--task`, `-t` | Task label from the fixed list (required) |
+| `--output-dir`, `-d` | Reports directory (default `./reports`) |
+| `--yes` | `submit` only: skip the prompt for this one command |
+
 ## `oaeval diagnose`
 
 Attribute each failed item in a saved report to the component that caused it: retrieval, generation or chunking for RAG items. For items with tool-call traces (`expected_tool_calls` and `actual_tool_calls`, or the trajectory saved by `pipeline: agent`), it compares the calls step by step and names the first step that went wrong: a wrong tool, wrong arguments, a missing or extra call, a tool error, or the step limit. Those failures are blamed on `tool_call`.

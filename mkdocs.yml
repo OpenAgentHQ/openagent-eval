@@ -188,6 +188,7 @@ nav:
       - Environment Variables: environment-variables.md
       - API Reference: api.md
       - Report Output Formats: reports-output-formats.md
+      - Community Benchmarks: benchmarks.md
   - Examples:
       - examples/index.md
       - Colab Quickstart: examples/colab.md
