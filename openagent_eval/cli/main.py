@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from importlib.metadata import PackageNotFoundError, version
+from typing import Any
 
 import typer
 from rich.console import Console
@@ -48,7 +49,7 @@ def version_callback(value: bool) -> None:
 
 
 class VersionAwareGroup(TyperGroup):
-    def parse_args(self, ctx, args):
+    def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
         if args:
             version_flags = {"--version", "-V"}
             for flag in version_flags:

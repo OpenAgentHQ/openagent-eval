@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from openagent_eval.exceptions.base import OpenAgentEvalError
 
 
@@ -18,7 +20,7 @@ class CacheError(OpenAgentEvalError):
         message: str,
         backend: str | None = None,
         original_error: Exception | None = None,
-        details: dict | None = None,
+        details: dict[str, Any] | None = None,
     ) -> None:
         """Initialize the exception.
 

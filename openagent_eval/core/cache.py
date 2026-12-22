@@ -196,7 +196,7 @@ class RedisCacheBackend(CacheBackend):
         # query options override keyword arguments. Parser messages can
         # quote the URL, so they are replaced and their chain dropped.
         try:
-            options = parse_url(url)
+            options = parse_url(url)  # type: ignore[no-untyped-call]
         except ValueError:
             raise _bad_url_error("its options could not be parsed") from None
         for name, limit in (

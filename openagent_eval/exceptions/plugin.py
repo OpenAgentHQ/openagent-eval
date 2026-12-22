@@ -1,6 +1,7 @@
 """Plugin-related exceptions."""
 
 from collections.abc import Mapping
+from typing import Any
 
 from openagent_eval.exceptions.base import OpenAgentEvalError
 
@@ -114,7 +115,7 @@ class PluginValidationError(PluginLoadError):
         plugin_name: str | None = None,
         group: str | None = None,
         target: str | None = None,
-        details: dict | None = None,
+        details: dict[str, Any] | None = None,
     ) -> None:
         """Initialize the exception.
 
