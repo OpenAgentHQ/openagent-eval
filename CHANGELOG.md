@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- The Weaviate retriever now asks Weaviate for each result's certainty and scores documents with it. Collections without certainty use result rank. Local URLs, including plain `http` addresses such as a Docker service name, pass the hostname and port separately to the client. Before, it read a field Weaviate never returns, so every retrieved document scored 0. Unit tests with a mocked client now cover search, empty results, score clamping, connection setup and errors. (#430) (@himanshu231204)
 - Keep private provider settings, API keys and cache URLs out of saved and displayed report configuration, and keep the endpoint URL and its query out of HTTP retriever errors. (@himanshu231204)
 - Require Transformers 5.25 or later in evaluation and NLI installs, stop installing Ragas through the `evaluation` extra so the lockfile no longer includes the Pillow and orjson releases with open advisories, and switch to the supported `pinecone` SDK. (@himanshu231204)
 - ChromaDB results without metadata now return empty metadata, and incomplete results raise a provider error instead of failing inside `zip()`. (@himanshu231204)
