@@ -227,7 +227,9 @@ def _sort_reports(
                     or 0.0
                 )
         except (FileNotFoundError, KeyError, TypeError, ValueError):
-            pass
+            # A report that is missing or malformed sorts as 0.0 instead of
+            # stopping the listing.
+            return 0.0
         return 0.0
 
     return sorted(reports, key=_get_sort_key, reverse=not reverse)
