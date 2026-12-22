@@ -455,7 +455,7 @@
 .wm-copy-pill.is-copied .wm-copy-pill__action {
   background: rgba(34, 197, 94, 0.14);
   border-color: rgba(34, 197, 94, 0.45);
-  color: #16a34a;
+  color: #166534;
 }
 
 [data-md-color-scheme="slate"] .wm-copy-pill.is-copied .wm-copy-pill__action {
@@ -1121,6 +1121,7 @@
   .wm-stat,
   .wm-cmd-card,
   .wm-provider-card,
+  .md-typeset .oae-features.grid.cards > ul > li,
   .md-typeset .md-button,
   .wm-copy-pill,
   .wm-social-pill {

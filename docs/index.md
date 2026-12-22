@@ -56,17 +56,21 @@ title: OpenAgent Eval — The pytest of AI evaluation
       <pre class="oae-terminal__body"><code><span class="oae-kw">import</span> asyncio
 <span class="oae-kw">from</span> openagent_eval.config.models <span class="oae-kw">import</span> Config
 <span class="oae-kw">from</span> openagent_eval.core.engine <span class="oae-kw">import</span> Engine
+<span class="oae-kw">from</span> openagent_eval.datasets.factory <span class="oae-kw">import</span> load_dataset
 
-config = Config(dataset={<span class="oae-str">"path"</span>: <span class="oae-str">"data/questions.json"</span>})
-report = asyncio.run(Engine(config).run(dataset))
+config = Config(
+    dataset={<span class="oae-str">"path"</span>: <span class="oae-str">"data/questions.json"</span>},
+    llm={<span class="oae-str">"provider"</span>: <span class="oae-str">"openai"</span>, <span class="oae-str">"model"</span>: <span class="oae-str">"gpt-4o-mini"</span>},
+)
+report = asyncio.run(Engine(config).run(load_dataset(config.dataset)))
 <span class="oae-ok"><span class="oae-ok-mark">✓</span> print(report.summary)</span></code></pre>
     </div>
 
     <div class="oae-terminal__panel" id="panel-ci" role="tabpanel" aria-labelledby="tab-ci" hidden>
       <pre class="oae-terminal__body"><code><span class="oae-prompt">$</span>oaeval validate config.yaml
 <span class="oae-ok"><span class="oae-ok-mark">✓</span> schema valid · 18 metrics registered</span>
-<span class="oae-prompt">$</span>oaeval test config.yaml --min-score 0.85
-<span class="oae-out">  baseline vs candidate · 0 regressions</span>
+<span class="oae-prompt">$</span>oaeval test config.yaml --threshold faithfulness:gte:0.85
+<span class="oae-out">  faithfulness 0.87 · threshold 0.85</span>
 <span class="oae-ok"><span class="oae-ok-mark">✓</span> CI gate passed (exit 0)</span></code></pre>
     </div>
   </div>

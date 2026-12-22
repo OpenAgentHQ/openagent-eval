@@ -12,17 +12,22 @@
       if (btn.dataset.wmBound === "1") return;
       btn.dataset.wmBound = "1";
 
+      var label = btn.querySelector(".wm-copy-pill__action");
+      // Capture the idle label once, so a click during "Copied" can't save it.
+      var idleLabel = (label && label.textContent) || "Copy";
+      var resetTimer = null;
+
       btn.addEventListener("click", function () {
         var text = btn.getAttribute("data-wm-copy") || "";
-        var label = btn.querySelector(".wm-copy-pill__action");
-        var original = label ? label.textContent : "";
 
         function showCopied() {
           btn.classList.add("is-copied");
           if (label) label.textContent = "Copied";
-          window.setTimeout(function () {
+          if (resetTimer !== null) window.clearTimeout(resetTimer);
+          resetTimer = window.setTimeout(function () {
             btn.classList.remove("is-copied");
-            if (label) label.textContent = original || "Copy";
+            if (label) label.textContent = idleLabel;
+            resetTimer = null;
           }, 1800);
         }
 
@@ -46,10 +51,10 @@
     document.body.appendChild(ta);
     ta.select();
     try {
-      document.execCommand("copy");
-      done();
+      // execCommand returns false when copying is unsupported or blocked.
+      if (document.execCommand("copy")) done();
     } catch (_err) {
-      // Ignore clipboard restriction failures
+      // Clipboard restriction: keep the label unchanged
     }
     document.body.removeChild(ta);
   }
