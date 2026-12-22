@@ -38,7 +38,7 @@ def fake_weaviate(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
 
 def _obj(content: str, certainty: float | None, **props: Any) -> SimpleNamespace:
     return SimpleNamespace(
-        uuid=uuid.UUID(int=len(content)),
+        uuid=uuid.uuid4(),
         properties={"content": content, **props},
         metadata=SimpleNamespace(certainty=certainty),
     )
@@ -64,7 +64,8 @@ def test_search_returns_documents_scored_by_certainty(fake_weaviate: Any) -> Non
     assert [doc.content for doc in docs] == ["Paris is in France.", "Nile"]
     assert [doc.score for doc in docs] == [0.91, 0.4]
     assert docs[0].metadata == {"source": "atlas"}
-    assert docs[0].id == str(uuid.UUID(int=len("Paris is in France.")))
+    assert docs[0].id == str(near_text.return_value.objects[0].uuid)
+    assert docs[0].id != docs[1].id
 
 
 @pytest.mark.parametrize(("certainty", "score"), [(0.0, 0.0), (1.5, 1.0), (-0.2, 0.0)])
@@ -156,3 +157,22 @@ def test_invalid_k_is_rejected_before_querying(fake_weaviate: Any) -> None:
         asyncio.run(retriever.retrieve("q", k=0))
 
     _query(fake_weaviate.client).assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("url", "host", "port"),
+    [
+        ("http://127.0.0.1:9090", "127.0.0.1", 9090),
+        ("http://weaviate:8080", "weaviate", 8080),
+        ("localhost", "localhost", 8080),
+    ],
+)
+def test_self_hosted_urls_connect_locally(
+    fake_weaviate: Any, url: str, host: str, port: int
+) -> None:
+    WeaviateRetriever(collection="Docs", url=url)
+
+    fake_weaviate.connect_to_local.assert_called_once_with(
+        host=host, port=port, auth_credentials=None
+    )
+    fake_weaviate.connect_to_weaviate_cloud.assert_not_called()

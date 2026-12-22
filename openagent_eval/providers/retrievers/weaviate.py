@@ -62,7 +62,11 @@ class WeaviateRetriever(Retriever):
             address = url or "localhost"
             endpoint = urlsplit(address if "://" in address else f"//{address}")
             host = endpoint.hostname
-            if host in {"localhost", "127.0.0.1", "::1"}:
+            # Plain http addresses, such as a Docker service name, are
+            # self-hosted too; Weaviate Cloud is always served over https.
+            if host in {"localhost", "127.0.0.1", "::1"} or (
+                endpoint.scheme == "http" and host
+            ):
                 self._client = weaviate.connect_to_local(
                     host=host,
                     port=endpoint.port if endpoint.port is not None else 8080,
