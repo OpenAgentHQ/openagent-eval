@@ -1,6 +1,6 @@
 """Dataset-related exceptions."""
 
-from __future__ import annotations
+from collections.abc import Mapping
 
 from openagent_eval.exceptions.base import OpenAgentEvalError
 
@@ -18,16 +18,16 @@ class DatasetError(OpenAgentEvalError):
         self,
         message: str,
         dataset_path: str | None = None,
-        details: dict | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
         Args:
             message: Human-readable error message.
             dataset_path: Path to the dataset file.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if dataset_path is not None:
             error_details["dataset_path"] = dataset_path
 
@@ -41,7 +41,7 @@ class DatasetNotFoundError(DatasetError):
     def __init__(
         self,
         dataset_path: str,
-        details: dict | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -67,7 +67,7 @@ class InvalidDatasetError(DatasetError):
         dataset_path: str | None = None,
         data_format: str | None = None,
         line_number: int | None = None,
-        details: dict | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -76,9 +76,9 @@ class InvalidDatasetError(DatasetError):
             dataset_path: Path to the invalid dataset.
             data_format: The detected or expected format.
             line_number: The line number where the error occurred.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if data_format is not None:
             error_details["format"] = data_format
         if line_number is not None:
@@ -103,7 +103,7 @@ class DatasetValidationError(DatasetError):
         message: str,
         dataset_path: str | None = None,
         validation_errors: list[str] | None = None,
-        details: dict | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -111,9 +111,9 @@ class DatasetValidationError(DatasetError):
             message: Human-readable error message.
             dataset_path: Path to the invalid dataset.
             validation_errors: List of specific validation error messages.
-            details: Additional context about the error.
+            details: Additional context, copied before adding error-specific fields.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if validation_errors is not None:
             error_details["validation_errors"] = validation_errors
 

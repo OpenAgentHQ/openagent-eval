@@ -123,7 +123,7 @@ class TestVariantConfig:
         with pytest.raises(ConfigurationError, match="Variant 'hot'.*llm.temperature"):
             variant_configs(config)
 
-    @pytest.mark.parametrize("key", ["retreiver", "agent"])
+    @pytest.mark.parametrize("key", ["retreiver", "agnet"])
     def test_unknown_override_keys_are_rejected(self, key: str) -> None:
         with pytest.raises(ValidationError) as excinfo:
             _config([{"name": "a"}, {"name": "b", key: {"settings": {"k": 1}}}])
@@ -380,3 +380,12 @@ class _HalfLLM:
             usage=TokenUsage(prompt_tokens=1, completion_tokens=1, total_tokens=2),
             latency_ms=1.0,
         )
+
+
+@pytest.mark.parametrize(
+    ("key", "value"), [("pipeline", "agent"), ("agent", {"max_steps": 3})]
+)
+def test_variant_cannot_override_pipeline_or_agent(key: str, value: Any) -> None:
+    """Every variant runs the same pipeline, so these sections are fixed."""
+    with pytest.raises(ValidationError, match=f"can't override {key}"):
+        _config([{"name": "a"}, {"name": "b", key: value}])

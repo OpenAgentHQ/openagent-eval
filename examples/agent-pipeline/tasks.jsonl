@@ -1,0 +1,3 @@
+{"question": "My order A100 arrived broken.", "ground_truth": "Order A100 has been refunded.", "expected_tool_calls": [{"name": "lookup_order", "arguments": {"order_id": "A100"}}, {"name": "refund", "arguments": {"order_id": "A100", "amount": 40.0}}]}
+{"question": "Where is my order C300?", "ground_truth": "Order C300 is in transit.", "expected_tool_calls": [{"name": "lookup_order", "arguments": {"order_id": "C300"}}]}
+{"question": "Has order Z999 shipped?", "ground_truth": "I couldn't find order Z999.", "expected_tool_calls": [{"name": "lookup_order", "arguments": {"order_id": "Z999"}}]}

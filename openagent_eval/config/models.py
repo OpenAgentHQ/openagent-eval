@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
@@ -113,7 +113,9 @@ class MetricsConfig(BaseModel):
 
 
 #: Sections every variant shares, so variants are compared on equal terms.
-VARIANT_FIXED_SECTIONS = frozenset({"dataset", "metrics", "report", "variants"})
+VARIANT_FIXED_SECTIONS = frozenset(
+    {"dataset", "metrics", "report", "variants", "pipeline", "agent"}
+)
 
 
 class VariantConfig(BaseModel):
@@ -123,8 +125,9 @@ class VariantConfig(BaseModel):
     and nested sections are merged, so ``llm: {model: gpt-4o}`` keeps the
     base ``llm.provider``. A section that names a different ``provider`` than
     the base replaces the base section instead of being merged into it.
-    ``dataset``, ``metrics`` and ``report`` can't be overridden: all variants
-    run the same items and metrics. Any other key must be a ``Config`` field.
+    ``dataset``, ``metrics``, ``report``, ``pipeline`` and ``agent`` can't be
+    overridden: all variants run the same items, metrics and pipeline. Any
+    other key must be a ``Config`` field.
     """
 
     model_config = {"extra": "allow"}
@@ -141,6 +144,44 @@ class VariantConfig(BaseModel):
     def overrides(self) -> dict[str, Any]:
         """The config sections this variant overrides."""
         return dict(self.model_extra or {})
+
+
+class AgentConfig(BaseModel):
+    """Agent configuration for ``pipeline: agent``."""
+
+    target: str | None = Field(
+        None,
+        description=(
+            "Agent class as 'module:Class' or 'file.py:Class' "
+            "(not needed when an agent is passed to Engine)"
+        ),
+    )
+    settings: dict[str, Any] = Field(
+        default_factory=dict, description="Keyword arguments for the agent class"
+    )
+    tools: str | None = Field(
+        None,
+        description=(
+            "Tools as 'module:attribute' or 'file.py:attribute', "
+            "a dict of tool name to callable"
+        ),
+    )
+    max_steps: int = Field(
+        10, ge=1, le=100, description="Most steps an agent may take per task"
+    )
+
+    @field_validator("target", "tools")
+    @classmethod
+    def validate_import_path(cls, v: str | None) -> str | None:
+        """Require the 'module:attribute' or 'file.py:attribute' form."""
+        if v is None:
+            return v
+        module, sep, attr = v.rpartition(":")
+        if not sep or not module.strip() or not attr.strip():
+            raise ValueError(
+                f"must look like 'module:attribute' or 'file.py:attribute', got {v!r}"
+            )
+        return v.strip()
 
 
 class DatasetConfig(BaseModel):
@@ -235,6 +276,13 @@ class Config(BaseModel):
     )
     corpus: CorpusConfig | None = Field(
         None, description="Corpus audit configuration (optional)"
+    )
+    pipeline: Literal["rag", "agent"] = Field(
+        "rag",
+        description="'rag' (retrieve, generate, score) or 'agent' (multi-step tool use)",
+    )
+    agent: AgentConfig | None = Field(
+        None, description="Agent configuration for pipeline 'agent'"
     )
 
     variants: list[VariantConfig] = Field(
