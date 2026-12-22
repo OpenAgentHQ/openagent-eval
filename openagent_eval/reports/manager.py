@@ -122,14 +122,15 @@ class ReportManager:
         reports: list[dict[str, str]] = []
 
         for path, data in self._stored_reports(output_dir):
+            created_at = data.get("created_at")
             reports.append(
                 {
-                    "report_id": data.get("report_id", path.stem),
-                    "created_at": data.get("created_at", ""),
+                    "report_id": str(data.get("report_id") or path.stem),
+                    "created_at": created_at if isinstance(created_at, str) else "",
                 }
             )
 
-        reports.sort(key=lambda r: r.get("created_at", ""), reverse=True)
+        reports.sort(key=lambda r: _created_sort_key(r["created_at"]), reverse=True)
         return reports
 
     def metric_history(self, metric: str, output_dir: Path) -> list[MetricHistoryPoint]:
@@ -169,8 +170,9 @@ class ReportManager:
             try:
                 with path.open(encoding="utf-8") as stream:
                     data = json.load(stream)
-            except (ValueError, FileNotFoundError, IsADirectoryError):
-                # A run can be incomplete or removed while listing reports.
+            except (ValueError, OSError):
+                # A run can be incomplete, unreadable or removed while listing
+                # reports. On Windows, opening a directory is a PermissionError.
                 continue
             if isinstance(data, dict):
                 yield path, data
@@ -187,10 +189,17 @@ class ReportManager:
         Raises:
             FileNotFoundError: If no reports exist in the directory.
         """
-        reports = self.list_reports(output_dir)
-        if not reports:
+        output_dir = self._ensure_dir(output_dir)
+        stored = list(self._stored_reports(output_dir))
+        if not stored:
             raise FileNotFoundError(f"No reports found in {output_dir}")
-        return self.load_report(reports[0]["report_id"], output_dir)
+        # Return the newest file's own data, even if its report_id field
+        # doesn't match its file name.
+        _, data = max(
+            stored,
+            key=lambda entry: _created_sort_key(entry[1].get("created_at")),
+        )
+        return data
 
     # ------------------------------------------------------------------ #
     # Internal helpers                                                    #
@@ -259,3 +268,21 @@ class ReportManager:
             summary=data.get("summary", {}),
             metadata=data.get("metadata", {}),
         )
+
+
+def _created_sort_key(created_at: object) -> datetime:
+    """A report's creation time in UTC for ordering, oldest if unreadable.
+
+    Timestamps without a time zone are read as UTC, as in ``metric_history``,
+    so reports saved with different offsets sort by the moment they were made.
+    """
+    if isinstance(created_at, str):
+        try:
+            parsed = datetime.fromisoformat(created_at)
+        except ValueError:
+            pass
+        else:
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=UTC)
+            return parsed.astimezone(UTC)
+    return datetime.min.replace(tzinfo=UTC)

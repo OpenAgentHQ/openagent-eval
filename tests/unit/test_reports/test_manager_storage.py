@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -15,8 +16,6 @@ from openagent_eval.exceptions import ConfigurationError
 from openagent_eval.reports.manager import ReportManager
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from openagent_eval.core.engine import EvaluationReport
 
 
@@ -167,3 +166,56 @@ class TestUncreatableDirectory:
             ReportManager().save_report(evaluation_report, blocker / "reports")
         with pytest.raises(ConfigurationError):
             ReportManager().list_reports(blocker / "reports")
+
+
+class TestReviewFindings:
+    def test_null_created_at_does_not_break_listing(self, tmp_path: Path) -> None:
+        _write(tmp_path, "ok", {"report_id": "ok", "created_at": "2026-02-01T00:00:00"})
+        _write(tmp_path, "null", {"report_id": "null", "created_at": None})
+        _write(tmp_path, "number", {"report_id": "number", "created_at": 12345})
+
+        reports = ReportManager().list_reports(tmp_path)
+
+        assert reports[0] == {"report_id": "ok", "created_at": "2026-02-01T00:00:00"}
+        assert {r["report_id"] for r in reports[1:]} == {"null", "number"}
+        assert all(isinstance(r["created_at"], str) for r in reports)
+
+    def test_listing_orders_by_moment_not_by_string(self, tmp_path: Path) -> None:
+        # A is 19:30 UTC on Mar 1; B is 20:00 UTC, so B is newer.
+        _write(
+            tmp_path, "a", {"report_id": "a", "created_at": "2026-03-02T01:00:00+05:30"}
+        )
+        _write(
+            tmp_path, "b", {"report_id": "b", "created_at": "2026-03-01T20:00:00+00:00"}
+        )
+
+        manager = ReportManager()
+
+        assert [r["report_id"] for r in manager.list_reports(tmp_path)] == ["b", "a"]
+        assert manager.get_latest_report(tmp_path)["report_id"] == "b"
+
+    def test_latest_report_is_read_from_its_own_file(self, tmp_path: Path) -> None:
+        # A copied report keeps its old report_id, whose file no longer exists.
+        _write(
+            tmp_path, "copy", {"report_id": "gone", "created_at": "2026-03-01T00:00:00"}
+        )
+
+        assert ReportManager().get_latest_report(tmp_path)["report_id"] == "gone"
+
+    def test_unreadable_file_is_skipped(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _write(tmp_path, "ok", {"report_id": "ok", "created_at": "2026-02-01T00:00:00"})
+        _write(tmp_path, "locked", {"report_id": "locked", "created_at": "2026-03-01"})
+        real_open = Path.open
+
+        def guarded_open(self: Path, *args: Any, **kwargs: Any) -> Any:
+            if self.name == "locked.json":
+                raise PermissionError("denied")
+            return real_open(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "open", guarded_open)
+
+        assert [r["report_id"] for r in ReportManager().list_reports(tmp_path)] == [
+            "ok"
+        ]

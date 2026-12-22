@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
-- Add tests for `ReportManager` edge cases: generated report IDs, missing and unreadable report files, metric history with time-zone-free timestamps, JSON export timestamps, overflowing and non-finite scores, `get_latest_report` with and without reports, and an output directory that can't be created. `reports/manager.py` is now fully covered. (#433) (@himanshu231204)
+- Add tests for `ReportManager` edge cases: generated report IDs, missing and unreadable report files, metric history with time-zone-free timestamps, JSON export timestamps, overflowing and non-finite scores, `get_latest_report` with and without reports, and an output directory that can't be created. `reports/manager.py` is now fully covered. Listing reports no longer crashes on a `null` timestamp or, on Windows, a directory or unreadable file named `*.json`; reports now sort by when they were made rather than by their timestamp text, so different time-zone offsets order correctly; and `get_latest_report` returns the newest file's data even when its `report_id` doesn't match its file name. (#433) (@himanshu231204)
 - Add tests for dataset factory format dispatch, file errors, `limit` and the repeatable `shuffle`. (#434) (@dantebo3010) (@himanshu231204)
 - Add tests for the Jaccard score and reported method when `semantic_similarity` falls back to word overlap. (#429) (@TraceAndTinker)
 - Add maintained per-model pricing, the `cost_estimate` metric, and cost totals across evaluation reports. Items whose model has no price, or whose provider returned no token usage, are counted as unpriced instead of $0. (#348) (@Muzaqil555) (@himanshu231204)
