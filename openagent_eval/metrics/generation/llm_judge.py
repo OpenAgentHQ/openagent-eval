@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import math
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -228,6 +229,8 @@ class LLMJudgeMetric(BaseMetric):
                             "LLM judge: invalid JSON score value in response: {}",
                             response[:200],
                         )
+                        continue
+                    if not math.isfinite(score):
                         continue
                     return self._clamp_normalized_score(score)
 

@@ -355,6 +355,27 @@ class TestLLMJudgeMetric:
         score = metric._parse_score('{"score": "high"}')
         assert score == 0.5
 
+    @pytest.mark.parametrize(
+        "response",
+        [
+            '{"score": "NaN"}',
+            '{"score": "Infinity"}',
+            '{"score": "-Infinity"}',
+            '{"score": NaN}',
+        ],
+    )
+    def test_llm_judge_parse_score_non_finite_json_value(self, response: str) -> None:
+        """Non-finite scores should use the same fallback as other invalid values."""
+        metric = LLMJudgeMetric(provider=self.mock_provider)
+        score = metric._parse_score(response)
+        assert score == 0.5
+
+    def test_llm_judge_parse_score_nan_falls_back_to_labeled(self) -> None:
+        """Use the labeled score when the JSON score is NaN."""
+        metric = LLMJudgeMetric(provider=self.mock_provider)
+        score = metric._parse_score('{"score": "NaN"}\n\nScore: 0.85')
+        assert score == 0.85
+
     def test_llm_judge_parse_score_malformed_json_falls_back(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
         score = metric._parse_score('{"score" 0.85}')
