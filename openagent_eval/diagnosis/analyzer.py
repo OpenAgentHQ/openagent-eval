@@ -181,15 +181,14 @@ class DiagnosisAnalyzer:
 
         A wrong tool call comes before the answer and usually explains it, so
         a trajectory failure is blamed first. Retrieval and chunking checks
-        only run when the item retrieved contexts. An item with actual calls
-        but no expected calls to compare them with, and no tool error or step
-        limit, goes through the usual RAG checks instead of counting as a
-        verified match.
+        only run when the item retrieved contexts. An item without contexts
+        or expected calls to compare with, whose trajectory shows no tool error
+        or step limit and whose answer checks find nothing, is reported as
+        ``unknown``: neither counted as a verified match nor blamed on
+        retrieval.
         """
         trace = extract_trace(item)
         trajectory_result = self._trajectory_blamer.analyze(scores.question, trace)
-        if trajectory_result.target != BlameTarget.TOOL_CALL and not trace.has_expected:
-            return self._blamer.analyze(scores)
         other = (
             self._blamer.analyze(scores).failure_modes
             if scores.context_count > 0
@@ -198,6 +197,13 @@ class DiagnosisAnalyzer:
         if trajectory_result.target == BlameTarget.TOOL_CALL:
             trajectory_result.failure_modes.extend(other)
             return trajectory_result
+        if not other and not trace.has_expected and scores.context_count == 0:
+            return BlameResult(
+                target=BlameTarget.UNKNOWN,
+                confidence=0.0,
+                reason="No expected tool calls to compare with, so the agent's "
+                "tool calls could not be checked.",
+            )
         return self._blamer.blame_for(scores, other)
 
     def _extract_scores(self, item: dict[str, object]) -> ComponentScores:

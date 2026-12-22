@@ -42,12 +42,12 @@ class TrajectoryStep:
     """One step of an agent run, as far as blame attribution needs it.
 
     Attributes:
-        tool: Name of the tool called, or ``None`` for an answer step.
+        tool: Name of the tool called, or ``""`` when the call has no name.
         arguments: Arguments of the tool call.
         tool_error: Error the tool call produced, if any.
     """
 
-    tool: str | None
+    tool: str
     arguments: dict[str, Any]
     tool_error: str | None = None
 
@@ -78,17 +78,18 @@ def extract_trace(item: dict[str, object]) -> AgentTrace:
 
     ``actual_tool_calls`` are the actual calls when present, because they are
     what ``tool_call_correctness`` scored. The agent pipeline's
-    ``metadata["trajectory"]`` is used when they're absent, and adds tool
-    errors when it records the same calls.
+    ``trajectory`` is used when they're absent, and adds tool errors when it
+    records the same calls. Like ``has_trace``, each field is read from the
+    result itself or from its ``metadata``.
     """
     metadata = item.get("metadata")
     meta: dict[str, Any] = metadata if isinstance(metadata, dict) else {}
     expected_raw = _first_list(item, meta, "expected_tool_calls")
     recorded = _first_list(item, meta, "actual_tool_calls")
-    trajectory = meta.get("trajectory")
+    trajectory = _first_list(item, meta, "trajectory")
     steps = (
-        [s for s in (_from_step(raw) for raw in trajectory) if s.tool]
-        if isinstance(trajectory, list)
+        [step for step in (_from_step(raw) for raw in trajectory) if step]
+        if trajectory is not None
         else None
     )
     if recorded is None:
@@ -100,7 +101,7 @@ def extract_trace(item: dict[str, object]) -> AgentTrace:
         actual = [_from_call(raw) for raw in recorded]
         if steps is not None and _same_calls(steps, actual):
             actual = steps
-    stop_reason = meta.get("stop_reason")
+    stop_reason = meta.get("stop_reason", item.get("stop_reason"))
     return AgentTrace(
         expected=[_from_call(raw) for raw in expected_raw or []],
         actual=actual,
@@ -119,19 +120,24 @@ def _first_list(
     return None
 
 
+def _tool_name(raw: Any) -> str:
+    return "" if raw is None else str(raw)
+
+
 def _from_call(raw: Any) -> TrajectoryStep:
     if not isinstance(raw, dict):
-        return TrajectoryStep(tool=str(raw), arguments={})
+        return TrajectoryStep(tool=_tool_name(raw), arguments={})
     arguments = raw.get("arguments")
     return TrajectoryStep(
-        tool=str(raw.get("name", "")),
+        tool=_tool_name(raw.get("name")),
         arguments=arguments if isinstance(arguments, dict) else {},
     )
 
 
-def _from_step(raw: Any) -> TrajectoryStep:
+def _from_step(raw: Any) -> TrajectoryStep | None:
+    """A trajectory step's tool call, or ``None`` for an answer step."""
     if not isinstance(raw, dict) or not isinstance(raw.get("tool_call"), dict):
-        return TrajectoryStep(tool=None, arguments={})
+        return None
     call = _from_call(raw["tool_call"])
     error = raw.get("tool_error")
     return TrajectoryStep(
@@ -162,6 +168,14 @@ def _arguments_diff(expected: dict[str, Any], actual: dict[str, Any]) -> list[st
         or key not in actual
         or not _same_json(expected[key], actual[key])
     ]
+
+
+def _label(tool: str) -> str:
+    return tool or "an unnamed tool"
+
+
+def _calls(count: int) -> str:
+    return f"{count} call" if count == 1 else f"{count} calls"
 
 
 def _show(arguments: dict[str, Any]) -> str:
@@ -204,21 +218,27 @@ class TrajectoryBlame:
     def find_failures(self, question: str, trace: AgentTrace) -> list[FailureInstance]:
         """Return every step-level failure, earliest step first."""
         failures: list[FailureInstance] = []
+        matched: set[int] = set()
         if trace.has_expected:
             length = max(len(trace.expected), len(trace.actual))
             for index in range(length):
                 failure = self._compare_step(question, trace, index)
-                if failure is not None:
+                if failure is None:
+                    matched.add(index)
+                else:
                     failures.append(failure)
         for index, step in enumerate(trace.actual):
-            if step.tool_error:
+            # A call that matches the expected call can fail on purpose, such
+            # as a lookup of an order that doesn't exist, so its error is not
+            # blamed.
+            if step.tool_error and index not in matched:
                 failures.append(
                     self._failure(
                         FailureMode.TOOL_ERROR,
                         question,
                         index,
-                        f"Step {index + 1}: the call to {step.tool} failed "
-                        f"({step.tool_error}).",
+                        f"Step {index + 1}: the call to {_label(step.tool)} "
+                        f"failed ({step.tool_error}).",
                     )
                 )
         if trace.stop_reason == STEP_LIMIT_STOP_REASON:
@@ -227,8 +247,8 @@ class TrajectoryBlame:
                     FailureMode.STEP_LIMIT_REACHED,
                     question,
                     len(trace.actual) - 1 if trace.actual else 0,
-                    f"The agent reached its step limit after {len(trace.actual)} "
-                    "tool calls without answering.",
+                    "The agent reached its step limit after "
+                    f"{_calls(len(trace.actual))} without answering.",
                 )
             )
         failures.sort(key=lambda f: (f.step or 0, -f.confidence))
@@ -240,21 +260,32 @@ class TrajectoryBlame:
         step_no = index + 1
         if index >= len(trace.actual):
             expected = trace.expected[index]
+            made = (
+                "no tool calls were recorded"
+                if not trace.actual
+                else f"the agent stopped after {_calls(len(trace.actual))}"
+            )
             return self._failure(
                 FailureMode.MISSING_TOOL_CALL,
                 question,
                 index,
-                f"Step {step_no}: expected a call to {expected.tool}, but the "
-                f"agent stopped after {len(trace.actual)} calls.",
+                f"Step {step_no}: expected a call to {_label(expected.tool)}, "
+                f"but {made}.",
             )
         actual = trace.actual[index]
         if index >= len(trace.expected):
+            allowed = (
+                f"only {_calls(len(trace.expected))} "
+                f"{'was' if len(trace.expected) == 1 else 'were'} expected"
+                if trace.expected
+                else "no tool calls were expected"
+            )
             return self._failure(
                 FailureMode.EXTRA_TOOL_CALL,
                 question,
                 index,
-                f"Step {step_no}: the agent called {actual.tool}, but only "
-                f"{len(trace.expected)} calls were expected.",
+                f"Step {step_no}: the agent called {_label(actual.tool)}, but "
+                f"{allowed}.",
             )
         expected = trace.expected[index]
         if expected.tool != actual.tool:
@@ -262,8 +293,8 @@ class TrajectoryBlame:
                 FailureMode.WRONG_TOOL,
                 question,
                 index,
-                f"Step {step_no}: the agent called {actual.tool} instead of "
-                f"{expected.tool}.",
+                f"Step {step_no}: the agent called {_label(actual.tool)} "
+                f"instead of {_label(expected.tool)}.",
             )
         differing = _arguments_diff(expected.arguments, actual.arguments)
         if differing:
@@ -271,7 +302,7 @@ class TrajectoryBlame:
                 FailureMode.WRONG_TOOL_ARGUMENTS,
                 question,
                 index,
-                f"Step {step_no}: {actual.tool} was called with "
+                f"Step {step_no}: {_label(actual.tool)} was called with "
                 f"{_show(actual.arguments)} instead of {_show(expected.arguments)} "
                 f"(differs in: {', '.join(differing)}).",
             )
