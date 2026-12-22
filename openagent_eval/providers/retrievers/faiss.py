@@ -57,7 +57,7 @@ class FAISSRetriever(Retriever):
         self._index_path = index_path
         self._metric = metric
         self._k = k
-        self._index = None
+        self._index: Any = None
         self._docs: list[Document] = []
 
     async def _ensure_index(self) -> None:

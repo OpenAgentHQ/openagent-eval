@@ -11,7 +11,7 @@ retriever is actually used.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from openagent_eval.providers.retrievers.bm25 import BM25Retriever
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from openagent_eval.providers.retrievers.weaviate import WeaviateRetriever
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     """Lazy import of retriever classes to avoid requiring all optional deps."""
     mapping = {
         "ChromaRetriever": "openagent_eval.providers.retrievers.chroma",

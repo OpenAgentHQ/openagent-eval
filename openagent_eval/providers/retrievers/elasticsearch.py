@@ -89,7 +89,13 @@ class ElasticsearchRetriever(Retriever):
         """Run a lexical or kNN search and normalize scores."""
         self.validate_inputs(query=query, k=k)
         try:
+            body: dict[str, Any]
             if self._mode == "knn":
+                if self._embedder is None:
+                    raise ProviderConnectionError(
+                        message="ElasticsearchRetriever in knn mode requires an embedder",
+                        provider_name=self.name,
+                    )
                 vector = await self._embedder.embed_query(query)
                 body = {
                     "knn": {

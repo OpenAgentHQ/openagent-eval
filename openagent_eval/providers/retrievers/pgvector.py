@@ -86,8 +86,9 @@ class PGVectorRetriever(Retriever):
         import psycopg
 
         try:
+            # An empty conninfo lets libpq read the PG* environment variables.
             self._conn = await psycopg.AsyncConnection.connect(
-                self._dsn, autocommit=True
+                self._dsn or "", autocommit=True
             )
         except Exception as exc:
             raise ProviderConnectionError(

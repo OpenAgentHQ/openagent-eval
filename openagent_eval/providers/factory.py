@@ -53,7 +53,8 @@ def _resolve(entry: str) -> type[Any]:
 
     module_path, _, class_name = entry.partition(":")
     module = importlib.import_module(module_path)
-    return getattr(module, class_name)
+    resolved: type[Any] = getattr(module, class_name)
+    return resolved
 
 
 def get_llm_provider(config: LLMConfig) -> LLMProvider:
@@ -76,8 +77,10 @@ def get_llm_provider(config: LLMConfig) -> LLMProvider:
             fails validation, or two installed plugins share the name.
     """
     key = (config.provider or "").lower().strip()
-    provider_cls = _llm_provider_class(key)
-    return provider_cls(config=config)
+    # LLMProvider declares no constructor; every provider takes ``config=``.
+    provider_cls: Any = _llm_provider_class(key)
+    provider: LLMProvider = provider_cls(config=config)
+    return provider
 
 
 def _llm_provider_class(key: str) -> type[LLMProvider]:
@@ -266,7 +269,8 @@ def get_embedder(config: EmbedderConfig) -> Embedder:
         )
     embedder_cls = _resolve(_EMBEDDER_PROVIDERS[key])
     settings = dict(config.settings or {})
-    return embedder_cls(model=config.model, **settings)
+    embedder: Embedder = embedder_cls(model=config.model, **settings)
+    return embedder
 
 
 __all__ = [

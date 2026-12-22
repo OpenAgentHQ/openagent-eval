@@ -140,6 +140,49 @@ class TestGeminiGenerate:
         result = await provider_with_key.generate("Test prompt")
         assert result == "Gemini response"
 
+    async def test_generate_with_usage_missing_counts(
+        self, provider_with_key, mock_genai
+    ):
+        """Token counts that Gemini leaves as None become 0, not a crash."""
+        _, _, mock_aclient = mock_genai
+
+        mock_response = MagicMock()
+        mock_response.text = "Gemini response"
+        mock_response.usage_metadata.prompt_token_count = 12
+        mock_response.usage_metadata.candidates_token_count = None
+        mock_response.usage_metadata.total_token_count = None
+
+        mock_aclient.models.generate_content = AsyncMock(return_value=mock_response)
+
+        result = await provider_with_key.generate_with_usage("Test prompt")
+        assert result.usage.prompt_tokens == 12
+        assert result.usage.completion_tokens == 0
+        assert result.usage.total_tokens == 12
+
+    async def test_generate_with_usage_no_text(self, provider_with_key, mock_genai):
+        """A response with no text fails with a clear provider error."""
+        _, _, mock_aclient = mock_genai
+
+        mock_response = MagicMock()
+        mock_response.text = None
+        mock_response.usage_metadata = None
+
+        mock_aclient.models.generate_content = AsyncMock(return_value=mock_response)
+
+        with pytest.raises(ProviderExecutionError, match="returned no text"):
+            await provider_with_key.generate_with_usage("Test prompt")
+
+    async def test_get_token_count_missing_total(self, provider_with_key, mock_genai):
+        """A count_tokens response without a total raises instead of returning None."""
+        _, _, mock_aclient = mock_genai
+
+        mock_count = MagicMock()
+        mock_count.total_tokens = None
+        mock_aclient.models.count_tokens = AsyncMock(return_value=mock_count)
+
+        with pytest.raises(ProviderExecutionError, match="no token count"):
+            await provider_with_key.get_token_count("Test prompt")
+
     @pytest.mark.asyncio
     async def test_generate_with_temperature_override(
         self, provider_with_key, mock_genai
