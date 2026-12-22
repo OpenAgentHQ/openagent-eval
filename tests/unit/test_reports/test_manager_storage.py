@@ -201,7 +201,36 @@ class TestReviewFindings:
             tmp_path, "copy", {"report_id": "gone", "created_at": "2026-03-01T00:00:00"}
         )
 
-        assert ReportManager().get_latest_report(tmp_path)["report_id"] == "gone"
+        manager = ReportManager()
+        assert manager.get_latest_report(tmp_path)["report_id"] == "gone"
+        # Listings name the file, because load_report opens reports by file name.
+        assert [r["report_id"] for r in manager.list_reports(tmp_path)] == ["copy"]
+        assert manager.load_report("copy", tmp_path)["report_id"] == "gone"
+
+    def test_invalid_timestamp_string_sorts_oldest(self, tmp_path: Path) -> None:
+        _write(tmp_path, "ok", {"report_id": "ok", "created_at": "2026-02-01T00:00:00"})
+        _write(tmp_path, "bad", {"report_id": "bad", "created_at": "not a date"})
+        manager = ReportManager()
+
+        assert [r["report_id"] for r in manager.list_reports(tmp_path)] == ["ok", "bad"]
+        assert manager.get_latest_report(tmp_path)["report_id"] == "ok"
+
+    @pytest.mark.parametrize(
+        "boundary",
+        ["0001-01-01T00:00:00+01:00", "9999-12-31T23:59:59-01:00"],
+    )
+    def test_timestamp_that_overflows_in_utc_sorts_oldest(
+        self, tmp_path: Path, boundary: str
+    ) -> None:
+        _write(tmp_path, "ok", {"report_id": "ok", "created_at": "2026-02-01T00:00:00"})
+        _write(tmp_path, "edge", {"report_id": "edge", "created_at": boundary})
+        manager = ReportManager()
+
+        assert [r["report_id"] for r in manager.list_reports(tmp_path)] == [
+            "ok",
+            "edge",
+        ]
+        assert manager.get_latest_report(tmp_path)["report_id"] == "ok"
 
     def test_unreadable_file_is_skipped(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

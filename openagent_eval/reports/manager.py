@@ -125,7 +125,8 @@ class ReportManager:
             created_at = data.get("created_at")
             reports.append(
                 {
-                    "report_id": str(data.get("report_id") or path.stem),
+                    # load_report opens reports by file name, so list that.
+                    "report_id": path.stem,
                     "created_at": created_at if isinstance(created_at, str) else "",
                 }
             )
@@ -190,15 +191,17 @@ class ReportManager:
             FileNotFoundError: If no reports exist in the directory.
         """
         output_dir = self._ensure_dir(output_dir)
-        stored = list(self._stored_reports(output_dir))
-        if not stored:
-            raise FileNotFoundError(f"No reports found in {output_dir}")
         # Return the newest file's own data, even if its report_id field
-        # doesn't match its file name.
-        _, data = max(
-            stored,
+        # doesn't match its file name. max() over the iterator keeps only the
+        # current newest report in memory, not the whole history.
+        newest = max(
+            self._stored_reports(output_dir),
             key=lambda entry: _created_sort_key(entry[1].get("created_at")),
+            default=None,
         )
+        if newest is None:
+            raise FileNotFoundError(f"No reports found in {output_dir}")
+        _, data = newest
         return data
 
     # ------------------------------------------------------------------ #
@@ -279,10 +282,10 @@ def _created_sort_key(created_at: object) -> datetime:
     if isinstance(created_at, str):
         try:
             parsed = datetime.fromisoformat(created_at)
-        except ValueError:
-            pass
-        else:
             if parsed.tzinfo is None:
                 parsed = parsed.replace(tzinfo=UTC)
+            # Converting a time near datetime.min or max can overflow.
             return parsed.astimezone(UTC)
+        except (ValueError, OverflowError):
+            pass
     return datetime.min.replace(tzinfo=UTC)
