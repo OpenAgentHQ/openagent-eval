@@ -40,6 +40,9 @@ def fake_package(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 @pytest.fixture
 def runbook(fake_package: MagicMock) -> dict[str, CorpusDocument]:
     """Provide retry and trace documents with fixed embeddings for both topics."""
+    pytest.importorskip("numpy")
+    pytest.importorskip("sklearn.cluster")
+
     entries = [
         ("A", "Retry a job", (1, 1)),
         ("B", "Rerun a build", (1, 3)),
