@@ -3054,7 +3054,7 @@ requires-dist = [
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23.0" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5.0.0" },
     { name = "pyyaml", specifier = ">=6.0" },
-    { name = "qdrant-client", marker = "extra == 'qdrant'", specifier = ">=1.7.0" },
+    { name = "qdrant-client", marker = "extra == 'qdrant'", specifier = ">=1.10.0" },
     { name = "ragas", marker = "extra == 'evaluation'", specifier = ">=0.1.0" },
     { name = "rank-bm25", marker = "extra == 'bm25'", specifier = ">=0.2.0" },
     { name = "redis", marker = "extra == 'redis'", specifier = ">=5.0.0" },

@@ -6,7 +6,7 @@ Each adapter integrates with a specific LLM API (OpenAI, Gemini, Anthropic, etc.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from openagent_eval.providers.llm.anthropic import Anthropic
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from openagent_eval.providers.llm.openrouter import OpenRouter
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     """Lazy import of provider classes to avoid requiring all optional dependencies."""
     if name == "Anthropic":
         from openagent_eval.providers.llm.anthropic import Anthropic
