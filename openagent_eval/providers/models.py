@@ -100,7 +100,9 @@ class Document(BaseModel):
     metadata: dict[str, Any] = Field(
         default_factory=dict, description="Additional document metadata"
     )
-    score: float | None = Field(None, description="Relevance score from retrieval")
+    score: float | None = Field(
+        default=None, description="Relevance score from retrieval"
+    )
     id: str | None = Field(None, description="Document identifier")
 
     @field_validator("score")

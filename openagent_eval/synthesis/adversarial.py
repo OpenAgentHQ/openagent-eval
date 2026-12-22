@@ -273,6 +273,8 @@ class AdversarialTestCaseGenerator:
 
         all_cases: list[TestCase] = []
         for result in results:
+            if isinstance(result, BaseException) and not isinstance(result, Exception):
+                raise result
             if isinstance(result, Exception):
                 logger.warning("Adversarial generation failed: %s", result)
                 continue

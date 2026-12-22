@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
 from openagent_eval.exceptions.base import OpenAgentEvalError
 
 
@@ -18,7 +23,7 @@ class CacheError(OpenAgentEvalError):
         message: str,
         backend: str | None = None,
         original_error: Exception | None = None,
-        details: dict | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
@@ -28,7 +33,7 @@ class CacheError(OpenAgentEvalError):
             original_error: The exception raised by the backend client.
             details: Additional context about the error.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if backend is not None:
             error_details["backend"] = backend
         if original_error is not None:

@@ -17,6 +17,7 @@ from openagent_eval.providers.embedders.base import Embedder
 class MockEmbedder(Embedder):
     """Hash-based deterministic embedder (no model, no network)."""
 
+    dimension: int
     name: str = "mock"
     description: str = "Deterministic hash-based embedder for testing"
 

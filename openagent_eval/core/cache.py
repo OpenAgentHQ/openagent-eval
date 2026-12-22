@@ -25,6 +25,8 @@ from openagent_eval.exceptions import CacheError, ConfigurationError
 from openagent_eval.providers.models import TokenUsage
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from openagent_eval.config.models import Config
 
 logger = logging.getLogger(__name__)
@@ -196,7 +198,8 @@ class RedisCacheBackend(CacheBackend):
         # query options override keyword arguments. Parser messages can
         # quote the URL, so they are replaced and their chain dropped.
         try:
-            options = parse_url(url)
+            parse: Callable[[str], dict[str, Any]] = parse_url
+            options = parse(url)
         except ValueError:
             raise _bad_url_error("its options could not be parsed") from None
         for name, limit in (

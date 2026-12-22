@@ -8,7 +8,7 @@ etc.). Imports are lazy so optional dependencies are only required when used.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from openagent_eval.providers.embedders.base import Embedder
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     )
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     """Lazy import of embedder classes to avoid requiring optional deps."""
     if name == "Embedder":
         from openagent_eval.providers.embedders.base import Embedder

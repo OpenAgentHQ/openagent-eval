@@ -32,7 +32,7 @@ class LLMConfig(BaseModel):
     )
     max_tokens: int | None = Field(None, ge=1, description="Maximum tokens to generate")
     rate_limit: float | None = Field(
-        None,
+        default=None,
         gt=0.0,
         description="Maximum LLM requests per second (None disables rate limiting)",
     )
@@ -54,7 +54,7 @@ class RetrieverConfig(BaseModel):
         default_factory=dict, description="Provider-specific settings"
     )
     embedder: EmbedderConfig | None = Field(
-        None,
+        default=None,
         description="Embedder config for retrievers that need local embeddings "
         "(e.g. memory, faiss, qdrant, pinecone, pgvector). Ignored by "
         "server-side embedding backends (chroma, weaviate).",
@@ -262,10 +262,18 @@ class CorpusConfig(BaseModel):
 class ReportConfig(BaseModel):
     """Report configuration."""
 
-    output: OutputFormat = Field(OutputFormat.TERMINAL, description="Output format")
-    output_dir: str = Field("./reports", description="Output directory for reports")
-    include_examples: bool = Field(True, description="Include examples in reports")
-    max_examples: int = Field(10, ge=1, description="Maximum examples to include")
+    output: OutputFormat = Field(
+        default=OutputFormat.TERMINAL, description="Output format"
+    )
+    output_dir: str = Field(
+        default="./reports", description="Output directory for reports"
+    )
+    include_examples: bool = Field(
+        default=True, description="Include examples in reports"
+    )
+    max_examples: int = Field(
+        default=10, ge=1, description="Maximum examples to include"
+    )
 
 
 class Config(BaseModel):
@@ -330,7 +338,6 @@ class Config(BaseModel):
     )
 
     model_config = {
-        "case_sensitive": False,
         "validate_assignment": True,
     }
 

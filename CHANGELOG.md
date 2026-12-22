@@ -31,6 +31,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Keep private provider settings out of report snapshots and avoid including endpoint details in HTTP retriever errors. (@himanshu231204)
+- Require Transformers 5.25 or later in evaluation and NLI installs, stop installing Ragas transitively, and switch to the supported Pinecone SDK. (@himanshu231204)
+- Handle partial Gemini and Chroma responses, propagate cancelled synthesis tasks, and preserve caller-owned exception details. (@himanshu231204)
 - The lockfile now pins `diskcache` 5.6.4, which fixes GHSA-w8v5-vhqr-4h9v (CVE-2025-69872). (@himanshu231204)
 - Keep complete evaluation history separate from limited JSON exports, respect example visibility, and fix JSON CLI output, history sorting and comparison filters. (@himanshu231204)
 - Count repeated retrieval hits only once in NDCG, preserve CSV and Hugging Face context arrays, accept Hub identifiers and report invalid dry runs. Empty FAISS corpora now return no matches. (@himanshu231204)

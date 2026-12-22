@@ -43,9 +43,10 @@ try:
     from google.genai import errors as genai_errors
     from google.genai import types
 except ImportError:
-    genai = None
-    genai_errors = None
-    types = None
+    if not TYPE_CHECKING:
+        genai = None
+        genai_errors = None
+        types = None
 
 import httpx
 
@@ -222,18 +223,25 @@ class Gemini(LLMProvider):
 
         elapsed_ms = (time.monotonic() - start_time) * 1000.0
 
-        # usage_metadata may be None when the API does not return token counts.
-        if response.usage_metadata is not None:
-            usage = TokenUsage(
-                prompt_tokens=response.usage_metadata.prompt_token_count,
-                completion_tokens=response.usage_metadata.candidates_token_count,
-                total_tokens=response.usage_metadata.total_token_count,
+        content = response.text
+        if content is None:
+            raise ProviderExecutionError(
+                message="Gemini returned no text", provider_name=self.name
             )
-        else:
-            usage = TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
+        metadata = response.usage_metadata
+        prompt_count = (metadata.prompt_token_count or 0) if metadata else 0
+        completion_count = (metadata.candidates_token_count or 0) if metadata else 0
+        total = metadata.total_token_count if metadata else None
+        usage = TokenUsage(
+            prompt_tokens=prompt_count,
+            completion_tokens=completion_count,
+            total_tokens=total
+            if total is not None
+            else prompt_count + completion_count,
+        )
 
         return LLMResponse(
-            content=response.text,
+            content=content,
             model=self._model,
             usage=usage,
             provider=self.name,
@@ -344,6 +352,10 @@ class Gemini(LLMProvider):
                 model=self._model,
                 contents=text,
             )
+            if response.total_tokens is None:
+                raise ProviderExecutionError(
+                    message="Gemini returned no token count", provider_name=self.name
+                )
             return response.total_tokens
         except httpx.ConnectError as exc:
             raise ProviderConnectionError(

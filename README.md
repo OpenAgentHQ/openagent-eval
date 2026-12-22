@@ -42,6 +42,18 @@ Evaluating RAG systems shouldn't require a PhD or a cloud account. OpenAgent Eva
 pip install openagent-eval
 ```
 
+The `evaluation` and `all` extras no longer install Ragas automatically. Its
+dependency tree includes packages with unresolved advisories. The optional
+adapter is still available to environments that already provide Ragas.
+Without it, faithfulness and answer relevancy use the NLI backend when
+available and fall back to word overlap. Check the scoring method before
+comparing results across environments.
+
+Reports keep questions and answers in local history. Rendered exports honor
+`report.include_examples`. Configuration snapshots omit API keys, cache URLs
+and free-form provider settings except numeric retrieval depth (`k`). Review
+older history files and dataset content before sharing them.
+
 For development:
 
 ```bash

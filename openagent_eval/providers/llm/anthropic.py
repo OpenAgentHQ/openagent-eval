@@ -19,7 +19,8 @@ if TYPE_CHECKING:
 try:
     import anthropic
 except ImportError:
-    anthropic = None
+    if not TYPE_CHECKING:
+        anthropic = None
 
 from openagent_eval.exceptions.provider import (
     ProviderConnectionError,

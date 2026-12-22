@@ -9,11 +9,18 @@ from __future__ import annotations
 
 import importlib
 import inspect
-from typing import Any
+from typing import Any, TypedDict
 
 from loguru import logger
 
 from openagent_eval.exceptions import PluginValidationError
+
+
+class _PluginContext(TypedDict):
+    group: str
+    plugin_name: str
+    target: str
+
 
 #: Plugin API version this release supports. A plugin may declare the
 #: version it was written for as a ``plugin_api_version`` class attribute;
@@ -86,7 +93,11 @@ def validate_plugin_class(
     """
     base = expected_base_class(group_name)
     target = _describe(plugin_class)
-    context = {"group": group_name, "plugin_name": plugin_name, "target": target}
+    context: _PluginContext = {
+        "group": group_name,
+        "plugin_name": plugin_name,
+        "target": target,
+    }
 
     if not inspect.isclass(plugin_class):
         raise PluginValidationError(
@@ -110,7 +121,7 @@ def validate_plugin_class(
 
 
 def _check_abstract_methods(
-    plugin_name: str, plugin_class: type[Any], base: type[Any], context: dict
+    plugin_name: str, plugin_class: type[Any], base: type[Any], context: _PluginContext
 ) -> None:
     missing = sorted(getattr(plugin_class, "__abstractmethods__", ()))
     if missing:
@@ -122,7 +133,11 @@ def _check_abstract_methods(
 
 
 def _check_required_attributes(
-    plugin_name: str, plugin_class: type[Any], context: dict, *, required: bool
+    plugin_name: str,
+    plugin_class: type[Any],
+    context: _PluginContext,
+    *,
+    required: bool,
 ) -> None:
     missing = [attr for attr in REQUIRED_ATTRIBUTES if not hasattr(plugin_class, attr)]
     if not missing:
@@ -138,7 +153,7 @@ def _check_required_attributes(
 
 
 def _check_api_version(
-    plugin_name: str, plugin_class: type[Any], context: dict
+    plugin_name: str, plugin_class: type[Any], context: _PluginContext
 ) -> None:
     version = getattr(plugin_class, "plugin_api_version", PLUGIN_API_VERSION)
     if isinstance(version, bool) or not isinstance(version, int) or version < 1:

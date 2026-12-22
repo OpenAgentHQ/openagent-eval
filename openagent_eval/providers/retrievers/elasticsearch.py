@@ -89,7 +89,9 @@ class ElasticsearchRetriever(Retriever):
         """Run a lexical or kNN search and normalize scores."""
         self.validate_inputs(query=query, k=k)
         try:
+            body: dict[str, Any]
             if self._mode == "knn":
+                assert self._embedder is not None
                 vector = await self._embedder.embed_query(query)
                 body = {
                     "knn": {

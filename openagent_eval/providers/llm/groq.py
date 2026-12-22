@@ -21,7 +21,8 @@ if TYPE_CHECKING:
 try:
     import groq
 except ImportError:
-    groq = None
+    if not TYPE_CHECKING:
+        groq = None
 
 from openagent_eval.exceptions.provider import (
     ProviderConnectionError,

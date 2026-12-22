@@ -41,7 +41,8 @@ class PineconeRetriever(Retriever):
             index_name: Pinecone index to query.
             embedder: Required embedder for query/document vectors.
             api_key: Pinecone API key (or ``PINECONE_API_KEY`` env).
-            environment: Pinecone environment (legacy indexes).
+            environment: Legacy argument accepted for existing configurations.
+                The SDK resolves the environment from the index name.
             namespace: Optional Pinecone namespace.
         """
         if embedder is None:
@@ -51,19 +52,19 @@ class PineconeRetriever(Retriever):
             )
         self._index_name = index_name
         self._embedder = embedder
-        self._namespace = namespace
+        self._namespace = namespace or ""
 
         try:
             import pinecone
         except ImportError as exc:  # pragma: no cover - depends on installed dep
             raise ImportError(
-                "pinecone-client is required for the pinecone retriever. "
+                "pinecone is required for the pinecone retriever. "
                 "Install it with: pip install openagent-eval[pinecone]"
             ) from exc
 
         try:
-            pc = pinecone.Pinecone(api_key=api_key, environment=environment)
-            self._index = pc.Index(index_name)
+            pc = pinecone.Pinecone(api_key=api_key)
+            self._index = pc.index(name=index_name)
         except Exception as exc:
             raise ProviderConnectionError(
                 message=f"Failed to connect to Pinecone index '{index_name}': {exc}",

@@ -181,12 +181,14 @@ class LLMJudgeMetric(BaseMetric):
         )
 
         try:
-            response = self._provider.generate(prompt)
+            response: object = self._provider.generate(prompt)
             # Handle both sync and async providers. When ``generate`` is a
             # coroutine we must drive it to completion even if we are already
             # inside a running event loop (the async evaluation pipeline).
             if inspect.iscoroutine(response):
                 response = _run_coroutine_blocking(response)
+            if not isinstance(response, str):
+                raise TypeError("Judge response must be text")
             score = self._parse_score(response)
         except Exception as e:
             logger.error("LLM judge failed: {}", e)
@@ -306,6 +308,8 @@ class AsyncLLMJudgeMetric(LLMJudgeMetric):
 
         try:
             response = await self._provider.generate(prompt)
+            if not isinstance(response, str):
+                raise TypeError("Judge response must be text")
             score = self._parse_score(response)
         except Exception as e:
             logger.error("Async LLM judge failed: {}", e)

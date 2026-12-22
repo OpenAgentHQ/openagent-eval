@@ -40,8 +40,9 @@ try:
     import tiktoken
     from openai import AsyncOpenAI
 except ImportError:
-    tiktoken = None
-    AsyncOpenAI = None
+    if not TYPE_CHECKING:
+        tiktoken = None
+        AsyncOpenAI = None
 
 from openagent_eval.exceptions.provider import (
     ProviderConnectionError,

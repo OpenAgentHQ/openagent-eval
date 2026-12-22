@@ -19,6 +19,8 @@ from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document
 
 if TYPE_CHECKING:
+    from faiss import Index
+
     from openagent_eval.providers.embedders.base import Embedder
 
 
@@ -57,7 +59,7 @@ class FAISSRetriever(Retriever):
         self._index_path = index_path
         self._metric = metric
         self._k = k
-        self._index = None
+        self._index: Index | None = None
         self._docs: list[Document] = []
 
     async def _ensure_index(self) -> None:
