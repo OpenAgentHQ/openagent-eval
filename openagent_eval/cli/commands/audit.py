@@ -244,7 +244,9 @@ def audit_command(
         )
         raise typer.Exit(code=2)
 
-    if not ctx.quiet:
+    # JSON mode prints the report alone, so its output can be piped to a parser.
+    quiet = ctx.quiet or output == "json"
+    if not quiet:
         console.print(f"[bold blue]OpenAgent Eval[/bold blue] v{__version__}")
         console.print(f"[dim]Corpus: {corpus_path}[/dim]\n")
 
@@ -293,7 +295,7 @@ def audit_command(
         TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
         TimeElapsedColumn(),
         console=console,
-        disable=ctx.quiet,
+        disable=quiet,
     ) as progress:
         task = progress.add_task("Loading corpus...", total=None)
 

@@ -179,7 +179,7 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
-          oaeval --quiet audit ./knowledge_base/ \
+          oaeval audit ./knowledge_base/ \
             --checks contradiction,staleness,duplicate \
             --llm-provider openai --llm-model gpt-4o-mini \
             --output json > corpus-audit.json

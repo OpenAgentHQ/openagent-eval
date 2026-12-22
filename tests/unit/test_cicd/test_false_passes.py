@@ -125,6 +125,20 @@ class TestBrokenRetriever:
 
         assert result.passed is True
 
+    def test_requested_retrieval_metric_needs_the_default_retriever(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setitem(sys.modules, "chromadb", None)
+        path = _write_config(tmp_path)
+        config = yaml.safe_load(path.read_text(encoding="utf-8"))
+        del config["retriever"]
+        path.write_text(yaml.dump(config), encoding="utf-8")
+
+        result = OAEvalPlugin.run_evaluation(path, ["exact_match:gte:0.5"])
+
+        assert result.passed is False
+        assert "Retrieval failed" in result.summary["failures"][0]
+
     def test_cli_reports_the_reason(self, tmp_path, monkeypatch):
         monkeypatch.setattr(MockRetriever, "retrieve", _raise_connection_error)
 

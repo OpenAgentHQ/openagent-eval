@@ -263,3 +263,12 @@ def test_run_with_a_broken_retriever_is_rejected() -> None:
 
     with pytest.raises(BenchmarkPayloadError, match="retrieval failed for 12"):
         build_payload(report, "general_qa")
+
+
+def test_crashed_scores_do_not_count_towards_the_metric_minimum() -> None:
+    report = make_report(items=12)
+    for i, item in enumerate(report["results"]):
+        item["metrics"] = {"faithfulness": 0.5, "mrr": 0.0 if i < 3 else 1.0}
+        item["metadata"] = {"metric_errors": {"mrr": "boom"} if i < 3 else {}}
+
+    assert build_payload(report, "general_qa").metrics == {"faithfulness": 0.5}

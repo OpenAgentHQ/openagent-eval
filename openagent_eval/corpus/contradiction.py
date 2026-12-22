@@ -235,8 +235,8 @@ class ContradictionDetector(BaseCorpusAnalyzer):
                 analyzer_name=self.name,
             )
 
-        confidence = result.get("confidence", 0)
-        if not result.get("contradicts") or confidence <= 0.7:
+        contradicts, confidence = self._read_verdict(result)
+        if not contradicts or confidence <= 0.7:
             return None
         return CorpusIssue(
             issue_type=IssueType.CONTRADICTION,
@@ -250,6 +250,28 @@ class ContradictionDetector(BaseCorpusAnalyzer):
                 "confidence": confidence,
                 "topic": result.get("topic", ""),
             },
+        )
+
+    def _read_verdict(self, result: dict[str, Any]) -> tuple[bool, float]:
+        """Return the verdict and its confidence.
+
+        Raises:
+            CorpusAuditError: If either is missing or malformed. Guessing would
+                turn an unusable answer into a clean pair or a contradiction.
+        """
+        contradicts = result.get("contradicts")
+        confidence = result.get("confidence")
+        if (
+            isinstance(contradicts, bool)
+            and isinstance(confidence, (int, float))
+            and not isinstance(confidence, bool)
+            and 0 <= confidence <= 1
+        ):
+            return contradicts, float(confidence)
+        raise CorpusAuditError(
+            message="the LLM's answer needs a true or false 'contradicts' and a "
+            "'confidence' from 0 to 1",
+            analyzer_name=self.name,
         )
 
     def _parse_response(self, response: str) -> dict[str, Any] | None:

@@ -158,3 +158,38 @@ def test_cli_needs_both_llm_options(corpus, option):
     result = runner.invoke(app, ["audit", str(corpus), option, "x"])
 
     assert result.exit_code == 2
+
+
+@pytest.mark.parametrize(
+    "verdict",
+    [
+        "{}",
+        '{"contradicts": "false", "confidence": 0.95}',
+        '{"contradicts": 1, "confidence": 0.95}',
+        '{"contradicts": false}',
+        '{"contradicts": true, "confidence": "0.95"}',
+        '{"contradicts": true, "confidence": true}',
+        '{"contradicts": true, "confidence": NaN}',
+        '{"contradicts": true, "confidence": 95}',
+        '{"contradicts": true, "confidence": -1}',
+    ],
+)
+async def test_malformed_verdict_is_a_failed_comparison(corpus, verdict):
+    """It is neither a contradiction nor a clean pair."""
+    auditor = CorpusAuditor(
+        llm_provider=_LLM(verdict), checks=["contradiction", "staleness"]
+    )
+
+    report = await auditor.audit(str(corpus))
+
+    assert report.issues == []
+    assert "contradiction" in report.skipped_checks
+
+
+def test_cli_json_is_parseable_without_quiet(corpus):
+    result = runner.invoke(
+        app, ["audit", str(corpus), "--checks", "staleness", "--output", "json"]
+    )
+
+    assert result.exit_code == 0
+    assert json.loads(result.stdout)["checks_performed"] == ["staleness"]
