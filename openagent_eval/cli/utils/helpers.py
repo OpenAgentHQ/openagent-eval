@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from openagent_eval.config.models import Config, OutputFormat
 from openagent_eval.exceptions import ConfigurationError
@@ -135,7 +136,7 @@ def apply_output_override(config: Config, output: str | None) -> None:
             ) from exc
 
 
-def load_dataset_for_run(config: Config) -> list:
+def load_dataset_for_run(config: Config) -> list[dict[str, Any]]:
     """Load dataset items from config.
 
     Auto-detects the dataset format from the file extension (or the explicit
@@ -162,7 +163,7 @@ def load_dataset_for_run(config: Config) -> list:
         ) from e
 
 
-def execute_evaluation(config: Config, dataset_items: list) -> object:
+def execute_evaluation(config: Config, dataset_items: list[dict[str, Any]]) -> object:
     """Execute the evaluation pipeline.
 
     Args:
