@@ -138,3 +138,23 @@ def test_fallback_is_labelled_approximate_and_warns_once(no_deepeval: None) -> N
     assert result.score == 0.0
     assert result.reason.startswith("Approximate")
     assert len([m for m in messages if "approximate word coverage" in m]) == 1
+
+
+def test_deepeval_without_a_score_falls_back(
+    fake_deepeval: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A DeepEval run that leaves ``score`` as None uses the local fallback."""
+
+    def _measure_without_score(
+        self: _FakeHallucinationMetric, test_case: object
+    ) -> None:
+        self.score = None
+
+    monkeypatch.setattr(_FakeHallucinationMetric, "measure", _measure_without_score)
+    metric = HallucinationDetection()
+    result = metric.evaluate(
+        answer="Python is a programming language.",
+        contexts=["Python is a programming language."],
+    )
+    assert result.metadata["method"] == "word_coverage"
+    assert result.score == 0.0

@@ -214,7 +214,9 @@ class SyntheticDataGenerator:
 
         test_cases: list[TestCase] = []
         for result in results:
-            if isinstance(result, Exception):
+            if isinstance(result, BaseException):
+                if not isinstance(result, Exception):
+                    raise result
                 logger.warning("Standard generation failed: %s", result)
                 continue
             test_cases.extend(result)
@@ -260,7 +262,9 @@ class SyntheticDataGenerator:
 
         test_cases: list[TestCase] = []
         for result in results:
-            if isinstance(result, Exception):
+            if isinstance(result, BaseException):
+                if not isinstance(result, Exception):
+                    raise result
                 logger.warning("Adversarial generation failed: %s", result)
                 continue
             test_cases.extend(result)

@@ -614,10 +614,10 @@ class Pipeline:
         # Unknown costs are not counted as $0: the total covers priced items
         # only, and is None when no item could be priced.
         total_estimated_cost_usd = sum(priced_costs) if priced_costs else None
-        latencies = [
-            r.metadata.get("latency_ms")
+        latencies: list[float] = [
+            float(latency)
             for r in results
-            if r.metadata.get("latency_ms") is not None
+            if (latency := r.metadata.get("latency_ms")) is not None
         ]
         avg_latency = sum(latencies) / len(latencies) if latencies else None
 

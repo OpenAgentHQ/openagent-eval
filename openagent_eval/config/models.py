@@ -321,7 +321,6 @@ class Config(BaseModel):
     )
 
     model_config = {
-        "case_sensitive": False,
         "validate_assignment": True,
     }
 

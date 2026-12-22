@@ -7,7 +7,7 @@ import json
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from rich.markup import escape
 
@@ -31,7 +31,11 @@ if TYPE_CHECKING:
 
 
 def run_variant_comparison(
-    config: Config, dataset_items: list[dict], console: Console, *, json_output: bool
+    config: Config,
+    dataset_items: list[dict[str, Any]],
+    console: Console,
+    *,
+    json_output: bool,
 ) -> None:
     """Evaluate every variant, save one report each plus the comparison.
 

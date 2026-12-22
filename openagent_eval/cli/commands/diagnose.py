@@ -169,7 +169,7 @@ def _load_report(path: Path) -> list[dict[str, object]]:
 
     # Handle direct list
     if isinstance(data, list):
-        return data  # type: ignore[no-any-return]
+        return data
 
     return []
 

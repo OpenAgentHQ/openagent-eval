@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import typer
 from rich.console import Console
@@ -254,7 +255,7 @@ def _build_config(
     llm_provider: str,
     model: str,
     retriever_provider: str,
-    metrics: dict,
+    metrics: dict[str, Any],
     output_format: str,
 ) -> str:
     """Build YAML configuration string.

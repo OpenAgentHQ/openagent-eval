@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import typer
 from rich.console import Console
@@ -88,7 +89,7 @@ def report_command(
     console.print(f"\n[dim]Report ID: {data.get('report_id', 'unknown')}[/dim]")
 
 
-def _output_json_report(report: object, data: dict) -> None:
+def _output_json_report(report: object, data: dict[str, Any]) -> None:
     """Output report as JSON.
 
     Args:

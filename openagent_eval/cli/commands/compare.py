@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import typer
 from rich.console import Console  # noqa: B008
@@ -101,8 +102,8 @@ def compare_command(
 
 
 def _output_json_comparison(
-    data_a: dict,
-    data_b: dict,
+    data_a: dict[str, Any],
+    data_b: dict[str, Any],
     name_a: str,
     name_b: str,
 ) -> None:

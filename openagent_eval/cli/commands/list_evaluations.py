@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import typer
 from rich.console import Console
@@ -109,11 +109,11 @@ def list_command(
 
 
 def _filter_by_output(
-    reports: list[dict],
+    reports: list[dict[str, Any]],
     output_filter: str,
     output_dir: Path,
     manager: ReportManager,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Filter reports by output format.
 
     Args:
@@ -125,7 +125,7 @@ def _filter_by_output(
     Returns:
         Filtered list of reports.
     """
-    filtered: list[dict] = []
+    filtered: list[dict[str, Any]] = []
     for r in reports:
         try:
             data = manager.load_report(r["report_id"], output_dir)
@@ -140,11 +140,11 @@ def _filter_by_output(
 
 
 def _filter_by_search(
-    reports: list[dict],
+    reports: list[dict[str, Any]],
     search_term: str,
     output_dir: Path,
     manager: ReportManager,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Filter reports by search term.
 
     Args:
@@ -157,7 +157,7 @@ def _filter_by_search(
         Filtered list of reports.
     """
     search_lower = search_term.lower()
-    filtered: list[dict] = []
+    filtered: list[dict[str, Any]] = []
 
     for r in reports:
         # Check report ID
@@ -178,12 +178,12 @@ def _filter_by_search(
 
 
 def _sort_reports(
-    reports: list[dict],
+    reports: list[dict[str, Any]],
     sort_by: str,
     reverse: bool,
     output_dir: Path,
     manager: ReportManager,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Sort reports by specified criteria.
 
     Args:
@@ -205,18 +205,18 @@ def _sort_reports(
         )
 
     # For score and cost, we need to load report data
-    def _get_sort_key(report: dict) -> float:
+    def _get_sort_key(report: dict[str, Any]) -> float:
         try:
             data = manager.load_report(report["report_id"], output_dir)
             if sort_by == "score":
                 # Get average score from metrics
                 metrics = data.get("metrics", {})
                 if metrics:
-                    return sum(metrics.values()) / len(metrics)
+                    return float(sum(metrics.values()) / len(metrics))
                 return 0.0
             elif sort_by == "cost":
                 # Get total cost
-                return data.get("cost", {}).get("total", 0.0)
+                return float(data.get("cost", {}).get("total", 0.0))
         except (FileNotFoundError, KeyError):
             pass
         return 0.0
@@ -225,7 +225,7 @@ def _sort_reports(
 
 
 def _display_json_list(
-    reports: list[dict],
+    reports: list[dict[str, Any]],
     output_dir: Path,
     manager: ReportManager,
 ) -> None:
