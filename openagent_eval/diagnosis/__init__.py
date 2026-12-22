@@ -1,7 +1,8 @@
 """Component diagnosis module for OpenAgent Eval.
 
 Provides blame attribution when RAG evaluations fail — tells the user
-WHERE it failed: retrieval, generation, or chunking.
+WHERE it failed: retrieval, generation, or chunking. For agent items with
+tool-call traces, it names the step where the trajectory went wrong.
 
 Usage::
 
@@ -26,6 +27,12 @@ from openagent_eval.diagnosis.models import (
     FailureInstance,
     FailureMode,
 )
+from openagent_eval.diagnosis.trajectory import (
+    AgentTrace,
+    TrajectoryBlame,
+    TrajectoryStep,
+    extract_trace,
+)
 
 __all__ = [
     "DiagnosisAnalyzer",
@@ -38,4 +45,8 @@ __all__ = [
     "DiagnosisReport",
     "FailureInstance",
     "FailureMode",
+    "AgentTrace",
+    "TrajectoryBlame",
+    "TrajectoryStep",
+    "extract_trace",
 ]
