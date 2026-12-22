@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, get_type_hints
+from typing import TYPE_CHECKING, Any, get_type_hints
 from unittest.mock import MagicMock, patch
 
 import pytest
 from typer.testing import CliRunner
 
-from openagent_eval.cli.commands import run
+from openagent_eval.cli.commands import _variants, run
 from openagent_eval.cli.main import app
 from openagent_eval.cli.utils import helpers
 from openagent_eval.config.models import Config, DatasetConfig, LLMConfig, MetricsConfig
@@ -90,3 +90,18 @@ def test_config_annotations_resolve_at_runtime(
 ) -> None:
     """The run helpers' configuration annotations should resolve to the Config class."""
     assert get_type_hints(helper)[annotation] is Config
+
+
+@pytest.mark.parametrize(
+    ("helper", "annotation"),
+    [
+        (helpers.load_dataset_for_run, "return"),
+        (helpers.execute_evaluation, "dataset_items"),
+        (_variants.run_variant_comparison, "dataset_items"),
+    ],
+)
+def test_dataset_annotations_resolve_at_runtime(
+    helper: Callable[..., object], annotation: str
+) -> None:
+    """The loader and both evaluation paths should agree on the dataset type."""
+    assert get_type_hints(helper)[annotation] == list[dict[str, Any]]
