@@ -26,8 +26,14 @@ oaeval benchmark submit latest --task general_qa
 `submit` shows the destination and the payload, says that the entry will be
 public, and asks for confirmation. The default answer is no. When you
 confirm, it opens a pre-filled issue form in the benchmarks repository in
-your browser. OpenAgent Eval itself makes no network request: nothing leaves
-your machine until you select **Submit new issue** on GitHub.
+your browser. OpenAgent Eval itself makes no network request, but the payload
+is part of the form's address, so GitHub receives it as soon as your browser
+loads the form, even if you then close the tab. The entry becomes public only
+when you select **Submit new issue**.
+
+`submit` needs the full report that `oaeval run` saved, by its ID or
+`latest`. A JSON export made with `--output json` keeps only a few example
+results, so its scores wouldn't describe the run, and `submit` rejects it.
 
 `--yes` skips the prompt for automation. It applies to that one command and
 is never saved as a default.
@@ -60,11 +66,13 @@ token count, cost and plugin metrics are left out too.
 
 A report needs at least 10 successful evaluations, and a metric is included
 only if at least 10 items were scored on it. A report that falls short is
-rejected before anything is shown in a browser.
+rejected before any browser opens.
 
 ## Who sees what
 
 - The entry is public in the benchmarks repository.
+- GitHub receives the payload when your browser loads the form, before you
+  file anything.
 - The issue is filed from your GitHub account, so your GitHub username is
   public on it.
 - GitHub sees network details such as your IP address when you file the

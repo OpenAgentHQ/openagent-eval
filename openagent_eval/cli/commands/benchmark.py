@@ -2,7 +2,8 @@
 
 These commands never run as part of ``oaeval run``. ``preview`` works fully
 offline. ``submit`` shows the payload and its public destination, asks for
-confirmation, and then opens a pre-filled issue in the browser.
+confirmation, and then opens a pre-filled issue in the browser. Opening the
+form sends the payload to GitHub; filing the issue makes it public.
 """
 
 from __future__ import annotations
@@ -106,7 +107,11 @@ def submit_command(
     console.print("Payload:")
     console.print(payload_json(payload), markup=False)
     console.print(f"\n[yellow]{PUBLIC_NOTICE}[/yellow]")
-    if not yes and not typer.confirm("Open the submission form?", default=False):
+    prompt = (
+        "Opening this form sends the displayed payload to GitHub. "
+        "Filing the issue makes it public. Open the form?"
+    )
+    if not yes and not typer.confirm(prompt, default=False):
         console.print("Nothing was submitted.")
         raise typer.Exit(code=0)
     try:
@@ -120,6 +125,6 @@ def submit_command(
         console.print(str(exc.details.get("url", "")), markup=False, soft_wrap=True)
         raise typer.Exit(code=1) from None
     console.print(
-        "Opened the issue form in your browser. Review it and select "
-        "'Submit new issue' to file it; nothing is sent until you do."
+        "Opened the issue form in your browser, so GitHub has received the "
+        "payload. It becomes public only when you select 'Submit new issue'."
     )

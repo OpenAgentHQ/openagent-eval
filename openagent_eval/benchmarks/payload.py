@@ -43,7 +43,8 @@ def build_payload(report: Mapping[str, Any], task: str) -> BenchmarkPayload:
 
     Raises:
         BenchmarkPayloadError: If the task label is unknown, the report has
-            fewer than ``MIN_SAMPLE_COUNT`` successful evaluations, or no
+            fewer than ``MIN_SAMPLE_COUNT`` successful evaluations, holds only
+            some of its results (as a limited JSON export does), or no
             allowlisted metric was scored on enough items.
     """
     if task not in TASK_LABELS:
@@ -59,6 +60,7 @@ def build_payload(report: Mapping[str, Any], task: str) -> BenchmarkPayload:
                 f"at least {MIN_SAMPLE_COUNT} are needed to submit it"
             ),
         )
+    _require_all_results(report, sample_count)
     metrics = _aggregate_metrics(report.get("results"))
     if not metrics:
         raise BenchmarkPayloadError(
@@ -67,7 +69,8 @@ def build_payload(report: Mapping[str, Any], task: str) -> BenchmarkPayload:
                 f"{MIN_SAMPLE_COUNT} items, so there is nothing to submit"
             ),
         )
-    config = _mapping(report.get("config"))
+    # Saved reports use "config"; JSON exports use "configuration".
+    config = _mapping(report.get("config") or report.get("configuration"))
     try:
         return BenchmarkPayload(
             openagent_eval_version=_version(report),
@@ -99,6 +102,24 @@ def _sample_count(report: Mapping[str, Any]) -> int:
         return successful
     results = report.get("results")
     return len(results) if isinstance(results, list) else 0
+
+
+def _require_all_results(report: Mapping[str, Any], sample_count: int) -> None:
+    """Reject a report that keeps only some results, such as a JSON export.
+
+    Means computed from a subset of results would not describe the run.
+    """
+    results = report.get("results")
+    kept = len(results) if isinstance(results, list) else 0
+    if kept < sample_count:
+        raise BenchmarkPayloadError(
+            message=(
+                f"This report keeps only {kept} of its {sample_count} successful "
+                "results, as a limited JSON export does, so its scores would not "
+                "describe the run. Submit the full saved report instead, by its "
+                "report ID or 'latest' (see 'oaeval list')"
+            ),
+        )
 
 
 def _aggregate_metrics(results: object) -> dict[str, float]:

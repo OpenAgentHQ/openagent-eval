@@ -2,7 +2,9 @@
 
 OpenAgent Eval makes no network request to submit. It opens a pre-filled
 issue form in the benchmarks repository, and the user files it from their
-own GitHub account. Nothing leaves the machine unless they do.
+own GitHub account. The payload is in the form's URL, so GitHub receives it
+as soon as the browser loads the form; it becomes public only once the user
+files the issue.
 """
 
 from __future__ import annotations
