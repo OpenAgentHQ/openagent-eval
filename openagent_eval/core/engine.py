@@ -82,6 +82,7 @@ class Engine:
             rate_limits=rate_limits,
         )
         self._agent: Agent | None = None
+        self._retriever_error: str | None = None
         self.pipeline: Pipeline
         if config.pipeline == "agent":
             # Agent mode needs no retriever or LLM provider of its own.
@@ -108,6 +109,7 @@ class Engine:
             llm=self._llm,
             metrics=self._metrics,
             executor=self.executor,
+            retriever_error=self._retriever_error,
         )
 
     async def run(self, dataset: list[dict[str, Any]]) -> EvaluationReport:
@@ -136,6 +138,9 @@ class Engine:
             "cache_misses": result.summary.get("cache_misses", 0),
             "cache_hit_rate": result.summary.get("cache_hit_rate", 0.0),
             "skipped_metrics": result.summary.get("skipped_metrics", {}),
+            "metric_errors": result.summary.get("metric_errors", {}),
+            "retrieval_failures": result.summary.get("retrieval_failures", 0),
+            "retrieval_error": result.summary.get("retrieval_error"),
         }
 
         return EvaluationReport(
@@ -176,6 +181,7 @@ class Engine:
             logging.getLogger(__name__).warning(
                 "Retriever unavailable (%s); retrieval metrics will be skipped.", e
             )
+            self._retriever_error = str(e)
             return None
 
     def _build_llm(self) -> LLMProvider:

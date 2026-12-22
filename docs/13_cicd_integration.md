@@ -50,7 +50,7 @@ oaeval test config.yaml -t faithfulness:gte:0.8
 oaeval test config.yaml \
   -t faithfulness:gte:0.8 \
   -t answer_relevancy:gte:0.7 \
-  -t latency:lte:5000
+  -t latency:gte:0.5
 
 # JSON output for CI/CD parsing
 oaeval test config.yaml -t faithfulness:gte:0.8 --json
@@ -59,7 +59,9 @@ oaeval test config.yaml -t faithfulness:gte:0.8 --json
 ### Exit Codes
 
 - **0** — All thresholds passed
-- **1** — One or more required thresholds failed
+- **1** — One or more required thresholds failed, or the run couldn't measure
+  everything: an item failed, the configured retriever failed, or a metric
+  raised an error. `--no-fail-on-error` checks the thresholds only.
 - **2** — Configuration error
 
 ## Threshold Configuration
@@ -81,8 +83,9 @@ Thresholds follow the format: `metric:operator:value`
 # Faithfulness must be at least 80%
 -t faithfulness:gte:0.8
 
-# Latency must be under 5 seconds
--t latency:lte:5000
+# Average latency score of at least 0.5. The score is 0 to 1, higher is
+# faster: 0.5 is 1000 ms and 0 is 2000 ms or more
+-t latency:gte:0.5
 
 # Hallucination rate must be below 5%
 -t hallucination:lt:0.05
@@ -170,23 +173,28 @@ jobs:
           python-version: '3.11'
       
       - name: Install dependencies
-        run: pip install openagent-eval[corpus]
+        run: pip install 'openagent-eval[corpus,providers]'
       
       - name: Audit corpus
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
-          oaeval audit --corpus ./knowledge_base/ \
+          oaeval --quiet audit ./knowledge_base/ \
             --checks contradiction,staleness,duplicate \
+            --llm-provider openai --llm-model gpt-4o-mini \
             --output json > corpus-audit.json
       
       - name: Check corpus health
         run: |
-          # Fail if critical issues found
+          # Fail on serious issues, and on checks that couldn't run
           python -c "
           import json
           with open('corpus-audit.json') as f:
               report = json.load(f)
-          if report.get('critical_issues', 0) > 0:
-              print('Corpus has critical issues!')
+          serious = [i for i in report['issues'] if i['severity'] in ('critical', 'high')]
+          if serious or report['skipped_checks']:
+              print('Serious issues:', serious)
+              print('Skipped checks:', report['skipped_checks'])
               exit(1)
           "
 
@@ -291,7 +299,7 @@ def test_rag_comprehensive():
             "faithfulness:gte:0.8",
             "answer_relevancy:gte:0.7",
             "hallucination:lt:0.05",
-            "latency:lte:5000",
+            "latency:gte:0.5",
         ],
     )
     
@@ -309,8 +317,10 @@ def test_rag_comprehensive():
 # Run all evaluation tests
 pytest tests/test_rag_evaluation.py -v
 
-# Run with custom thresholds
+# Also evaluate config.yaml as one more test, `oaeval-gate`, which fails
+# unless every threshold passes. Needs the plugin enabled as shown above
 pytest tests/test_rag_evaluation.py -v \
+  --oaeval-config config.yaml \
   --oaeval-threshold "faithfulness:gte:0.8" \
   --oaeval-threshold "answer_relevancy:gte:0.7"
 ```
@@ -402,7 +412,7 @@ oaeval test config.yaml \
   -t faithfulness:gte:0.8 \
   -t answer_relevancy:gte:0.7 \
   -t hallucination:lt:0.05 \
-  -t latency:lte:5000
+  -t latency:gte:0.5
 ```
 
 ### 4. Cache Dependencies

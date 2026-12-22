@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.progress import (
     BarColumn,
@@ -22,13 +23,16 @@ from rich.table import Table
 from openagent_eval import __version__
 from openagent_eval.cli.context import get_context
 from openagent_eval.cli.utils.helpers import load_config_from_path
+from openagent_eval.config.models import LLMConfig
 from openagent_eval.corpus.auditor import CorpusAuditor
 from openagent_eval.corpus.models import AuditReport, IssueSeverity
-from openagent_eval.exceptions import ConfigurationError
+from openagent_eval.exceptions import ConfigurationError, OpenAgentEvalError
 from openagent_eval.exceptions.corpus import CorpusAuditError, CorpusNotFoundError
+from openagent_eval.providers.factory import get_llm_provider
 
 if TYPE_CHECKING:
     from openagent_eval.config.models import CorpusConfig
+    from openagent_eval.providers.base.llm import LLMProvider
 
 console = Console()
 
@@ -37,6 +41,7 @@ console = Console()
 _DEFAULT_STALENESS_DAYS = 365
 _DEFAULT_SIMILARITY_THRESHOLD = 0.92
 _DEFAULT_MAX_DOCUMENTS = 1000
+_DEFAULT_EMBEDDING_MODEL = "all-MiniLM-L6-v2"
 
 
 def _resolve_audit_settings(
@@ -82,6 +87,33 @@ def _resolve_audit_settings(
     return corpus_path, checks, staleness_days, similarity_threshold, max_documents
 
 
+def _build_audit_llm(
+    corpus_cfg: CorpusConfig | None, provider: str | None, model: str | None
+) -> LLMProvider | None:
+    """Build the contradiction judge from CLI flags or the config section.
+
+    Returns None when no LLM was asked for. Exits with code 2 when the
+    settings are incomplete or the provider can't be created.
+    """
+    if corpus_cfg is not None:
+        provider = provider or corpus_cfg.llm_provider
+        model = model or corpus_cfg.model
+    if provider is None and model is None:
+        return None
+    if not provider or not model:
+        console.print(
+            "[red]Error:[/red] The contradiction check needs both an LLM provider "
+            "and a model (--llm-provider and --llm-model, or corpus.llm_provider "
+            "and corpus.model)."
+        )
+        raise typer.Exit(code=2)
+    try:
+        return get_llm_provider(LLMConfig(provider=provider, model=model))
+    except (OpenAgentEvalError, ImportError) as e:
+        console.print(f"[red]Error:[/red] {escape(str(e))}")
+        raise typer.Exit(code=2) from e
+
+
 def audit_command(
     corpus_path: str | None = typer.Argument(
         None,
@@ -117,6 +149,17 @@ def audit_command(
         "--max-documents",
         help="Maximum documents to audit. [default: 1000 or config value]",
     ),
+    llm_provider: str | None = typer.Option(
+        None,
+        "--llm-provider",
+        help="LLM provider for the contradiction check, which is skipped without "
+        "one. Falls back to 'corpus.llm_provider'.",
+    ),
+    llm_model: str | None = typer.Option(
+        None,
+        "--llm-model",
+        help="LLM model for the contradiction check. Falls back to 'corpus.model'.",
+    ),
     output: str | None = typer.Option(
         None,
         "--output",
@@ -145,6 +188,9 @@ def audit_command(
         similarity_threshold (float | None): Threshold (0.0-1.0) to detect duplicates.
             Defaults to None.
         max_documents (int | None): Maximum number of documents to audit. Defaults to None.
+        llm_provider (str | None): LLM provider for the contradiction check.
+            Defaults to None, which skips that check.
+        llm_model (str | None): LLM model for the contradiction check. Defaults to None.
         output (str | None): Output format. Use 'json' for machine-readable JSON,
             or omit for standard terminal format. Defaults to None.
         verbose (bool): Show detailed audit metrics and diagnostic summaries.
@@ -223,6 +269,14 @@ def audit_command(
 
     # Create auditor
     auditor = CorpusAuditor(
+        llm_provider=(
+            _build_audit_llm(corpus_cfg, llm_provider, llm_model)
+            if check_list is None or "contradiction" in check_list
+            else None
+        ),
+        embedding_model=(
+            corpus_cfg.embedding_model if corpus_cfg else _DEFAULT_EMBEDDING_MODEL
+        ),
         checks=check_list,
         staleness_days=staleness_days,
         similarity_threshold=similarity_threshold,
@@ -256,10 +310,8 @@ def audit_command(
             console.print(f"[red]Error:[/red] {e.message}")
             raise typer.Exit(code=2) from e
         except CorpusAuditError as e:
-            console.print(f"[red]Error:[/red] {e.message}")
+            console.print(f"[red]Error:[/red] {escape(e.message)}")
             raise typer.Exit(code=3) from e
-
-        progress.update(task, description="Audit complete!", completed=True)
 
     elapsed = time.time() - start_time
 
@@ -306,6 +358,17 @@ def _display_report(report: AuditReport, elapsed: float, verbose: bool) -> None:
     # Summary
     console.print(f"\n[bold]Summary:[/bold] {report.summary}")
 
+    if report.skipped_checks:
+        count = len(report.skipped_checks)
+        console.print(
+            f"\n[yellow]{count} check{'' if count == 1 else 's'} skipped "
+            "(not part of the score):[/yellow]"
+        )
+        for name, reason in report.skipped_checks.items():
+            console.print(f"  {name}: {escape(reason)}")
+    for warning in report.warnings:
+        console.print(f"\n[yellow]Warning:[/yellow] {escape(warning)}")
+
     # Issues table
     if report.issues:
         table = Table(title="Issues Found", show_lines=True)
@@ -338,6 +401,8 @@ def _display_report(report: AuditReport, elapsed: float, verbose: bool) -> None:
 
         console.print()
         console.print(table)
+    elif report.skipped_checks or report.warnings:
+        console.print("\nNo issues found in the checks that ran.")
     else:
         console.print("\n[green]No issues found![/green]")
 
@@ -383,8 +448,11 @@ def _output_json(report: AuditReport, elapsed: float) -> None:
             for issue in report.issues
         ],
         "checks_performed": report.checks_performed,
+        "skipped_checks": report.skipped_checks,
+        "warnings": report.warnings,
         "summary": report.summary,
         "elapsed_seconds": round(elapsed, 2),
     }
 
-    console.print(json.dumps(result, indent=2))
+    # Not console.print: Rich wraps long lines, which breaks the JSON.
+    typer.echo(json.dumps(result, indent=2))

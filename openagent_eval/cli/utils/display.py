@@ -5,7 +5,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
+
+from openagent_eval.utils.summary import describe_measurement_failures
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -38,6 +41,8 @@ def display_run_result(
         total = summary.get("total_items", summary.get("total", 0))
         errors = summary.get("failed_evaluations", summary.get("errors", 0))
         console.print(f"[dim]Items: {total} | Errors: {errors}[/dim]")
+        for warning in describe_measurement_failures(summary):
+            console.print(f"[yellow]Warning:[/yellow] {escape(warning)}")
 
     console.print(f"[dim]Report saved to: {report_path}[/dim]")
     if format_file is not None:

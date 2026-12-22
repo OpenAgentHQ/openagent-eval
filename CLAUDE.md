@@ -39,9 +39,10 @@ Module paths below are relative to `openagent_eval/`.
 
 Check logs and report metadata before trusting a zero:
 
-- `Engine` logs a warning and continues with `None` if the retriever can't be built, giving empty contexts. An LLM that can't be built raises `ProviderError` instead.
-- A retriever error falls back to the dataset's `context` and is only logged. It is deliberately left out of `result.errors`, because `successful_evaluations` is derived from that list's length.
-- A metric that raises scores 0.0, with the message in the item's `metadata["metric_errors"]`.
+- `Engine` logs a warning and continues with `None` if the retriever can't be built, treating every item as a retrieval failure. An LLM that can't be built raises `ProviderError` instead.
+- A retriever error falls back to the dataset's `context`, with the reason in `metadata["retrieval_error"]` and a count in the summary's `retrieval_failures`. Metrics listed under `metrics.retrieval` skip the item, because the fallback isn't what the retriever returned. It is deliberately left out of `result.errors`, because `successful_evaluations` is derived from that list's length.
+- A metric that raises scores 0.0, with the message in the item's `metadata["metric_errors"]` and a count per metric in the summary.
+- `oaeval test` and the pytest plugin fail on retrieval failures (when the config names a retriever) and metric errors, unless `--no-fail-on-error` is set.
 - Metrics such as `faithfulness` fall back from Ragas to NLI to word overlap depending on installed extras. `metadata["metric_methods"]` records which one ran.
 - A metric can decline to score an item by returning `metadata["skipped"] = True`. The item then has no score for it, the reason goes in `metadata["metric_skipped"]`, and the run average and threshold gates cover only scored items. `cost_estimate` does this for unknown prices, and `latency` and `token_count` for cached answers. A failed item gets no score from `latency`, `token_count`, `cost_estimate` or any configured `performance`/`cost` metric; its other metrics still score 0.0.
 - The exception: with `parallel` on, one item exceeding `timeout` aborts the whole run.

@@ -1,0 +1,152 @@
+"""An audit must not call a corpus healthy on the strength of skipped checks."""
+
+from __future__ import annotations
+
+import json
+import sys
+
+import pytest
+from typer.testing import CliRunner
+
+from openagent_eval.cli.main import app
+from openagent_eval.corpus.auditor import CorpusAuditor
+from openagent_eval.exceptions.corpus import CorpusAuditError
+
+runner = CliRunner()
+TEXT = "The notice period for enterprise contracts is {} days in every region."
+
+
+class _LLM:
+    def __init__(self, *responses: str | Exception) -> None:
+        self._responses = list(responses)
+
+    async def generate(self, prompt: str) -> str:
+        response = self._responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+
+@pytest.fixture
+def corpus(tmp_path):
+    path = tmp_path / "kb"
+    path.mkdir()
+    for index, days in enumerate((30, 60)):
+        (path / f"{index}.txt").write_text(TEXT.format(days), encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def no_embeddings(monkeypatch):
+    monkeypatch.setitem(sys.modules, "sentence_transformers", None)
+
+
+async def test_skipped_checks_are_reported_with_reasons(corpus, no_embeddings):
+    report = await CorpusAuditor().audit(str(corpus))
+
+    assert report.checks_performed == ["staleness"]
+    assert set(report.skipped_checks) == {"contradiction", "duplicate", "coverage"}
+    assert "LLM" in report.skipped_checks["contradiction"]
+    assert "openagent-eval[corpus]" in report.skipped_checks["duplicate"]
+    assert "across 1 check." in report.summary
+
+
+async def test_audit_fails_when_no_check_could_run(corpus, no_embeddings):
+    auditor = CorpusAuditor(checks=["contradiction", "duplicate"])
+
+    with pytest.raises(CorpusAuditError, match="No checks could run"):
+        await auditor.audit(str(corpus))
+
+
+async def test_failed_llm_comparisons_are_not_a_clean_result(corpus):
+    auditor = CorpusAuditor(
+        llm_provider=_LLM(ConnectionError("api down")),
+        checks=["contradiction", "staleness"],
+    )
+
+    report = await auditor.audit(str(corpus))
+
+    assert "contradiction" not in report.checks_performed
+    assert "api down" in report.skipped_checks["contradiction"]
+
+
+async def test_partly_failed_comparisons_add_a_warning(corpus):
+    (corpus / "2.txt").write_text(TEXT.format(90), encoding="utf-8")
+    clean = '{"contradicts": false, "confidence": 0.1}'
+    auditor = CorpusAuditor(
+        llm_provider=_LLM(clean, "not json", clean), checks=["contradiction"]
+    )
+
+    report = await auditor.audit(str(corpus))
+
+    assert report.checks_performed == ["contradiction"]
+    assert "1 of 3" in report.warnings[0]
+
+
+def test_cli_does_not_claim_a_clean_corpus(corpus, no_embeddings):
+    result = runner.invoke(app, ["audit", str(corpus)])
+    output = " ".join(result.output.split())
+
+    assert result.exit_code == 0
+    assert "3 checks skipped" in output
+    assert "No issues found in the checks that ran" in output
+    assert "openagent-eval[corpus]" in output
+
+
+def test_cli_json_lists_skipped_checks(corpus, no_embeddings):
+    result = runner.invoke(app, ["--quiet", "audit", str(corpus), "--output", "json"])
+
+    payload = json.loads(result.output)
+    assert set(payload["skipped_checks"]) == {"contradiction", "duplicate", "coverage"}
+
+
+def test_cli_llm_option_enables_contradiction_check(corpus, monkeypatch):
+    seen = []
+
+    def fake_provider(config):
+        seen.append((config.provider, config.model))
+        return _LLM(
+            '{"contradicts": true, "confidence": 0.95, "topic": "notice period"}'
+        )
+
+    monkeypatch.setattr(
+        "openagent_eval.cli.commands.audit.get_llm_provider", fake_provider
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "audit",
+            str(corpus),
+            "--checks",
+            "contradiction",
+            "--llm-provider",
+            "openai",
+            "--llm-model",
+            "gpt-4o-mini",
+            "--output",
+            "json",
+        ],
+    )
+
+    assert seen == [("openai", "gpt-4o-mini")]
+    assert "notice period" in result.output
+
+
+def test_cli_reports_a_provider_that_cannot_be_created(corpus, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    result = runner.invoke(
+        app,
+        ["audit", str(corpus), "--llm-provider", "openai", "--llm-model", "gpt-4o"],
+    )
+
+    assert result.exit_code == 2
+    assert "Error:" in result.output
+
+
+@pytest.mark.parametrize("option", ["--llm-provider", "--llm-model"])
+def test_cli_needs_both_llm_options(corpus, option):
+    result = runner.invoke(app, ["audit", str(corpus), option, "x"])
+
+    assert result.exit_code == 2
