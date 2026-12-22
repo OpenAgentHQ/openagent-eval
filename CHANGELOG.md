@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- Add tests for how `DiagnosisAnalyzer` handles malformed saved report items: non-dict `metadata` and `metrics`, non-numeric scores, non-list and non-string contexts, and unknown blame targets. `diagnosis/analyzer.py` is now fully covered. (#432) (@himanshu231204)
 - Add tests for dataset factory format dispatch, file errors, `limit` and the repeatable `shuffle`. (#434) (@dantebo3010) (@himanshu231204)
 - Add tests for the Jaccard score and reported method when `semantic_similarity` falls back to word overlap. (#429) (@TraceAndTinker)
 - Add maintained per-model pricing, the `cost_estimate` metric, and cost totals across evaluation reports. Items whose model has no price, or whose provider returned no token usage, are counted as unpriced instead of $0. (#348) (@Muzaqil555) (@himanshu231204)
