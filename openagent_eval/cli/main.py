@@ -13,6 +13,7 @@ from typer.core import TyperGroup
 
 from openagent_eval.cli.banner import create_mini_banner
 from openagent_eval.cli.commands.audit import audit_command
+from openagent_eval.cli.commands.benchmark import benchmark_app
 from openagent_eval.cli.commands.compare import compare_command
 from openagent_eval.cli.commands.delete import delete_command
 from openagent_eval.cli.commands.diagnose import diagnose_command
@@ -160,6 +161,7 @@ app.command(name="diagnose")(diagnose_command)
 app.command(name="audit")(audit_command)
 app.command(name="synth")(synth_command)
 app.command(name="test")(test_command)
+app.add_typer(benchmark_app, name="benchmark")
 
 
 # Shell completion command
