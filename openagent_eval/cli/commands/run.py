@@ -32,6 +32,7 @@ from openagent_eval.cli.utils.helpers import (
     load_config_from_path,
     load_dataset_for_run,
 )
+from openagent_eval.config.models import Config, MetricsConfig
 from openagent_eval.exceptions import ConfigurationError
 from openagent_eval.reports.manager import ReportManager
 
@@ -213,15 +214,13 @@ def _exit_with_error(error: ConfigurationError) -> NoReturn:
     raise typer.Exit(code=1) from error
 
 
-def _apply_metrics_override(config: object, metrics_str: str) -> None:
+def _apply_metrics_override(config: Config, metrics_str: str) -> None:
     """Apply metrics override from CLI flag.
 
     Args:
         config: Configuration object.
         metrics_str: Comma-separated metrics string.
     """
-    from openagent_eval.config.models import MetricsConfig
-
     metric_list = [m.strip() for m in metrics_str.split(",") if m.strip()]
 
     # Categorize metrics
@@ -269,7 +268,7 @@ def _apply_metrics_override(config: object, metrics_str: str) -> None:
         )
 
 
-def _run_dry_run(config: object, config_path: Path) -> None:
+def _run_dry_run(config: Config, config_path: Path) -> None:
     """Run dry-run mode showing evaluation plan.
 
     Args:
@@ -346,7 +345,7 @@ def _run_dry_run(config: object, config_path: Path) -> None:
     console.print("[dim]Run 'oaeval run <config>' to execute the evaluation.[/dim]")
 
 
-def _show_evaluation_plan(config: object) -> None:
+def _show_evaluation_plan(config: Config) -> None:
     """Show evaluation plan in verbose mode.
 
     Args:

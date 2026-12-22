@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING, get_type_hints
 from unittest.mock import MagicMock, patch
 
+import pytest
 from typer.testing import CliRunner
 
+from openagent_eval.cli.commands import run
 from openagent_eval.cli.main import app
+from openagent_eval.cli.utils import helpers
 from openagent_eval.config.models import Config, DatasetConfig, LLMConfig, MetricsConfig
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 runner = CliRunner()
 
@@ -64,3 +71,22 @@ def test_run_loads_config_exactly_once(
 
     assert result.exit_code == 0, result.output
     mock_load_config.assert_called_once_with(Path(config_path))
+
+
+@pytest.mark.parametrize(
+    ("helper", "annotation"),
+    [
+        (helpers.load_config_from_path, "return"),
+        (helpers.apply_output_override, "config"),
+        (helpers.load_dataset_for_run, "config"),
+        (helpers.execute_evaluation, "config"),
+        (run._apply_metrics_override, "config"),
+        (run._run_dry_run, "config"),
+        (run._show_evaluation_plan, "config"),
+    ],
+)
+def test_config_annotations_resolve_at_runtime(
+    helper: Callable[..., object], annotation: str
+) -> None:
+    """The run helpers' configuration annotations should resolve to the Config class."""
+    assert get_type_hints(helper)[annotation] is Config
