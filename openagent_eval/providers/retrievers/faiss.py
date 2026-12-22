@@ -57,12 +57,12 @@ class FAISSRetriever(Retriever):
         self._index_path = index_path
         self._metric = metric
         self._k = k
-        self._index = None
+        self._index: Any = None
         self._docs: list[Document] = []
 
     async def _ensure_index(self) -> None:
         """Build or load the FAISS index."""
-        if self._index is not None:
+        if self._index is not None or (not self._index_path and not self._raw_docs):
             return
         try:
             import faiss

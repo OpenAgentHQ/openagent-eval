@@ -97,10 +97,10 @@ class TestReadCorpus:
         assert "file1.txt" in contents
         assert "file2.md" in contents
 
-    def test_nonexistent_path(self) -> None:
+    def test_nonexistent_path(self, tmp_path: Path) -> None:
         """Test reading nonexistent path."""
         with pytest.raises(SynthesisExecutionError, match="does not exist"):
-            _read_corpus("/nonexistent/path")
+            _read_corpus(tmp_path / "missing")
 
     def test_empty_directory(self, tmp_path: Path) -> None:
         """Test reading empty directory."""
@@ -167,6 +167,37 @@ class TestSyntheticDataGenerator:
 
         assert result.total_count == 2
         assert all(tc.test_type == TestCaseType.STANDARD for tc in result.test_cases)
+
+    @pytest.mark.asyncio
+    async def test_generate_from_text_reraises_non_exception_errors(self) -> None:
+        """A BaseException that isn't an Exception is raised, not skipped."""
+
+        class _Stop(BaseException):
+            pass
+
+        mock_llm = _make_mock_llm()
+        mock_llm.generate.side_effect = _Stop()
+        gen = SyntheticDataGenerator(mock_llm)
+
+        with pytest.raises(_Stop):
+            await gen.generate_from_text(
+                text="Python is a programming language used for many purposes.",
+                count=2,
+            )
+
+    @pytest.mark.asyncio
+    async def test_generate_from_text_skips_failed_chunks(self) -> None:
+        """An ordinary error in one chunk is logged and skipped."""
+        mock_llm = _make_mock_llm()
+        mock_llm.generate.side_effect = RuntimeError("model unavailable")
+        gen = SyntheticDataGenerator(mock_llm)
+
+        result = await gen.generate_from_text(
+            text="Python is a programming language used for many purposes.",
+            count=2,
+        )
+
+        assert result.total_count == 0
 
     @pytest.mark.asyncio
     async def test_generate_from_text_with_adversarial(self) -> None:
@@ -268,13 +299,13 @@ class TestSyntheticDataGenerator:
         assert result.metadata["document_count"] == 1
 
     @pytest.mark.asyncio
-    async def test_generate_nonexistent_corpus(self) -> None:
+    async def test_generate_nonexistent_corpus(self, tmp_path: Path) -> None:
         """Test generation from nonexistent corpus."""
         mock_llm = _make_mock_llm()
         gen = SyntheticDataGenerator(mock_llm)
 
         with pytest.raises(SynthesisExecutionError, match="does not exist"):
-            await gen.generate(corpus_path="/nonexistent/path")
+            await gen.generate(corpus_path=tmp_path / "missing")
 
     @pytest.mark.asyncio
     async def test_generate_metadata(self) -> None:

@@ -93,11 +93,14 @@ class QdrantRetriever(Retriever):
         self.validate_inputs(query=query, k=k)
         try:
             vector = await self._embedder.embed_query(query)
-            hits = self._client.search(
+            # ``search`` was removed from qdrant-client; ``query_points``
+            # replaces it and returns the hits under ``.points``.
+            hits = self._client.query_points(
                 collection_name=self._collection,
-                query_vector=vector,
+                query=vector,
                 limit=k,
-            )
+                with_payload=True,
+            ).points
         except Exception as exc:
             raise ProviderExecutionError(
                 message=f"Qdrant search failed: {exc}",

@@ -34,7 +34,7 @@ class MockEmbedder(Embedder):
 
     def _vector(self, text: str) -> list[float]:
         """Build a normalized vector from a SHA-256 hash of the text."""
-        dim = self.dimension
+        dim = self.dimension if self.dimension is not None else 32
         raw: list[float] = []
         for i in range(dim):
             digest = hashlib.sha256(f"{i}:{text}".encode()).digest()

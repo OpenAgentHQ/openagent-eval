@@ -7,8 +7,12 @@ subclass this interface and provide actual API integrations.
 
 from __future__ import annotations
 
+import time
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any
+
+from openagent_eval.exceptions.provider import ProviderExecutionError
+from openagent_eval.providers.models import LLMResponse, TokenUsage
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -101,6 +105,66 @@ class LLMProvider(ABC):
             Text chunks produced by the model.
         """
         yield await self.generate(prompt, **kwargs)
+
+    async def generate_with_usage(self, prompt: str, **kwargs: Any) -> LLMResponse:
+        """Generate a response with token usage and latency.
+
+        The evaluation pipeline calls this method. The default implementation
+        calls :meth:`generate`, times it, and counts prompt and completion
+        tokens with :meth:`get_token_count`, so a third-party provider that
+        implements only the abstract methods still works. The reported model
+        is :attr:`model_name`, else ``self.config.model`` when the provider
+        keeps the ``LLMConfig`` it was built with. Built-in providers override
+        this method to report the usage their API returns.
+
+        Args:
+            prompt: The input prompt to send to the LLM.
+            **kwargs: Forwarded to :meth:`generate`.
+
+        Returns:
+            An ``LLMResponse`` with the generated text, usage and latency.
+
+        Raises:
+            ProviderExecutionError: If counting tokens fails after generation.
+        """
+        provider_name = getattr(self, "name", None) or type(self).__name__
+        start = time.perf_counter()
+        content = await self.generate(prompt, **kwargs)
+        latency_ms = (time.perf_counter() - start) * 1000.0
+        try:
+            prompt_tokens = max(0, int(await self.get_token_count(prompt)))
+            completion_tokens = max(0, int(await self.get_token_count(content)))
+        except Exception as exc:
+            # Usage feeds cost estimates, so a failed count isn't replaced
+            # with a guess. The item fails with the cause instead.
+            raise ProviderExecutionError(
+                message=(
+                    "Generation succeeded but get_token_count failed, so the "
+                    f"response has no usage: {exc}"
+                ),
+                provider_name=provider_name,
+                original_error=exc,
+            ) from exc
+        return LLMResponse(
+            content=content,
+            model=self._response_model(provider_name),
+            usage=TokenUsage(
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=prompt_tokens + completion_tokens,
+            ),
+            provider=provider_name,
+            latency_ms=latency_ms,
+        )
+
+    def _response_model(self, provider_name: str) -> str:
+        """Return the model to report: ``model_name``, then ``config.model``."""
+        if self.model_name:
+            return self.model_name
+        configured = getattr(getattr(self, "config", None), "model", None)
+        if isinstance(configured, str) and configured.strip():
+            return configured
+        return provider_name
 
     @property
     def model_name(self) -> str | None:

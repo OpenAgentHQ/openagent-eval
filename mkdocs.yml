@@ -162,6 +162,7 @@ nav:
           - OpenRouter: providers/llm/openrouter.md
           - Ollama: providers/llm/ollama.md
           - Mock: providers/llm/mock.md
+          - Adding a provider: providers/adding-provider.md
       - Retrievers:
           - providers/retrievers/index.md
           - Chroma: providers/retrievers/chroma.md

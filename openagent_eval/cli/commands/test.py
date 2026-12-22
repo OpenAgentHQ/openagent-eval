@@ -14,6 +14,7 @@ from openagent_eval import __version__
 from openagent_eval.cicd.models import CICDConfig, EvaluationGate, ThresholdConfig
 from openagent_eval.cicd.plugin import OAEvalPlugin
 from openagent_eval.cicd.thresholds import EvaluationResult, ThresholdEvaluator
+from openagent_eval.cli.context import get_context
 from openagent_eval.exceptions import ConfigurationError
 
 console = Console()
@@ -83,8 +84,7 @@ def test_command(
     """
     from openagent_eval.cli.utils.discovery import get_config_path
 
-    console.print(f"[bold blue]OpenAgent Eval[/bold blue] v{__version__}")
-    console.print("[dim]CI/CD Test Mode[/dim]\n")
+    json_output = json_output or get_context().json_output
 
     # Resolve config path
     try:
@@ -93,14 +93,15 @@ def test_command(
         raise typer.Exit(code=2) from exc
 
     path = resolved_path
-    console.print(f"[dim]Configuration: {path}[/dim]")
-
     thresholds = threshold or []
 
-    if thresholds:
-        console.print(f"[dim]Thresholds: {', '.join(thresholds)}[/dim]")
-
-    console.print()
+    if not json_output:
+        console.print(f"[bold blue]OpenAgent Eval[/bold blue] v{__version__}")
+        console.print("[dim]CI/CD Test Mode[/dim]\n")
+        console.print(f"[dim]Configuration: {path}[/dim]")
+        if thresholds:
+            console.print(f"[dim]Thresholds: {', '.join(thresholds)}[/dim]")
+        console.print()
 
     # Build CICD config
     cicd_config = CICDConfig(
@@ -141,7 +142,7 @@ def test_command(
                 thresholds=[
                     ThresholdConfig(
                         metric=metric_name,
-                        operator=operator_str,  # type: ignore[arg-type]
+                        operator=operator_str,
                         value=value,
                     )
                 ],
@@ -152,10 +153,12 @@ def test_command(
     start_time = time.time()
 
     try:
-        console.print("[bold]Running evaluation...[/bold]")
+        if not json_output:
+            console.print("[bold]Running evaluation...[/bold]")
         result = OAEvalPlugin.run_evaluation(
             config_path=str(path),
             timeout=timeout,
+            fail_on_error=fail_on_error,
         )
         duration = time.time() - start_time
 
@@ -283,4 +286,4 @@ def _output_json(result: EvaluationResult, duration: float) -> None:
         ],
     }
 
-    console.print(json.dumps(output, indent=2))
+    typer.echo(json.dumps(output, indent=2))

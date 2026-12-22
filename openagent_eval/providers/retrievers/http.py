@@ -132,7 +132,10 @@ class HttpRetriever(Retriever):
         self.validate_inputs(query=query, k=k)
 
         if self._method == "GET":
-            params = {self._query_field: query, self._k_field: k}
+            params: dict[str, str | int] | None = {
+                self._query_field: query,
+                self._k_field: k,
+            }
             body: dict[str, Any] | None = None
         else:
             params = None

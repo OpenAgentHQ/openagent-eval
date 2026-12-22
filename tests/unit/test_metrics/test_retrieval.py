@@ -333,6 +333,14 @@ class TestNDCG:
         assert rank2.score == pytest.approx(0.6309297535714575)
         assert rank3.score == pytest.approx(0.5)
 
+    def test_duplicate_hits_keep_their_rank_but_only_score_once(self):
+        result = self.metric.evaluate(
+            retrieved_contexts=["a", " A ", "b"], ground_truth_contexts=["a", "b"]
+        )
+        assert result.metadata["relevant_in_top_k"] == 2
+        assert result.metadata["dcg"] == pytest.approx(1.5)
+        assert result.score == pytest.approx(0.9197207891)
+
     def test_dcg_ndcg_strictly_decreases_with_rank(self):
         """#223: NDCG must strictly decrease as the relevant doc moves down."""
         gt = ["rel"]

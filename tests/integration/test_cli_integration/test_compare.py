@@ -89,3 +89,30 @@ def test_compare_with_metrics_filter(runner: CliRunner, reports_dir: Path) -> No
     )
 
     assert result.exit_code == 0
+    assert "faithfulness" in result.output
+    assert "latency" not in result.output
+
+
+def test_previous_report_and_json_filter(runner, reports_dir):
+    _create_sample_report(reports_dir, "first")
+    path = _create_sample_report(reports_dir, "second")
+    data = json.loads(path.read_text())
+    data["created_at"] = "2026-07-09T00:00:00Z"
+    path.write_text(json.dumps(data))
+    result = runner.invoke(
+        app,
+        [
+            "--json",
+            "compare",
+            "latest",
+            "latest^",
+            "-m",
+            "latency",
+            "-d",
+            str(reports_dir),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    previous = json.loads(result.stdout)["experiment_b"]
+    assert previous["report_id"] == "first"
+    assert previous["metrics"] == {"latency": 0.5}
