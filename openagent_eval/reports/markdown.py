@@ -119,7 +119,7 @@ class MarkdownReport(ReportGenerator):
             sections.append("")
 
         # Example Results
-        if result.results:
+        if config.report.include_examples and result.results:
             sections.append("## Sample Results")
             sections.append("")
             max_examples = min(len(result.results), config.report.max_examples)

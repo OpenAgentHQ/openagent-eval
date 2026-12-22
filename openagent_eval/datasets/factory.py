@@ -56,7 +56,7 @@ def _get_loader(config: DatasetConfig) -> BaseDatasetLoader:
     """
     # Early path validation — fail fast with a helpful message.
     path = Path(config.path)
-    if not path.exists():
+    if not config.is_hub_dataset and not path.exists():
         import os
 
         from openagent_eval.exceptions import DatasetNotFoundError

@@ -105,7 +105,7 @@ def run_command(
 
     path = resolved_path
 
-    if not ctx.quiet:
+    if not ctx.quiet and not ctx.json_output:
         console.print(f"[bold blue]OpenAgent Eval[/bold blue] v{__version__}")
         console.print(f"[dim]Configuration: {path}[/dim]\n")
 
@@ -116,7 +116,10 @@ def run_command(
         console.print(f"[red]Error:[/red] {e.message}")
         raise typer.Exit(code=2) from e
 
-    apply_output_override(config, output)
+    try:
+        apply_output_override(config, output)
+    except ConfigurationError as e:
+        _exit_with_error(e)
 
     # Override metrics if specified
     if metrics:
@@ -124,7 +127,10 @@ def run_command(
 
     # Dry-run mode
     if dry_run:
-        _run_dry_run(config, path)
+        try:
+            _run_dry_run(config, path)
+        except ConfigurationError as e:
+            _exit_with_error(e)
         return
 
     if config.variants:
@@ -143,7 +149,7 @@ def run_command(
         return
 
     # Show evaluation plan if verbose
-    if ctx.verbose:
+    if ctx.verbose and not ctx.json_output:
         _show_evaluation_plan(config)
 
     # Run evaluation with progress
@@ -156,7 +162,7 @@ def run_command(
         TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
         TimeElapsedColumn(),
         console=console,
-        disable=ctx.quiet,
+        disable=ctx.quiet or ctx.json_output,
     ) as progress:
         task = progress.add_task("Loading dataset...", total=None)
         try:
@@ -191,7 +197,9 @@ def run_command(
             ext = {"markdown": ".md", "html": ".html", "json": ".json"}.get(
                 format_name, ".txt"
             )
-            format_file = output_dir / f"{report_path.stem}{ext}"
+            # Limited JSON exports must not overwrite the full history record.
+            export_dir = output_dir / "exports" if format_name == "json" else output_dir
+            format_file = export_dir / f"{report_path.stem}{ext}"
             generator.generate_to_file(report, format_file)
 
         progress.update(task, description="Complete!")
@@ -199,7 +207,7 @@ def run_command(
     elapsed = time.time() - start_time
 
     if ctx.json_output:
-        _output_json_result(report, report_path, elapsed)
+        _output_json_result(report, report_path, elapsed, format_file)
     else:
         display_run_result(
             report, format_name, report_path, output_dir, verbose, format_file
@@ -312,20 +320,16 @@ def _run_dry_run(config: Config, config_path: Path) -> None:
 
     # Try to load dataset
     console.print("\n[bold]Dataset:[/bold]")
-    try:
-        dataset_items = load_dataset_for_run(config)
-        console.print(f"  [green]OK[/green] Loaded {len(dataset_items)} items")
+    dataset_items = load_dataset_for_run(config)
+    console.print(f"  [green]OK[/green] Loaded {len(dataset_items)} items")
 
-        # Show sample
-        if dataset_items:
-            console.print("\n  [dim]Sample item:[/dim]")
-            sample = dataset_items[0]
-            for key, value in list(sample.items())[:3]:
-                if isinstance(value, str) and len(value) > 50:
-                    value = value[:50] + "..."
-                console.print(f"    [dim]{key}: {value}[/dim]")
-    except Exception as e:
-        console.print(f"  [red]Error:[/red] {e}")
+    if dataset_items:
+        console.print("\n  [dim]Sample item:[/dim]")
+        sample = dataset_items[0]
+        for key, value in list(sample.items())[:3]:
+            if isinstance(value, str) and len(value) > 50:
+                value = value[:50] + "..."
+            console.print(f"    [dim]{key}: {value}[/dim]")
 
     # Show warnings
     console.print("\n[bold]Warnings:[/bold]")
@@ -358,13 +362,16 @@ def _show_evaluation_plan(config: Config) -> None:
     console.print("")
 
 
-def _output_json_result(report: object, report_path: Path, elapsed: float) -> None:
+def _output_json_result(
+    report: object, report_path: Path, elapsed: float, format_file: Path | None = None
+) -> None:
     """Output result as JSON.
 
     Args:
         report: Evaluation report.
         report_path: Path to saved report.
         elapsed: Elapsed time in seconds.
+        format_file: Optional rendered export.
     """
     import json
 
@@ -377,4 +384,6 @@ def _output_json_result(report: object, report_path: Path, elapsed: float) -> No
     if hasattr(report, "summary"):
         result["summary"] = report.summary
 
-    console.print(json.dumps(result, indent=2))
+    if format_file is not None:
+        result["export_path"] = str(format_file)
+    typer.echo(json.dumps(result, indent=2))

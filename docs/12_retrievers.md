@@ -110,7 +110,7 @@ scores through the shared helpers in `providers/retrievers/_scoring.py`
 ## Built-in retrievers
 
 ### `memory` — in-memory vector store (recommended for local eval)
-- **Install:** none (uses NumPy, already a dependency)
+- **Install:** `pip install numpy` (also included in `openagent-eval[corpus]`)
 - **Embedder:** required
 - Indexes documents from `settings.documents` or `settings.documents_path`
   (JSON list or JSONL) and ranks by cosine similarity.
