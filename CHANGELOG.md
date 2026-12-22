@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+---
+
+## [1.0.0] - 2026-12-22
+
 ### Added
 
 - Add maintained per-model pricing, the `cost_estimate` metric, and cost totals across evaluation reports. Items whose model has no price, or whose provider returned no token usage, are counted as unpriced instead of $0. (#348) (@Muzaqil555) (@himanshu231204)
@@ -637,7 +641,8 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ## Links
 
-[Unreleased]: https://github.com/openagenthq/openagent-eval/compare/v0.4.11...HEAD
+[Unreleased]: https://github.com/openagenthq/openagent-eval/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/openagenthq/openagent-eval/compare/v0.4.11...v1.0.0
 [0.4.11]: https://github.com/openagenthq/openagent-eval/compare/v0.4.10...v0.4.11
 [0.4.10]: https://github.com/openagenthq/openagent-eval/compare/v0.4.9...v0.4.10
 [0.4.9]: https://github.com/openagenthq/openagent-eval/compare/v0.4.8...v0.4.9
