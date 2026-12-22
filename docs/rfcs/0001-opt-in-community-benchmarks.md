@@ -1,10 +1,10 @@
 # RFC 0001: Opt-in community benchmark submissions
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Authors:** OpenAgent Eval contributors
 - **Created:** 2026-11-13
-- **Discussion:** OpenAgent Eval issue proposing community benchmark submissions
-- **Decision:** Pending maintainer and community review
+- **Discussion:** Issue #358
+- **Decision:** Accepted by the maintainer on 2026-12-22. Implementation is tracked in #438.
 
 ## Summary
 
@@ -113,3 +113,12 @@ Maintainers should record one of the following in this document after discussion
 - **Revised:** update this RFC and continue discussion before creating implementation work.
 
 Until a decision is recorded, the feature remains a proposal and no telemetry or submission code should be added.
+
+## Decision record
+
+**Accepted** on 2026-12-22 by the maintainer, in #358.
+
+The policy in this RFC is approved: submissions are opt-in for each report, aggregate-only, built from a default-deny allowlist, previewable offline, and sent to a destination separate from this repository. Nothing in `oaeval run` gains network behaviour.
+
+The open questions above are not yet answered. #438 tracks the implementation and lists them as decisions to record before the first implementation pull request: the destination and who operates it, the final schema, the minimum sample count and rounding, and the retention policy. Until those are recorded there, no submission code should be merged.
+
