@@ -6,6 +6,8 @@ producing a DiagnosisReport with actionable recommendations.
 
 from __future__ import annotations
 
+import math
+
 from openagent_eval.diagnosis.blame import BlameAttribution
 from openagent_eval.diagnosis.chunking import ChunkingQualityAnalyzer
 from openagent_eval.diagnosis.models import (
@@ -235,6 +237,9 @@ class DiagnosisAnalyzer:
                 val = float(value)
             except (TypeError, ValueError):
                 continue
+            # A NaN or infinite score is corrupt, so treat it like a missing one.
+            if not math.isfinite(val):
+                continue
             if key in retrieval_keys:
                 retrieval_scores[key] = val
             else:
@@ -254,7 +259,7 @@ class DiagnosisAnalyzer:
             context_count=len(contexts),
             context_lengths=[len(c) for c in contexts],
             answer_length=len(str(item.get("answer", ""))),
-            latency_ms=metadata.get("latency_ms"),
+            latency_ms=_finite_number(metadata.get("latency_ms")),
         )
 
     def _extract_validated_contexts(
@@ -301,3 +306,11 @@ class DiagnosisAnalyzer:
                 break
 
         return recommendations
+
+
+def _finite_number(value: object) -> float | None:
+    """A saved number as a float, or None if it isn't a finite number."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None

@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- Add tests for how `DiagnosisAnalyzer` handles malformed saved report items: non-dict `metadata` and `metrics`, non-numeric and non-finite scores, non-numeric latency, non-list and non-string contexts, and unknown blame targets. NaN or infinite scores and non-numeric `latency_ms` values are now ignored like missing ones. `diagnosis/analyzer.py` is now fully covered. (#432) (@himanshu231204)
 - Add `oaeval benchmark preview` and `oaeval benchmark submit` for opt-in community benchmarks (RFC 0001). `preview` prints the exact aggregate-only payload offline; `submit` shows the destination and payload, says the entry will be public, asks for confirmation (default no, `--yes` for one command only) and opens a pre-filled issue in `OpenAgentHQ/openagent-eval-benchmarks`, with no network request from the tool; GitHub receives the payload when the form loads and publishes it once the issue is filed. The payload is built from a schema v1 allowlist, needs at least 10 successful evaluations and the full saved report (limited JSON exports are rejected), and rounds metric means to 2 places. Guide in `docs/benchmarks.md`. (#438) (@himanshu231204)
 - Add tests for dataset factory format dispatch, file errors, `limit` and the repeatable `shuffle`. (#434) (@dantebo3010) (@himanshu231204)
 - Add tests for the Jaccard score and reported method when `semantic_similarity` falls back to word overlap. (#429) (@TraceAndTinker)
