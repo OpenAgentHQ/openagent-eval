@@ -8,6 +8,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import pytest
+from loguru import logger
 
 from openagent_eval.metrics.generation.llm_judge import (
     FAITHFULNESS_CRITERIA,
@@ -354,6 +355,63 @@ class TestLLMJudgeMetric:
         metric = LLMJudgeMetric(provider=self.mock_provider)
         score = metric._parse_score('{"score": "high"}')
         assert score == 0.5
+
+    @pytest.mark.parametrize(
+        "response",
+        [
+            '{"score": "NaN"}',
+            '{"score": "Infinity"}',
+            '{"score": "-Infinity"}',
+            '{"score": NaN}',
+        ],
+    )
+    def test_llm_judge_parse_score_non_finite_json_value(self, response: str) -> None:
+        """Non-finite scores should use the same fallback as other invalid values."""
+        metric = LLMJudgeMetric(provider=self.mock_provider)
+        score = metric._parse_score(response)
+        assert score == 0.5
+
+    def test_llm_judge_parse_score_nan_falls_back_to_labeled(self) -> None:
+        """Use the labeled score when the JSON score is NaN."""
+        metric = LLMJudgeMetric(provider=self.mock_provider)
+        score = metric._parse_score('{"score": "NaN"}\n\nScore: 0.85')
+        assert score == 0.85
+
+    @pytest.mark.parametrize(
+        ("response", "expected"),
+        [
+            ('{"score": "-Infinity"} Score: 0.85e-1', 0.085),
+            ("Score: 8.5e-1", 0.85),
+            ("Score: 8.5e-2", 0.085),
+        ],
+    )
+    def test_llm_judge_parse_labeled_score_in_scientific_notation(
+        self, response: str, expected: float
+    ) -> None:
+        """Read the full exponent of a labeled score."""
+        metric = LLMJudgeMetric(provider=self.mock_provider)
+        assert metric._parse_score(response) == expected
+
+    def test_llm_judge_labeled_score_overflow_warns_once(self) -> None:
+        """An overflowing score should produce only the default-score warning."""
+        metric = LLMJudgeMetric(provider=self.mock_provider)
+        messages: list[str] = []
+        handler_id = logger.add(
+            messages.append,
+            format="{message}",
+            filter=lambda record: (
+                record["name"] == LLMJudgeMetric.__module__
+                and record["level"].name == "WARNING"
+            ),
+        )
+        try:
+            score = metric._parse_score("Score: 1e400")
+        finally:
+            logger.remove(handler_id)
+
+        assert score == 0.5
+        assert len(messages) == 1
+        assert "using default" in messages[0]
 
     def test_llm_judge_parse_score_malformed_json_falls_back(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
