@@ -77,8 +77,10 @@ def get_llm_provider(config: LLMConfig) -> LLMProvider:
             fails validation, or two installed plugins share the name.
     """
     key = (config.provider or "").lower().strip()
-    provider_cls = _llm_provider_class(key)
-    return provider_cls(config=config)
+    # LLMProvider declares no constructor; every provider takes ``config=``.
+    provider_cls: Any = _llm_provider_class(key)
+    provider: LLMProvider = provider_cls(config=config)
+    return provider
 
 
 def _llm_provider_class(key: str) -> type[LLMProvider]:
