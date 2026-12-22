@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- The lockfile now pins `diskcache` 5.6.4, which fixes GHSA-w8v5-vhqr-4h9v (CVE-2025-69872). (@himanshu231204)
 - Honor configured CI gates and failed-item policy, and cancel timed-out evaluations when the caller already has an active event loop. (@himanshu231204)
 - The lockfile now pins `transformers` 5.25.0, which fixes GHSA-p9cj-vqc4-6qf6 (CVE-2026-145808). A uv override lifts `deepeval`'s `click<8.4` cap so the upgrade doesn't pull `deepeval`, `anthropic` and `google-genai` back several major versions. (@himanshu231204)
 - Exception constructors now accept string-keyed mappings for `details`, including `dict[str, str]`, and no longer modify the caller's dictionary. (#344) (@TraceAndTinker)
