@@ -10,7 +10,7 @@ OpenAgent Eval is designed to evolve over time. This roadmap outlines planned fe
 
 **Focus:** RAG Evaluation Core
 
-### Current (v0.3.0)
+### Current (v1.0.0)
 
 - ✅ RAG evaluation pipeline
 - ✅ Retrieval metrics (precision, recall, MRR, NDCG, hit rate)
@@ -31,13 +31,13 @@ OpenAgent Eval is designed to evolve over time. This roadmap outlines planned fe
 - ✅ 11 retriever providers (Chroma, Qdrant, Pinecone, Weaviate, FAISS, pgvector, Elasticsearch, BM25, HTTP, Memory, Mock)
 - ✅ Embedder abstraction (Sentence Transformers, Mock)
 - ✅ PDF dataset loader
+- ✅ Generic LLM-as-Judge for custom criteria
+- ✅ Pytest plugin for RAG evaluation
+- ✅ Threshold-based test gating
+- ✅ GitHub Actions workflow example
 
-### Planned (v1.0 stable)
+### Planned (v1.x)
 
-- [ ] Generic LLM-as-Judge for custom criteria
-- [ ] Pytest plugin for RAG evaluation
-- [ ] Threshold-based test gating
-- [ ] GitHub Actions workflow example
 - [ ] Additional LLM providers
 - [ ] More retrieval metrics
 - [ ] Streaming support
