@@ -101,6 +101,7 @@ class Pipeline:
         self._cache: ResponseCache | None = (
             build_response_cache(config) if config.cache else None
         )
+        self._cache_write_warned = False
         self._rate_limiter = self._resolve_rate_limiter()
 
     # ------------------------------------------------------------------ #
@@ -389,7 +390,11 @@ class Pipeline:
                     settings=settings,
                 )
             except (CacheError, OSError, ValueError, TypeError) as exc:
-                logger.warning(
+                # Warn once per run; a broken cache would otherwise log per item.
+                level = logging.DEBUG if self._cache_write_warned else logging.WARNING
+                self._cache_write_warned = True
+                logger.log(
+                    level,
                     "Could not write response cache in %s (%s)",
                     cache.describe(),
                     type(exc).__name__,

@@ -5,6 +5,9 @@ from __future__ import annotations
 import builtins
 import json
 import logging
+import socket
+import threading
+import time
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -13,6 +16,8 @@ from pydantic import ValidationError
 from openagent_eval.config.models import Config, DatasetConfig, LLMConfig
 from openagent_eval.core.cache import (
     CACHE_URL_ENV_VAR,
+    REDIS_CONNECT_TIMEOUT_SECONDS,
+    REDIS_SOCKET_TIMEOUT_SECONDS,
     CacheBackend,
     DiskCacheBackend,
     RedisCacheBackend,
@@ -23,6 +28,7 @@ from openagent_eval.exceptions import CacheError, ConfigurationError
 from openagent_eval.providers.models import TokenUsage
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
 fakeredis = pytest.importorskip("fakeredis")
@@ -61,16 +67,53 @@ class _MemoryBackend(CacheBackend):
 
 
 class _BrokenRedis:
-    """A client whose every call fails like an unreachable server."""
+    """A client whose every call fails with *error*, counting the calls."""
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error or redis.exceptions.ConnectionError("connection refused")
+        self.calls = 0
+
+    def _fail(self) -> Any:
+        self.calls += 1
+        raise self.error
 
     def get(self, name: str) -> Any:
-        raise redis.exceptions.ConnectionError("connection refused")
+        return self._fail()
 
     def set(self, name: str, value: str, ex: int | None = None) -> Any:
-        raise redis.exceptions.ConnectionError("connection refused")
+        return self._fail()
 
     def scan_iter(self, match: str) -> Any:
-        raise redis.exceptions.ConnectionError("connection refused")
+        return self._fail()
+
+
+@pytest.fixture
+def silent_server() -> Iterator[int]:
+    """A TCP server that accepts connections and never replies."""
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(8)
+    accepted: list[socket.socket] = []
+
+    def accept() -> None:
+        while True:
+            try:
+                conn, _ = server.accept()
+            except OSError:
+                return
+            accepted.append(conn)
+
+    threading.Thread(target=accept, daemon=True).start()
+    try:
+        yield server.getsockname()[1]
+    finally:
+        server.close()
+        for conn in accepted:
+            conn.close()
+
+
+def _warnings(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [r for r in caplog.records if r.levelno == logging.WARNING]
 
 
 class TestResponseCacheWithBackends:
@@ -149,29 +192,149 @@ class TestRedisCacheBackend:
         assert client.get(f"{backend.prefix}notes") == b"keep"
         assert client.get("unrelated") == b"keep"
 
-    def test_unreachable_server_reads_as_miss_and_warns_once(
+    @pytest.mark.parametrize(
+        "error",
+        [
+            redis.exceptions.ConnectionError("connection refused"),
+            redis.exceptions.TimeoutError("timed out"),
+            OSError("network unreachable"),
+        ],
+    )
+    def test_unreachable_server_turns_the_backend_off_and_warns_once(
+        self, error: Exception, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        client = _BrokenRedis(error)
+        backend = RedisCacheBackend(client=client)
+
+        with caplog.at_level(logging.DEBUG, logger="openagent_eval.core.cache"):
+            assert backend.get(KEY) is None
+            assert backend.get(KEY) is None
+            backend.set(KEY, {"content": "x"})
+            assert backend.clear() == 0
+
+        assert client.calls == 1
+        assert backend.available is False
+        warnings = _warnings(caplog)
+        assert len(warnings) == 1
+        assert "caching is off for the rest of this run" in warnings[0].getMessage()
+
+    def test_first_failed_write_turns_the_backend_off_without_raising(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        backend = RedisCacheBackend(client=_BrokenRedis())
+        client = _BrokenRedis()
+        backend = RedisCacheBackend(client=client)
 
         with caplog.at_level(logging.WARNING, logger="openagent_eval.core.cache"):
+            backend.set(KEY, {"content": "x"})
+            backend.set(KEY, {"content": "y"})
             assert backend.get(KEY) is None
-            assert backend.get(KEY) is None
 
-        warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
-        assert len(warnings) == 1
-        assert "calling the provider instead" in warnings[0].getMessage()
+        assert client.calls == 1
+        assert len(_warnings(caplog)) == 1
 
-    def test_write_and_clear_failures_raise_cache_error(self) -> None:
-        backend = RedisCacheBackend(client=_BrokenRedis())
+    def test_failed_clear_raises_and_turns_the_backend_off(self) -> None:
+        client = _BrokenRedis()
+        backend = RedisCacheBackend(client=client)
 
+        with pytest.raises(CacheError) as clear_error:
+            backend.clear()
+        assert clear_error.value.details["original_error"] == "ConnectionError"
+        assert backend.available is False
+        assert backend.clear() == 0
+        assert client.calls == 1
+
+    def test_server_errors_raise_cache_error_and_keep_the_backend_on(self) -> None:
+        client = _BrokenRedis(redis.exceptions.ResponseError("READONLY replica"))
+        backend = RedisCacheBackend(client=client)
+
+        assert backend.get(KEY) is None
         with pytest.raises(CacheError) as write_error:
             backend.set(KEY, {"content": "x"})
         assert write_error.value.backend == "redis"
-        assert write_error.value.details["original_error"] == "ConnectionError"
-
+        assert write_error.value.details["original_error"] == "ResponseError"
         with pytest.raises(CacheError):
             backend.clear()
+        assert backend.available is True
+        assert client.calls == 3
+
+    def test_client_is_built_with_timeouts(self) -> None:
+        backend = RedisCacheBackend("redis://cache.internal:6380/2")
+        kwargs = backend._client.get_connection_kwargs()
+
+        assert kwargs["socket_connect_timeout"] == REDIS_CONNECT_TIMEOUT_SECONDS
+        assert kwargs["socket_timeout"] == REDIS_SOCKET_TIMEOUT_SECONDS
+        assert REDIS_CONNECT_TIMEOUT_SECONDS == REDIS_SOCKET_TIMEOUT_SECONDS == 2.0
+
+    def test_silent_server_costs_one_timeout_then_is_skipped(
+        self,
+        silent_server: int,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        monkeypatch.setattr(
+            "openagent_eval.core.cache.REDIS_SOCKET_TIMEOUT_SECONDS", 0.3
+        )
+        backend = RedisCacheBackend(f"redis://127.0.0.1:{silent_server}/0")
+
+        start = time.perf_counter()
+        with caplog.at_level(logging.WARNING, logger="openagent_eval.core.cache"):
+            assert backend.get(KEY) is None
+            for _ in range(5):
+                assert backend.get(KEY) is None
+                backend.set(KEY, {"content": "x"})
+            assert backend.clear() == 0
+        elapsed = time.perf_counter() - start
+
+        assert backend.available is False
+        assert elapsed < 2.0
+        warnings = _warnings(caplog)
+        assert len(warnings) == 1
+        assert "TimeoutError" in warnings[0].getMessage()
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "redis://cache.internal:notaport/0",
+            "redis://cache.internal:99999/0",
+            "http://cache.internal/0",
+            "cache.internal:6379",
+        ],
+    )
+    @pytest.mark.parametrize("injected", [True, False])
+    def test_malformed_url_is_a_configuration_error(
+        self, url: str, injected: bool
+    ) -> None:
+        client = fakeredis.FakeRedis() if injected else None
+
+        with pytest.raises(ConfigurationError, match="Invalid cache_url") as error:
+            RedisCacheBackend(url, client=client)
+        assert error.value.field == "cache_url"
+
+    def test_malformed_url_error_hides_credentials(self) -> None:
+        with pytest.raises(ConfigurationError) as error:
+            RedisCacheBackend("redis://admin:s3cret@cache.internal:notaport/0")
+
+        assert "s3cret" not in str(error.value)
+
+    def test_describe_rejects_a_malformed_url(self) -> None:
+        backend = RedisCacheBackend(client=fakeredis.FakeRedis())
+        backend._url = "redis://cache.internal:notaport/0"
+
+        with pytest.raises(ConfigurationError, match="Invalid cache_url"):
+            backend.describe()
+
+    @pytest.mark.parametrize(
+        ("url", "expected"),
+        [
+            ("unix:///tmp/redis.sock?db=0", "unix:///tmp/redis.sock"),
+            ("redis://[::1]:6379/0", "redis://[::1]:6379/0"),
+            ("rediss://cache.internal/1", "rediss://cache.internal/1"),
+        ],
+    )
+    def test_describe_formats_other_url_forms(self, url: str, expected: str) -> None:
+        backend = RedisCacheBackend(url, client=fakeredis.FakeRedis())
+
+        assert backend.describe() == expected
 
     def test_describe_hides_credentials(self) -> None:
         backend = RedisCacheBackend(
@@ -243,6 +406,14 @@ class TestBuildResponseCache:
         build_response_cache(_config(cache_backend="redis"))
 
         assert seen == ["redis://from-env:6379/0", "redis://localhost:6379/0"]
+
+    def test_malformed_env_url_is_a_configuration_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv(CACHE_URL_ENV_VAR, "http://from-env/0")
+
+        with pytest.raises(ConfigurationError, match="unsupported scheme 'http'"):
+            build_response_cache(_config(cache_backend="redis"))
 
 
 class TestCacheConfig:

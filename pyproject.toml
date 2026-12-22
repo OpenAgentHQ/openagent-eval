@@ -176,6 +176,7 @@ exclude_lines = [
 
 [dependency-groups]
 dev = [
+    "fakeredis>=2.20.0",
     "mypy>=2.2.0",
     "openai>=1.0.0",
     "pypdf>=4.0.0",

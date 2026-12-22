@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -166,6 +167,27 @@ async def test_cache_write_failure_preserves_provider_response(tmp_path: Path) -
     assert result.results[0].answer == "answer-1"
     assert result.results[0].metadata["total_tokens"] == 150
     assert result.results[0].metadata["latency_ms"] == 25.0
+
+
+async def test_cache_write_failures_warn_once_per_run(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    cache_path = tmp_path / "regular-file"
+    cache_path.touch()
+    pipeline = _pipeline(cache_path, _CountingStubLLM(delay_seconds=0))
+
+    with caplog.at_level(logging.DEBUG, logger="openagent_eval.core.pipeline"):
+        result = await pipeline.execute([{"question": f"q{i}"} for i in range(3)])
+
+    assert result.errors == []
+    writes = [
+        r for r in caplog.records if "Could not write response cache" in r.getMessage()
+    ]
+    assert [r.levelno for r in writes] == [
+        logging.WARNING,
+        logging.DEBUG,
+        logging.DEBUG,
+    ]
 
 
 async def test_cache_distinguishes_mock_answers_for_same_question(

@@ -322,4 +322,4 @@ cache_backend: redis
 cache_ttl: 604800  # one week
 ```
 
-If Redis can't be reached, reads count as cache misses and the run calls the provider as usual. A failed write is logged and doesn't change the result.
+Connecting to Redis and each command time out after 2 seconds. If Redis can't be reached or doesn't answer, the run logs one warning, turns the cache off for the rest of the run and calls the provider as usual, so an outage costs one timeout rather than one per item. A failed write is logged once and doesn't change the result. A malformed `cache_url` or `OAEVAL_CACHE_URL` stops the run with a configuration error before it starts.

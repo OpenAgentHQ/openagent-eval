@@ -18,7 +18,7 @@ import tempfile
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 from openagent_eval.exceptions import CacheError, ConfigurationError
 from openagent_eval.providers.models import TokenUsage
@@ -31,6 +31,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_CACHE_DIR = ".cache/openagent_eval"
 DEFAULT_REDIS_URL = "redis://localhost:6379/0"
 CACHE_URL_ENV_VAR = "OAEVAL_CACHE_URL"
+REDIS_CONNECT_TIMEOUT_SECONDS = 2.0
+REDIS_SOCKET_TIMEOUT_SECONDS = 2.0
+_REDIS_URL_SCHEMES = ("redis", "rediss", "unix")
 _KEY_PATTERN = re.compile(r"[0-9a-f]{64}")
 
 
@@ -121,8 +124,11 @@ class RedisCacheBackend(CacheBackend):
     """Entries stored in Redis, so a team or CI fleet can share one cache.
 
     Needs the ``redis`` extra (``pip install 'openagent-eval[redis]'``).
-    Connection errors on read are treated as misses, so an unreachable
-    Redis slows a run down but never fails it.
+    Connecting and each command time out after two seconds. The first
+    connection error or timeout turns the backend off for the rest of the
+    run: it logs one warning, and from then on reads are misses and writes
+    and clears do nothing. An unreachable Redis therefore costs one timeout,
+    not one per item, and never fails the run.
     """
 
     name: ClassVar[str] = "redis"
@@ -145,16 +151,19 @@ class RedisCacheBackend(CacheBackend):
             client: An already-built Redis client (used by tests).
 
         Raises:
-            ConfigurationError: If the ``redis`` package isn't installed.
+            ConfigurationError: If *url* is malformed or the ``redis``
+                package isn't installed.
         """
+        _check_redis_url(url)
         self.prefix = prefix
         self.ttl_seconds = ttl_seconds
         self._url = url
         self._read_error_logged = False
+        self._available = True
         if client is None:
             client = self._connect(url)
         self._client = client
-        self._errors = self._error_types()
+        self._errors, self._connection_errors = self._error_types()
 
     @staticmethod
     def _connect(url: str) -> Any:
@@ -166,22 +175,57 @@ class RedisCacheBackend(CacheBackend):
                 "pip install 'openagent-eval[redis]'.",
                 field="cache_backend",
             ) from exc
-        return redis.Redis.from_url(url)
+        try:
+            return redis.Redis.from_url(
+                url,
+                socket_connect_timeout=REDIS_CONNECT_TIMEOUT_SECONDS,
+                socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
+            )
+        except ValueError as exc:
+            raise _bad_url_error(str(exc)) from exc
 
     @staticmethod
-    def _error_types() -> tuple[type[Exception], ...]:
+    def _error_types() -> tuple[
+        tuple[type[Exception], ...], tuple[type[Exception], ...]
+    ]:
+        """Return (all client errors, errors that mean the server is unreachable)."""
         try:
+            from redis.exceptions import ConnectionError as RedisConnectionError
             from redis.exceptions import RedisError
+            from redis.exceptions import TimeoutError as RedisTimeoutError
         except ImportError:  # an injected client without redis installed
-            return (OSError,)
-        return (RedisError, OSError)
+            return (OSError,), (OSError,)
+        unreachable = (RedisConnectionError, RedisTimeoutError, OSError)
+        return (RedisError, OSError), unreachable
+
+    @property
+    def available(self) -> bool:
+        """``False`` once a connection error or timeout turned the backend off."""
+        return self._available
+
+    def _disable(self, exc: Exception) -> None:
+        """Turn the backend off for the rest of the run, warning once."""
+        if not self._available:
+            return
+        self._available = False
+        logger.warning(
+            "Response cache at %s is unreachable (%s); caching is off for the "
+            "rest of this run",
+            self.describe(),
+            type(exc).__name__,
+        )
 
     def _name(self, key: str) -> str:
         return f"{self.prefix}{key}"
 
     def get(self, key: str) -> dict[str, Any] | None:
+        if not self._available:
+            return None
         try:
             raw = self._client.get(self._name(key))
+        except self._connection_errors as exc:
+            self._disable(exc)
+            return None
         except self._errors as exc:
             self._log_read_error(exc)
             return None
@@ -205,9 +249,13 @@ class RedisCacheBackend(CacheBackend):
         )
 
     def set(self, key: str, entry: dict[str, Any]) -> None:
+        if not self._available:
+            return
         serialized = json.dumps(entry, ensure_ascii=False)
         try:
             self._client.set(self._name(key), serialized, ex=self.ttl_seconds)
+        except self._connection_errors as exc:
+            self._disable(exc)
         except self._errors as exc:
             raise CacheError(
                 f"Could not write the response cache to {self.describe()}",
@@ -216,6 +264,14 @@ class RedisCacheBackend(CacheBackend):
             ) from exc
 
     def clear(self) -> int:
+        """Delete this cache's entries; returns 0 once the backend is off.
+
+        Raises:
+            CacheError: If Redis fails while clearing. A connection error or
+                timeout also turns the backend off.
+        """
+        if not self._available:
+            return 0
         removed = 0
         try:
             for name in self._client.scan_iter(match=f"{self.prefix}*"):
@@ -224,6 +280,8 @@ class RedisCacheBackend(CacheBackend):
                     continue
                 removed += int(self._client.delete(name))
         except self._errors as exc:
+            if isinstance(exc, self._connection_errors):
+                self._disable(exc)
             raise CacheError(
                 f"Could not clear the response cache in {self.describe()}",
                 backend=self.name,
@@ -232,11 +290,42 @@ class RedisCacheBackend(CacheBackend):
         return removed
 
     def describe(self) -> str:
-        """Return the Redis URL without any username or password."""
-        parts = urlsplit(self._url)
+        """Return the Redis URL without any username, password or query.
+
+        Raises:
+            ConfigurationError: If the URL is malformed.
+        """
+        parts = _check_redis_url(self._url)
+        if parts.scheme == "unix":
+            return f"unix://{parts.path}"
         host = parts.hostname or "localhost"
+        if ":" in host:  # IPv6 literal
+            host = f"[{host}]"
         port = f":{parts.port}" if parts.port else ""
         return f"{parts.scheme}://{host}{port}{parts.path}"
+
+
+def _bad_url_error(reason: str) -> ConfigurationError:
+    return ConfigurationError(
+        f"Invalid cache_url for cache_backend 'redis': {reason}. Use a URL like "
+        f"{DEFAULT_REDIS_URL!r} (schemes: {', '.join(_REDIS_URL_SCHEMES)}).",
+        field="cache_url",
+    )
+
+
+def _check_redis_url(url: str) -> SplitResult:
+    """Split *url*, raising ``ConfigurationError`` if Redis can't use it.
+
+    The error never repeats the URL, which may hold a password.
+    """
+    try:
+        parts = urlsplit(url)
+        parts.port  # noqa: B018 - raises ValueError for a non-numeric port
+    except ValueError as exc:
+        raise _bad_url_error(str(exc)) from exc
+    if parts.scheme not in _REDIS_URL_SCHEMES:
+        raise _bad_url_error(f"unsupported scheme {parts.scheme!r}")
+    return parts
 
 
 class ResponseCache:

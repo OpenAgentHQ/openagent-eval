@@ -2951,6 +2951,7 @@ weaviate = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "fakeredis" },
     { name = "mypy" },
     { name = "openai" },
     { name = "pypdf" },
@@ -3011,6 +3012,7 @@ provides-extras = ["dev", "evaluation", "corpus", "nli", "datasets", "pdf", "pro
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "fakeredis", specifier = ">=2.20.0" },
     { name = "mypy", specifier = ">=2.2.0" },
     { name = "openai", specifier = ">=1.0.0" },
     { name = "pypdf", specifier = ">=4.0.0" },
