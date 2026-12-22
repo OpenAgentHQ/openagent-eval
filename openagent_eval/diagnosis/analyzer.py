@@ -16,6 +16,11 @@ from openagent_eval.diagnosis.models import (
     DiagnosisReport,
     FailureInstance,
 )
+from openagent_eval.diagnosis.trajectory import (
+    TrajectoryBlame,
+    extract_trace,
+    has_trace,
+)
 
 # ---------------------------------------------------------------------------
 # Recommendation templates
@@ -42,6 +47,13 @@ _RECOMMENDATIONS: dict[BlameTarget, list[str]] = {
         "Consider using overlapping chunks to preserve context.",
         "Check if metadata is preserved across chunks.",
         "Test different chunk sizes to find the optimal balance.",
+    ],
+    BlameTarget.TOOL_CALL: [
+        "Open the first failing step: the agent's later steps usually follow from it.",
+        "Check the tool descriptions and argument schemas the agent is given.",
+        "Add an example of the expected tool sequence to the agent's instructions.",
+        "Check that tools return errors the agent can act on.",
+        "If the agent loops, lower max_steps or add a stopping rule.",
     ],
     BlameTarget.DATASET: [
         "Validate the dataset format and required fields.",
@@ -79,6 +91,7 @@ class DiagnosisAnalyzer:
             max_recommendations: Maximum number of recommendations to generate.
         """
         self._blamer = BlameAttribution()
+        self._trajectory_blamer = TrajectoryBlame()
         self._chunking_analyzer = ChunkingQualityAnalyzer()
         self._blame_threshold = blame_threshold
         self._max_recommendations = max_recommendations
@@ -108,8 +121,12 @@ class DiagnosisAnalyzer:
             contexts = self._extract_validated_contexts(item)
             question = scores.question
 
-            # Run blame attribution
-            blame_result: BlameResult = self._blamer.analyze(scores)
+            # Run blame attribution: agent items are checked step by step.
+            blame_result: BlameResult = (
+                self._analyze_trace(item, scores)
+                if has_trace(item)
+                else self._blamer.analyze(scores)
+            )
 
             # Collect failures above threshold
             for failure in blame_result.failure_modes:
@@ -156,6 +173,38 @@ class DiagnosisAnalyzer:
     # ------------------------------------------------------------------
     # Private helpers
     # ------------------------------------------------------------------
+
+    def _analyze_trace(
+        self, item: dict[str, object], scores: ComponentScores
+    ) -> BlameResult:
+        """Blame an agent item: its first wrong step, else its answer.
+
+        A wrong tool call comes before the answer and usually explains it, so
+        a trajectory failure is blamed first. Retrieval and chunking checks
+        only run when the item retrieved contexts. An item without contexts
+        or expected calls to compare with, whose trajectory shows no tool error
+        or step limit and whose answer checks find nothing, is reported as
+        ``unknown``: neither counted as a verified match nor blamed on
+        retrieval.
+        """
+        trace = extract_trace(item)
+        trajectory_result = self._trajectory_blamer.analyze(scores.question, trace)
+        other = (
+            self._blamer.analyze(scores).failure_modes
+            if scores.context_count > 0
+            else self._blamer.analyze_answer(scores)
+        )
+        if trajectory_result.target == BlameTarget.TOOL_CALL:
+            trajectory_result.failure_modes.extend(other)
+            return trajectory_result
+        if not other and not trace.has_expected and scores.context_count == 0:
+            return BlameResult(
+                target=BlameTarget.UNKNOWN,
+                confidence=0.0,
+                reason="No expected tool calls to compare with, so the agent's "
+                "tool calls could not be checked.",
+            )
+        return self._blamer.blame_for(scores, other)
 
     def _extract_scores(self, item: dict[str, object]) -> ComponentScores:
         """Extract ComponentScores from an evaluation result dict."""

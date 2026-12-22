@@ -71,6 +71,37 @@ class BlameAttribution:
         # --- Determine primary blame ---
         return self._determine_blame(scores, failures, question)
 
+    def analyze_answer(self, scores: ComponentScores) -> list[FailureInstance]:
+        """Check only the generated answer, for items with no retrieval step."""
+        failures = self._analyze_generation(scores, scores.question)
+        relevancy = scores.generation_scores.get("answer_relevancy", 1.0)
+        # The context-gated short-answer check above can't fire without
+        # contexts, so check short answers here, still only when relevancy is
+        # low: "42" or "Paris" alone is not a failure (issue #66).
+        if (
+            scores.context_count == 0
+            and scores.answer_length < ANSWER_TOO_SHORT
+            and relevancy < LOW_RELEVANCY
+        ):
+            failures.append(
+                FailureInstance(
+                    mode=FailureMode.OFF_TOPIC_ANSWER,
+                    blame=BlameTarget.GENERATION,
+                    confidence=0.7,
+                    reason=f"Generated answer is empty or very short and answer "
+                    f"relevancy is low ({relevancy:.2f}).",
+                    question=scores.question,
+                    evidence=scores.generation_scores,
+                )
+            )
+        return failures
+
+    def blame_for(
+        self, scores: ComponentScores, failures: list[FailureInstance]
+    ) -> BlameResult:
+        """Pick the primary blame target for already detected failures."""
+        return self._determine_blame(scores, failures, scores.question)
+
     # ------------------------------------------------------------------
     # Private analysis helpers
     # ------------------------------------------------------------------
