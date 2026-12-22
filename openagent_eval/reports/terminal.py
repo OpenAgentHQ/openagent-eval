@@ -203,7 +203,7 @@ class TerminalReport(ReportGenerator):
             self.console.print(error_table)
 
         # Example results
-        if result.results:
+        if config.report.include_examples and result.results:
             example_table = Table(title="Sample Results", border_style="blue")
             example_table.add_column("#", style="dim")
             example_table.add_column("Question", max_width=40)

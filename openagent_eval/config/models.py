@@ -194,6 +194,15 @@ class DatasetConfig(BaseModel):
     limit: int | None = Field(None, ge=1, description="Maximum number of items to load")
     shuffle: bool = Field(False, description="Whether to shuffle the dataset")
 
+    @property
+    def is_hub_dataset(self) -> bool:
+        """An explicit HF source may name a Hub dataset or a local directory."""
+        from pathlib import Path
+
+        return (self.format or "").strip().lower() == "hf" and not Path(
+            self.path
+        ).exists()
+
 
 class CorpusCheckType(StrEnum):
     """Types of corpus checks that can be performed."""

@@ -87,7 +87,11 @@ def validate_command(
     # 4. Validate dataset path
     console.print("\n[bold]4. Checking dataset...[/bold]")
     dataset_path = Path(config.dataset.path)
-    if dataset_path.exists():
+    if config.dataset.is_hub_dataset:
+        console.print(
+            f"  Hugging Face Hub dataset: {config.dataset.path} (not downloaded)"
+        )
+    elif dataset_path.exists():
         console.print(f"  [green]OK[/green] Dataset found: {config.dataset.path}")
         # Show dataset size
         try:
