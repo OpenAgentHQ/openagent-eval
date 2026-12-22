@@ -272,3 +272,14 @@ def test_crashed_scores_do_not_count_towards_the_metric_minimum() -> None:
         item["metadata"] = {"metric_errors": {"mrr": "boom"} if i < 3 else {}}
 
     assert build_payload(report, "general_qa").metrics == {"faithfulness": 0.5}
+
+
+def test_agent_runs_do_not_name_a_retriever() -> None:
+    """The saved config holds a default retriever that agent runs never use."""
+    report = make_report()
+    report["config"]["pipeline"] = "agent"
+
+    payload = build_payload(report, "customer_support")
+
+    assert payload.pipeline == "agent"
+    assert payload.config == BenchmarkConfig(retriever="other", top_k=None)

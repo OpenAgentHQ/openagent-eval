@@ -75,14 +75,15 @@ def build_payload(report: Mapping[str, Any], task: str) -> BenchmarkPayload:
         )
     # Saved reports use "config"; JSON exports use "configuration".
     config = _mapping(report.get("config") or report.get("configuration"))
+    pipeline = _pipeline(report, config)
     try:
         return BenchmarkPayload(
             openagent_eval_version=_version(report),
             task=task,
-            pipeline=_pipeline(report, config),
+            pipeline=pipeline,
             sample_count=sample_count,
             metrics=metrics,
-            config=_benchmark_config(config),
+            config=_benchmark_config(config, pipeline),
         )
     except ValidationError as exc:
         raise BenchmarkPayloadError(
@@ -201,7 +202,11 @@ def _pipeline(report: Mapping[str, Any], config: Mapping[str, Any]) -> str:
     return "rag"
 
 
-def _benchmark_config(config: Mapping[str, Any]) -> BenchmarkConfig:
+def _benchmark_config(config: Mapping[str, Any], pipeline: str) -> BenchmarkConfig:
+    if pipeline == "agent":
+        # Agents fetch their own context. The saved config still holds the
+        # default retriever, which must not be credited with the scores.
+        return BenchmarkConfig(retriever="other", top_k=None)
     retriever = _mapping(config.get("retriever"))
     provider = retriever.get("provider")
     label = provider.strip().lower() if isinstance(provider, str) else ""
