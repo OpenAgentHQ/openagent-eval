@@ -9,6 +9,8 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import patch
 
+import pytest
+
 from openagent_eval.diagnosis.analyzer import DiagnosisAnalyzer
 
 
@@ -34,6 +36,7 @@ def test_non_dict_metadata_is_passed_to_chunking_as_none() -> None:
 
     assert report.total_items == 1
     question, contexts, metadata = chunking.call_args.args
+    assert question == "What is the capital of France?"
     assert contexts == ["Paris is the capital of France."]
     assert metadata is None
 
@@ -43,7 +46,11 @@ def test_non_dict_metrics_are_treated_as_empty() -> None:
 
     assert scores.retrieval_scores == {}
     assert scores.generation_scores == {}
-    DiagnosisAnalyzer().analyze([_item(metrics=["faithfulness", 0.9])])
+
+    report = DiagnosisAnalyzer().analyze([_item(metrics=["faithfulness", 0.9])])
+
+    assert report.total_items == 1
+    assert report.failure_summary == {}
 
 
 def test_non_dict_metadata_gives_no_latency() -> None:
@@ -59,14 +66,52 @@ def test_non_numeric_scores_are_skipped() -> None:
                 "context_precision": "high",
                 "context_recall": None,
                 "faithfulness": [0.5],
-                "answer_relevancy": "0.75",
                 "mrr": 1,
             }
         )
     )
 
     assert scores.retrieval_scores == {"mrr": 1.0}
+    assert scores.generation_scores == {}
+
+
+def test_numeric_string_scores_are_coerced() -> None:
+    scores = DiagnosisAnalyzer()._extract_scores(
+        _item(metrics={"answer_relevancy": "0.75"})
+    )
+
     assert scores.generation_scores == {"answer_relevancy": 0.75}
+
+
+def test_non_finite_scores_are_skipped() -> None:
+    nan_item = _item(
+        metrics={
+            "context_precision": float("nan"),
+            "faithfulness": "inf",
+            "answer_relevancy": float("-inf"),
+            "context_recall": 0.2,
+        }
+    )
+
+    scores = DiagnosisAnalyzer()._extract_scores(nan_item)
+
+    assert scores.retrieval_scores == {"context_recall": 0.2}
+    assert scores.generation_scores == {}
+
+
+@pytest.mark.parametrize("latency", ["slow", [120], True, float("nan")])
+def test_non_numeric_latency_is_dropped(latency: object) -> None:
+    scores = DiagnosisAnalyzer()._extract_scores(
+        _item(metadata={"latency_ms": latency})
+    )
+
+    assert scores.latency_ms is None
+
+
+def test_numeric_latency_is_kept() -> None:
+    scores = DiagnosisAnalyzer()._extract_scores(_item(metadata={"latency_ms": 250}))
+
+    assert scores.latency_ms == 250.0
 
 
 def test_non_list_contexts_count_as_none() -> None:
