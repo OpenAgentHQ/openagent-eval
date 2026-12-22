@@ -23,6 +23,8 @@ class CSVDatasetLoader(BaseDatasetLoader):
 
     Expects a CSV file with a header row. Required column: `question`.
     Optional columns: `ground_truth`, `context`, `metadata`.
+    Encode `contexts`, `ground_truth_contexts`, `expected_tool_calls` and
+    `actual_tool_calls` as JSON arrays in their respective columns.
 
     Example CSV:
     ```csv
@@ -161,8 +163,13 @@ class CSVDatasetLoader(BaseDatasetLoader):
                     except (json.JSONDecodeError, TypeError):
                         item_data["metadata"] = {"raw": row["metadata"]}
 
-                for field in ("expected_tool_calls", "actual_tool_calls"):
-                    if row.get(field):
+                for field in (
+                    "contexts",
+                    "ground_truth_contexts",
+                    "expected_tool_calls",
+                    "actual_tool_calls",
+                ):
+                    if (row.get(field) or "").strip():
                         item_data[field] = json.loads(row[field])
 
                 model = DatasetItemModel(**item_data)

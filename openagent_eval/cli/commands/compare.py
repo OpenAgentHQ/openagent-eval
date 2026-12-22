@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import typer
 from rich.console import Console  # noqa: B008
@@ -58,8 +59,9 @@ def compare_command(
     """
     ctx = get_context()
 
-    console.print("[bold blue]OpenAgent Eval[/bold blue] - Experiment Comparison")
-    console.print(f"[dim]Comparing: {experiment_a} vs {experiment_b}[/dim]\n")
+    if not ctx.json_output:
+        console.print("[bold blue]OpenAgent Eval[/bold blue] - Experiment Comparison")
+        console.print(f"[dim]Comparing: {experiment_a} vs {experiment_b}[/dim]\n")
 
     manager = ReportManager()
     reports_dir = Path(output_dir) if output_dir else DEFAULT_OUTPUT_DIR
@@ -76,9 +78,22 @@ def compare_command(
         console.print(f"[red]Error:[/red] {e.message}")
         raise typer.Exit(code=e.exit_code) from None
 
+    selected = set(metrics or [])
+    if ctx.json_output:
+        _output_json_comparison(data_a, data_b, experiment_a, experiment_b, selected)
+        return
+
     # Reconstruct EvaluationReports and extract PipelineResults
     report_a = manager.reconstruct(data_a)
     report_b = manager.reconstruct(data_b)
+    if selected:
+        for report in (report_a, report_b):
+            for item in report.result.results:
+                item.metrics = {
+                    name: score
+                    for name, score in item.metrics.items()
+                    if name in selected
+                }
 
     # Create ExperimentComparison (needs PipelineResult objects)
     comparison = ExperimentComparison(
@@ -92,19 +107,15 @@ def compare_command(
     generator = ComparisonReport()
     comparison_output = generator.generate(comparison)
 
-    # Handle JSON output
-    if ctx.json_output:
-        _output_json_comparison(data_a, data_b, experiment_a, experiment_b)
-        return
-
     console.print(comparison_output)
 
 
 def _output_json_comparison(
-    data_a: dict,
-    data_b: dict,
+    data_a: dict[str, Any],
+    data_b: dict[str, Any],
     name_a: str,
     name_b: str,
+    selected: set[str] | None = None,
 ) -> None:
     """Output comparison as JSON.
 
@@ -113,6 +124,7 @@ def _output_json_comparison(
         data_b: Second report data.
         name_a: First experiment name.
         name_b: Second experiment name.
+        selected: Metric names to retain, or all when empty.
     """
     import json
 
@@ -136,9 +148,16 @@ def _output_json_comparison(
         output_data["experiment_b"]["scores"] = data_b["scores"]
 
     # Add metrics if available
-    if "metrics" in data_a:
-        output_data["experiment_a"]["metrics"] = data_a["metrics"]
-    if "metrics" in data_b:
-        output_data["experiment_b"]["metrics"] = data_b["metrics"]
+    for key, data in (("experiment_a", data_a), ("experiment_b", data_b)):
+        summary = data.get("summary", {})
+        metrics = summary.get(
+            "metrics_summary", summary.get("metrics", data.get("metrics"))
+        )
+        if metrics is not None:
+            output_data[key]["metrics"] = {
+                name: value
+                for name, value in metrics.items()
+                if not selected or name in selected
+            }
 
-    console.print(json.dumps(output_data, indent=2, default=str))
+    typer.echo(json.dumps(output_data, indent=2, default=str))

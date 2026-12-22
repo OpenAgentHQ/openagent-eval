@@ -128,7 +128,18 @@ def _retriever_class(key: str) -> type[Retriever]:
             ) from exc
         return validated
     if key in _RETRIEVER_PROVIDERS:
-        return _resolve(_RETRIEVER_PROVIDERS[key])
+        try:
+            return _resolve(_RETRIEVER_PROVIDERS[key])
+        except ModuleNotFoundError as exc:
+            package = {
+                "chroma": "chromadb",
+                "chromadb": "chromadb",
+                "memory": "numpy",
+            }.get(key, f"openagent-eval[{key}]")
+            raise ProviderError(
+                f"Missing dependency {exc.name!r}. Install with: pip install {package}",
+                key,
+            ) from exc
     available = sorted(set(_RETRIEVER_PROVIDERS) | {entry.name for entry in entries})
     raise ProviderNotFoundError(
         provider_name=key, details={"available_retrievers": ", ".join(available)}

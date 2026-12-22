@@ -18,6 +18,8 @@ from openagent_eval.exceptions import DatasetValidationError, InvalidDatasetErro
 if TYPE_CHECKING:
     from pathlib import Path
 
+_QUESTION_FIELDS = ("question", "query", "input", "prompt")
+
 
 class HFDatasetLoader(BaseDatasetLoader):
     """Loader for HuggingFace datasets.
@@ -37,9 +39,7 @@ class HFDatasetLoader(BaseDatasetLoader):
         dataset = loader.load_from_hub("squad", split="train", limit=100)
         ```
 
-    Note:
-        The `load()` method is not used for HuggingFace datasets.
-        Use `load_from_hub()` or `load_from_disk()` instead.
+    The `load()` method prefers existing local paths and otherwise uses the Hub.
     """
 
     def load(self, path: Path) -> Dataset:
@@ -86,7 +86,7 @@ class HFDatasetLoader(BaseDatasetLoader):
             return self._parse_hf_dataset(hf_dataset, path)
 
         # Otherwise treat the path as a HuggingFace Hub dataset name.
-        return self.load_from_hub(str(path))
+        return self.load_from_hub(path.as_posix())
 
     def validate(self, data: Any) -> bool:
         """Validate that the data conforms to the expected schema.
@@ -112,9 +112,16 @@ class HFDatasetLoader(BaseDatasetLoader):
                 errors.append(f"Item {i}: Expected dict, got {type(item).__name__}")
                 continue
 
-            if "question" not in item:
+            question_field = next(
+                (key for key in _QUESTION_FIELDS if item.get(key)), None
+            )
+            if not any(key in item for key in _QUESTION_FIELDS):
                 errors.append(f"Item {i}: Missing required field 'question'")
-            elif not isinstance(item["question"], str) or not item["question"].strip():
+            elif (
+                question_field is None
+                or not isinstance(item[question_field], str)
+                or not item[question_field].strip()
+            ):
                 errors.append(f"Item {i}: 'question' must be a non-empty string")
 
         if errors:
@@ -241,8 +248,7 @@ class HFDatasetLoader(BaseDatasetLoader):
         mapped: dict[str, Any] = {}
 
         # Question field mappings
-        question_fields = ["question", "query", "input", "prompt"]
-        for field in question_fields:
+        for field in _QUESTION_FIELDS:
             if field in raw_item and raw_item[field]:
                 mapped["question"] = str(raw_item[field])
                 break
@@ -259,6 +265,8 @@ class HFDatasetLoader(BaseDatasetLoader):
         for field in ground_truth_fields:
             if field in raw_item and raw_item[field]:
                 value = raw_item[field]
+                if isinstance(value, dict):
+                    value = value.get("text")
                 # Handle list of answers (common in QA datasets)
                 if isinstance(value, list):
                     if value:
@@ -278,7 +286,12 @@ class HFDatasetLoader(BaseDatasetLoader):
                 mapped["context"] = str(raw_item[field])
                 break
 
-        for field in ("expected_tool_calls", "actual_tool_calls"):
+        for field in (
+            "contexts",
+            "ground_truth_contexts",
+            "expected_tool_calls",
+            "actual_tool_calls",
+        ):
             if field in raw_item:
                 mapped[field] = raw_item[field]
 

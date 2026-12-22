@@ -103,16 +103,19 @@ class NDCG(BaseMetric):
             )
 
         ground_truth_set = set(ground_truth)
-        relevances = [1 if ctx in ground_truth_set else 0 for ctx in retrieved[:k]]
+        # A repeated hit still occupies a rank but earns no additional gain.
+        remaining = ground_truth_set.copy()
+        relevances = []
+        for ctx in retrieved[:k]:
+            relevances.append(int(ctx in remaining))
+            remaining.discard(ctx)
 
         # Ideal ranking: place every relevant (ground-truth) document first,
         # capped at k. This must be derived from the total number of relevant
         # documents, NOT from what happened to be retrieved — otherwise NDCG is
         # overstated whenever retrieval misses relevant ground-truth docs.
         num_relevant = len(ground_truth_set)
-        ideal_relevances = [1] * min(num_relevant, k) + [0] * max(
-            0, k - min(num_relevant, k)
-        )
+        ideal_relevances = [1] * min(num_relevant, k)
 
         score = _ndcg(relevances, ideal_relevances, k)
         relevant_count = sum(relevances)

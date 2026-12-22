@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from openagent_eval.config.models import Config, OutputFormat
+from openagent_eval.core import engine
 from openagent_eval.exceptions import ConfigurationError
 from openagent_eval.exceptions.cli import CommandError
+
+if TYPE_CHECKING:
+    from openagent_eval.reports.base import ReportGenerator
 
 DEFAULT_OUTPUT_DIR = Path("./reports")
 
 
-def get_report_generator(format_name: str) -> object:
+def get_report_generator(format_name: str) -> ReportGenerator:
     """Get report generator by format name.
 
     Args:
@@ -28,7 +33,7 @@ def get_report_generator(format_name: str) -> object:
     from openagent_eval.reports.markdown import MarkdownReport
     from openagent_eval.reports.terminal import TerminalReport
 
-    generators = {
+    generators: dict[str, type[ReportGenerator]] = {
         "terminal": TerminalReport,
         "markdown": MarkdownReport,
         "html": HTMLReport,
@@ -44,10 +49,12 @@ def get_report_generator(format_name: str) -> object:
     return generators[format_name]()
 
 
-def resolve_report_id(report_id: str, output_dir: Path, manager: object) -> dict:
+def resolve_report_id(
+    report_id: str, output_dir: Path, manager: object
+) -> dict[str, Any]:
     """Resolve report ID to report data.
 
-    Handles 'latest' keyword and direct file paths.
+    Handles 'latest', the preceding report 'latest^', and direct file paths.
 
     Args:
         report_id: Report ID or 'latest'.
@@ -71,18 +78,24 @@ def resolve_report_id(report_id: str, output_dir: Path, manager: object) -> dict
     candidate = Path(report_id)
     if candidate.exists() and candidate.is_file():
         try:
-            return json.loads(candidate.read_text(encoding="utf-8"))
+            data = json.loads(candidate.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise CommandError(message="Expected a report object", exit_code=1)
+            return data
         except (json.JSONDecodeError, OSError) as exc:
             raise CommandError(
                 message=f"Could not read report file: {report_id} ({exc})",
                 exit_code=1,
             ) from exc
 
-    if report_id == "latest":
+    if report_id in ("latest", "latest^"):
         reports = manager.list_reports(output_dir)
         if not reports:
             raise CommandError(message="No reports found", exit_code=1)
-        report_id = reports[0]["report_id"]
+        index = 1 if report_id == "latest^" else 0
+        if index >= len(reports):
+            raise CommandError(message="No previous report found", exit_code=1)
+        report_id = reports[index]["report_id"]
 
     try:
         return manager.load_report(report_id, output_dir)
@@ -135,7 +148,7 @@ def apply_output_override(config: Config, output: str | None) -> None:
             ) from exc
 
 
-def load_dataset_for_run(config: Config) -> list:
+def load_dataset_for_run(config: Config) -> list[dict[str, Any]]:
     """Load dataset items from config.
 
     Auto-detects the dataset format from the file extension (or the explicit
@@ -162,7 +175,9 @@ def load_dataset_for_run(config: Config) -> list:
         ) from e
 
 
-def execute_evaluation(config: Config, dataset_items: list) -> object:
+def execute_evaluation(
+    config: Config, dataset_items: list[dict[str, Any]]
+) -> engine.EvaluationReport:
     """Execute the evaluation pipeline.
 
     Args:
@@ -177,11 +192,9 @@ def execute_evaluation(config: Config, dataset_items: list) -> object:
     """
     import asyncio
 
-    from openagent_eval.core.engine import Engine
-
     try:
-        engine = Engine(config)
-        return asyncio.run(engine.run(dataset_items))
+        evaluator = engine.Engine(config)
+        return asyncio.run(evaluator.run(dataset_items))
     except Exception as e:
         raise ConfigurationError(
             message=f"Evaluation failed: {e}",
