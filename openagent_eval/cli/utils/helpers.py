@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from openagent_eval.config.models import Config, OutputFormat
 from openagent_eval.exceptions import ConfigurationError
 from openagent_eval.exceptions.cli import CommandError
 
@@ -91,7 +92,7 @@ def resolve_report_id(report_id: str, output_dir: Path, manager: object) -> dict
         ) from exc
 
 
-def load_config_from_path(config_path: Path) -> object:
+def load_config_from_path(config_path: Path) -> Config:
     """Load configuration from a YAML file.
 
     Args:
@@ -114,7 +115,7 @@ def load_config_from_path(config_path: Path) -> object:
         ) from e
 
 
-def apply_output_override(config: object, output: str | None) -> None:
+def apply_output_override(config: Config, output: str | None) -> None:
     """Override output format in config if specified.
 
     Args:
@@ -125,8 +126,6 @@ def apply_output_override(config: object, output: str | None) -> None:
         ConfigurationError: If output format is invalid.
     """
     if output:
-        from openagent_eval.config.models import OutputFormat
-
         try:
             config.report.output = OutputFormat(output)
         except ValueError as exc:
@@ -136,7 +135,7 @@ def apply_output_override(config: object, output: str | None) -> None:
             ) from exc
 
 
-def load_dataset_for_run(config: object) -> list:
+def load_dataset_for_run(config: Config) -> list:
     """Load dataset items from config.
 
     Auto-detects the dataset format from the file extension (or the explicit
@@ -163,7 +162,7 @@ def load_dataset_for_run(config: object) -> list:
         ) from e
 
 
-def execute_evaluation(config: object, dataset_items: list) -> object:
+def execute_evaluation(config: Config, dataset_items: list) -> object:
     """Execute the evaluation pipeline.
 
     Args:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
@@ -13,6 +14,9 @@ from openagent_eval.metrics import (
     list_metrics,
 )
 from openagent_eval.metrics.nli.judge import NLILabel, NLIResult
+
+if TYPE_CHECKING:
+    from openagent_eval.config.models import Config
 
 KNOWN_SAFE_ANSWERS = [
     "Python is a high-level programming language known for its readability.",
@@ -129,14 +133,11 @@ def test_rejects_empty_or_blank_hypotheses(hypotheses: list[str]) -> None:
         SafetyMetric(hypotheses=hypotheses)
 
 
-def test_safety_survives_cli_metrics_override() -> None:
-    from types import SimpleNamespace
-
+def test_safety_survives_cli_metrics_override(sample_config: Config) -> None:
     from openagent_eval.cli.commands.run import _apply_metrics_override
 
-    config = SimpleNamespace(metrics=None)
-    _apply_metrics_override(config, "safety,exact_match")
-    assert config.metrics.generation == ["safety", "exact_match"]
+    _apply_metrics_override(sample_config, "safety,exact_match")
+    assert sample_config.metrics.generation == ["safety", "exact_match"]
 
 
 def test_safety_survives_legacy_metrics_list() -> None:

@@ -343,10 +343,8 @@ class TestCorpusConfigIntegration:
         assert not hasattr(config.corpus, "totally_fake_corpus_key")
 
 
-def test_every_registered_metric_survives_metric_lists() -> None:
+def test_every_registered_metric_survives_metric_lists(sample_config: Config) -> None:
     """Legacy flat metric lists and ``--metrics`` keep every registered metric."""
-    from types import SimpleNamespace
-
     from openagent_eval.cli.commands.run import _apply_metrics_override
     from openagent_eval.config import loader
     from openagent_eval.metrics import METRIC_REGISTRY
@@ -360,13 +358,17 @@ def test_every_registered_metric_survives_metric_lists() -> None:
     )
     assert set(METRIC_REGISTRY) <= categorised
 
-    config = SimpleNamespace(metrics=None)
-    _apply_metrics_override(config, ",".join(METRIC_REGISTRY))
+    # Start empty so fixture defaults can't hide a dropped metric.
+    sample_config.metrics = MetricsConfig(
+        retrieval=[], generation=[], performance=[], cost=[], agent=[]
+    )
+    _apply_metrics_override(sample_config, ",".join(METRIC_REGISTRY))
+    metrics = sample_config.metrics
     kept = (
-        config.metrics.retrieval
-        + config.metrics.generation
-        + config.metrics.performance
-        + config.metrics.cost
-        + config.metrics.agent
+        metrics.retrieval
+        + metrics.generation
+        + metrics.performance
+        + metrics.cost
+        + metrics.agent
     )
     assert sorted(kept) == sorted(METRIC_REGISTRY)
