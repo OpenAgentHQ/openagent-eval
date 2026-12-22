@@ -106,7 +106,9 @@ class JSONReport(ReportGenerator):
         }
 
         # Format individual results, respecting the configured example limit
-        max_examples = min(len(result.results), config.report.max_examples)
+        max_examples = (
+            config.report.max_examples if config.report.include_examples else 0
+        )
         for eval_result in result.results[:max_examples]:
             report_data["results"].append(
                 {

@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from openagent_eval.config.models import Config, OutputFormat
-
-# Imported at runtime, not under TYPE_CHECKING, so typing.get_type_hints()
-# can resolve the helpers' annotations.
-from openagent_eval.core.engine import EvaluationReport  # noqa: TC001
+from openagent_eval.core import engine
 from openagent_eval.exceptions import ConfigurationError
 from openagent_eval.exceptions.cli import CommandError
-from openagent_eval.reports.base import ReportGenerator  # noqa: TC001
+
+if TYPE_CHECKING:
+    from openagent_eval.reports.base import ReportGenerator
 
 DEFAULT_OUTPUT_DIR = Path("./reports")
 
@@ -55,7 +54,7 @@ def resolve_report_id(
 ) -> dict[str, Any]:
     """Resolve report ID to report data.
 
-    Handles 'latest' keyword and direct file paths.
+    Handles 'latest', the preceding report 'latest^', and direct file paths.
 
     Args:
         report_id: Report ID or 'latest'.
@@ -79,19 +78,24 @@ def resolve_report_id(
     candidate = Path(report_id)
     if candidate.exists() and candidate.is_file():
         try:
-            loaded: dict[str, Any] = json.loads(candidate.read_text(encoding="utf-8"))
-            return loaded
+            data = json.loads(candidate.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise CommandError(message="Expected a report object", exit_code=1)
+            return data
         except (json.JSONDecodeError, OSError) as exc:
             raise CommandError(
                 message=f"Could not read report file: {report_id} ({exc})",
                 exit_code=1,
             ) from exc
 
-    if report_id == "latest":
+    if report_id in ("latest", "latest^"):
         reports = manager.list_reports(output_dir)
         if not reports:
             raise CommandError(message="No reports found", exit_code=1)
-        report_id = reports[0]["report_id"]
+        index = 1 if report_id == "latest^" else 0
+        if index >= len(reports):
+            raise CommandError(message="No previous report found", exit_code=1)
+        report_id = reports[index]["report_id"]
 
     try:
         return manager.load_report(report_id, output_dir)
@@ -173,7 +177,7 @@ def load_dataset_for_run(config: Config) -> list[dict[str, Any]]:
 
 def execute_evaluation(
     config: Config, dataset_items: list[dict[str, Any]]
-) -> EvaluationReport:
+) -> engine.EvaluationReport:
     """Execute the evaluation pipeline.
 
     Args:
@@ -188,11 +192,9 @@ def execute_evaluation(
     """
     import asyncio
 
-    from openagent_eval.core.engine import Engine
-
     try:
-        engine = Engine(config)
-        return asyncio.run(engine.run(dataset_items))
+        evaluator = engine.Engine(config)
+        return asyncio.run(evaluator.run(dataset_items))
     except Exception as e:
         raise ConfigurationError(
             message=f"Evaluation failed: {e}",

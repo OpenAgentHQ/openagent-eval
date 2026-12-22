@@ -54,8 +54,9 @@ def report_command(
     """
     ctx = get_context()
 
-    console.print("[bold blue]OpenAgent Eval[/bold blue] - Report Viewer")
-    console.print(f"[dim]Report: {report_id}[/dim]\n")
+    if not ctx.json_output and output != "json":
+        console.print("[bold blue]OpenAgent Eval[/bold blue] - Report Viewer")
+        console.print(f"[dim]Report: {report_id}[/dim]\n")
 
     manager = ReportManager()
     reports_dir = Path(output_dir) if output_dir else DEFAULT_OUTPUT_DIR
@@ -101,7 +102,8 @@ def _output_json_report(report: object, data: dict[str, Any]) -> None:
     # Extract useful fields from the report
     output_data = {
         "report_id": data.get("report_id", "unknown"),
-        "created_at": data.get("created_at", "unknown"),
+        "created_at": data.get("created_at")
+        or data.get("metadata", {}).get("timestamp", "unknown"),
     }
 
     # Add summary if available
@@ -113,7 +115,7 @@ def _output_json_report(report: object, data: dict[str, Any]) -> None:
         output_data["scores"] = data["scores"]
     if "metrics" in data:
         output_data["metrics"] = data["metrics"]
-    if "config" in data:
-        output_data["config"] = data["config"]
+    if "config" in data or "configuration" in data:
+        output_data["config"] = data.get("config") or data.get("configuration")
 
-    console.print(json.dumps(output_data, indent=2, default=str))
+    typer.echo(json.dumps(output_data, indent=2, default=str))

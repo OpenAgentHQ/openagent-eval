@@ -60,6 +60,19 @@ class TestCSVDatasetLoader:
         assert dataset[0].context == "Some context."
         assert dataset[1].question == "What is RAG?"
 
+    def test_load_context_arrays(self, tmp_path: Path) -> None:
+        path = tmp_path / "contexts.csv"
+        row = {
+            "question": "Q",
+            "contexts": '["A, B"]',
+            "ground_truth_contexts": '["A", "B"]',
+        }
+        self._write_csv(path, [row, dict(row, contexts="", ground_truth_contexts="")])
+        first, second = self.loader.load(path).items
+        assert first.contexts == ["A, B"]
+        assert first.ground_truth_contexts == ["A", "B"]
+        assert second.contexts == second.ground_truth_contexts == []
+
     def test_load_minimal_csv(self, tmp_path: Path) -> None:
         """Test loading CSV with only question column."""
         rows = [{"question": "Q1"}, {"question": "Q2"}]

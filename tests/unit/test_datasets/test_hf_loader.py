@@ -126,6 +126,30 @@ class TestHFDatasetLoader:
                 "test_dataset", split="train"
             )
 
+    def test_factory_keeps_hub_identifier(self) -> None:
+        from openagent_eval.config.models import DatasetConfig
+        from openagent_eval.datasets.factory import load_dataset
+
+        datasets = MagicMock()
+        datasets.load_dataset.return_value = [{"question": "Q"}]
+        with patch.dict("sys.modules", {"datasets": datasets}):
+            items = load_dataset(DatasetConfig(path="org/test-qa", format="hf"))
+        datasets.load_dataset.assert_called_once_with("org/test-qa", split="train")
+        assert items[0]["question"] == "Q"
+
+    def test_parse_aliases_and_retrieval_fields(self) -> None:
+        row = {
+            "query": "Q",
+            "answers": {"text": ["A", "B"]},
+            "contexts": ["context"],
+            "ground_truth_contexts": ["reference"],
+        }
+        item = self.loader._parse_data([row], "qa")[0]
+        assert item.question == "Q"
+        assert item.ground_truth == "A"
+        assert item.contexts == ["context"]
+        assert item.ground_truth_contexts == ["reference"]
+
     def test_load_from_hub_with_limit(self) -> None:
         """Test load_from_hub with limit parameter."""
         mock_dataset = [
