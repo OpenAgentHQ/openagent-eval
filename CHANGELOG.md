@@ -28,7 +28,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Add a pluggable response cache backend: `cache_backend: redis` (with the new `redis` extra, `cache_url` or `OAEVAL_CACHE_URL`, and an optional `cache_ttl`) lets a team or CI fleet share one cache, while `disk` stays the default. An unreachable Redis counts as a cache miss instead of failing the run. (#357) (@himanshu231204)
 - Add `.github/CODEOWNERS`, which maps each package module, the tests, the docs and the CI files to a reviewer, so GitHub requests reviews automatically. A unit test fails if a new module has no owner. (#335) (@himanshu231204)
 - Add LLM provider plugins: a package can register an `LLMProvider` under the `openagent_eval.providers` entry point and select it with `llm.provider`, with no change to this repository. Installed plugins take precedence over built-ins, and a broken or duplicate plugin stops the run with the reason. `LLMProvider` now has a default `generate_with_usage` that counts tokens with `get_token_count`, so a provider that only implements the abstract methods works in evaluation runs. Guide in `docs/providers/adding-provider.md`. (#340) (@himanshu231204)
-
 - Add `--llm-provider` and `--llm-model` to `oaeval audit` for the contradiction check, and use `llm_provider`, `model` and `embedding_model` from the config's `corpus` section, which were ignored. (@himanshu231204)
 
 ### Changed
