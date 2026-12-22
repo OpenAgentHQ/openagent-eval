@@ -203,36 +203,46 @@ class Pipeline:
                 },
             )
         except Exception as e:  # pragma: no cover - defensive boundary
-            call_metrics = self._call_metric_names()
-            result.errors.append(
-                {
-                    "item": {k: v for k, v in item.items() if k != "metadata"},
-                    "error": str(e),
-                    "error_type": type(e).__name__,
-                }
-            )
-            return EvaluationResult(
-                question=question,
-                answer="",
-                ground_truth=ground_truth,
-                contexts=[],
-                metrics={
-                    name: 0.0 for name, _ in self._metrics if name not in call_metrics
+            return self._failed_result(item, result, e)
+
+    def _failed_result(
+        self, item: dict[str, Any], result: PipelineResult, error: Exception
+    ) -> EvaluationResult:
+        """Record a failed item and return its placeholder result.
+
+        Quality metrics score 0.0 and metrics of the model call itself are
+        skipped, since a failed item made no usable call.
+        """
+        call_metrics = self._call_metric_names()
+        result.errors.append(
+            {
+                "item": {k: v for k, v in item.items() if k != "metadata"},
+                "error": str(error),
+                "error_type": type(error).__name__,
+            }
+        )
+        return EvaluationResult(
+            question=item.get("question", ""),
+            answer="",
+            ground_truth=item.get("ground_truth"),
+            contexts=[],
+            metrics={
+                name: 0.0 for name, _ in self._metrics if name not in call_metrics
+            },
+            metadata={
+                # Item metadata goes first so a dataset field can't hide
+                # the failure markers.
+                **item.get("metadata", {}),
+                "failed": True,
+                "error": str(error),
+                "error_type": type(error).__name__,
+                "metric_skipped": {
+                    name: _FAILED_ITEM_SKIP_REASON
+                    for name, _ in self._metrics
+                    if name in call_metrics
                 },
-                metadata={
-                    # Item metadata goes first so a dataset field can't hide
-                    # the failure markers.
-                    **item.get("metadata", {}),
-                    "failed": True,
-                    "error": str(e),
-                    "error_type": type(e).__name__,
-                    "metric_skipped": {
-                        name: _FAILED_ITEM_SKIP_REASON
-                        for name, _ in self._metrics
-                        if name in call_metrics
-                    },
-                },
-            )
+            },
+        )
 
     def _call_metric_names(self) -> frozenset[str]:
         """Names of configured metrics that measure the model call itself."""
@@ -413,8 +423,11 @@ class Pipeline:
         token_usage: Any | None,
         *,
         cached: bool = False,
+        provider: str | None = None,
+        model: str | None = None,
+        metrics: list[tuple[str, Any]] | None = None,
     ) -> tuple[dict[str, float], dict[str, str], dict[str, str], dict[str, str]]:
-        """Run every configured metric and collect scores.
+        """Run every configured metric (or only ``metrics``) and collect scores.
 
         A metric that returns ``metadata["skipped"] = True`` gives no score
         for the item: it is left out of ``scores`` (and so out of the run
@@ -431,15 +444,17 @@ class Pipeline:
 
         prompt_tokens = token_usage.prompt_tokens if token_usage else 0
         completion_tokens = token_usage.completion_tokens if token_usage else 0
-        provider_name = getattr(self._llm, "name", None)
-        model_name = getattr(self._llm, "model_name", None) or self.config.llm.model
+        provider_name = provider or getattr(self._llm, "name", None)
+        model_name = (
+            model or getattr(self._llm, "model_name", None) or self.config.llm.model
+        )
         traces = {
             field: item[field]
             for field in ("expected_tool_calls", "actual_tool_calls")
             if field in item
         }
 
-        for name, metric in self._metrics:
+        for name, metric in self._metrics if metrics is None else metrics:
             try:
                 result = metric.evaluate(
                     question=item.get("question", ""),
