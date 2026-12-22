@@ -51,7 +51,7 @@ class NamelessProvider(LLMProvider):
 
 class _ExplodingMeta(type(LLMProvider)):
     @property
-    def name(cls):
+    def name(self):
         raise RuntimeError("lazy name failed")
 
 
@@ -153,7 +153,7 @@ def test_default_generate_with_usage_counts_tokens(installed_providers):
 
 class _NoConfigProvider(EchoProvider):
     def __init__(self) -> None:
-        pass
+        super().__init__(config=None)
 
 
 class _BrokenCountProvider(EchoProvider):
