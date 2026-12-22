@@ -153,7 +153,7 @@ class OAEvalPlugin:
                         thresholds=[
                             ThresholdConfig(
                                 metric=metric_name,
-                                operator=operator_str,  # type: ignore[arg-type]
+                                operator=operator_str,
                                 value=value,
                             )
                         ],
@@ -283,7 +283,7 @@ def pytest_runtest_makereport(
 
     # Store oaeval results in report
     if hasattr(item, "_oaeval_result"):
-        report.oaeval_result = item._oaeval_result  # type: ignore[attr-defined]
+        report.oaeval_result = item._oaeval_result
 
 
 def pytest_runtest_setup(item: pytest.Item) -> None:

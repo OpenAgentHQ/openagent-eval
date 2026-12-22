@@ -93,7 +93,7 @@ class Faithfulness(BaseMetric):
         )
 
     @property
-    def _ragas_faithfulness_metric(self):
+    def _ragas_faithfulness_metric(self) -> Any:
         """Lazily import and cache the Ragas faithfulness metric (heavy import)."""
         if getattr(self, "_cached_ragas_faith", None) is None:
             from ragas.metrics import faithfulness as ragas_faithfulness

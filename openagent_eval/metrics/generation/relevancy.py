@@ -80,7 +80,7 @@ class AnswerRelevancy(BaseMetric):
         return self._evaluate_simple(question, answer)
 
     @property
-    def _ragas_relevancy_metric(self):
+    def _ragas_relevancy_metric(self) -> Any:
         """Lazily import and cache the Ragas answer_relevancy metric (heavy import)."""
         if getattr(self, "_cached_ragas_rel", None) is None:
             from ragas.metrics import answer_relevancy as ragas_relevancy
