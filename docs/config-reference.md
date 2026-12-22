@@ -283,6 +283,51 @@ corpus:
 
 ---
 
+## `agent`
+
+Set `pipeline: agent` to evaluate a multi-step, tool-calling agent instead of the single-turn RAG flow. Each dataset item's `question` is the agent's task. OpenAgent Eval calls the agent one step at a time, runs the tools it calls, and stops when it answers or reaches `max_steps`. The recorded tool calls are scored as `actual_tool_calls`, so `tool_call_correctness` compares them with each item's `expected_tool_calls`. No retriever or LLM provider is built in this mode; `llm.provider` and `llm.model` are only used to price the token usage the agent reports. The design is in [RFC 0002](rfcs/0002-agent-pipeline.md).
+
+| Field | Type | Default | Required | Description |
+| --- | --- | --- | --- | --- |
+| `pipeline` | `str` | `rag` | No | Top-level field: `rag` or `agent`. |
+| `agent.target` | `str` | *unset* | Yes, unless an agent is passed to `Engine` | Agent class as `module:Class` or `path/to/file.py:Class`. It must subclass `openagent_eval.providers.base.agent.Agent`. |
+| `agent.settings` | `dict` | `{}` | No | Keyword arguments for the agent class. |
+| `agent.tools` | `str` | *unset* | No | A dict of tool name to callable, as `module:attribute` or `path/to/file.py:attribute`. Tools may be sync or async and get the call's arguments as keyword arguments. |
+| `agent.max_steps` | `int` | `10` | No | Most steps per task (`1` to `100`). An agent that hasn't answered by then gets an empty answer and `stop_reason: max_steps`. |
+
+A tool that doesn't exist or raises doesn't fail the item: the error is recorded on the step as `tool_error`, and the agent sees it on its next step. An exception from the agent itself fails the item.
+
+Each result's metadata adds `steps`, `stop_reason`, `trajectory` and `actual_tool_calls`.
+
+Sync tools run in a worker thread, so a slow tool doesn't hold up other items when `parallel` is on, and `timeout` still applies to it. An agent that runs a tool itself sets `tool_output` or `tool_error` on its step (even to `null`), and OpenAgent Eval doesn't run that tool again.
+
+`latency` counts the time spent in the agent's own steps (or the `latency_ms` each step reports), not the time its tools take. Token counts are what the agent reports on each step.
+
+An agent run retrieves no contexts, so metrics that score them (the configured `retrieval` metrics, `faithfulness` and `hallucination`) are skipped with `Not scored: agent run has no retrieved contexts` rather than scored 0.0. This includes the default retrieval and generation metrics when the config has no `metrics:` block.
+
+If the agent raises, the item fails as usual and its metadata keeps the steps recorded so far in `trajectory`.
+
+### Example
+
+```yaml
+pipeline: agent
+agent:
+  target: examples/agent-pipeline/support_agent.py:SupportAgent
+  tools: examples/agent-pipeline/support_agent.py:TOOLS
+  max_steps: 5
+llm:
+  provider: mock
+  model: mock-model
+metrics:
+  retrieval: []
+  generation: [exact_match]
+  agent: [tool_call_correctness]
+```
+
+A runnable version is in `examples/agent-pipeline/`.
+
+---
+
 ## `global`
 
 Global settings configure overall execution and concurrency behavior. These fields are defined directly at the top level of `config.yaml`.

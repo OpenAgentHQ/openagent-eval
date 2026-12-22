@@ -1,6 +1,6 @@
 """Diagnosis-specific exceptions for OpenAgent Eval."""
 
-from __future__ import annotations
+from collections.abc import Mapping
 
 from openagent_eval.exceptions.base import OpenAgentEvalError
 
@@ -27,17 +27,17 @@ class DiagnosisExecutionError(DiagnosisError):
     def __init__(
         self,
         message: str,
-        details: dict | None = None,
+        details: Mapping[str, object] | None = None,
         step: str | None = None,
     ) -> None:
         """Initialize the exception.
 
         Args:
             message: Human-readable error message.
-            details: Optional dictionary with additional error context.
+            details: Additional context, shallow-copied for the exception.
             step: The diagnosis step that failed (e.g., "blame_attribution").
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if step is not None:
             error_details["step"] = step
 
@@ -57,12 +57,12 @@ class BlameAttributionError(DiagnosisError):
     def __init__(
         self,
         message: str,
-        details: dict | None = None,
+        details: Mapping[str, object] | None = None,
     ) -> None:
         """Initialize the exception.
 
         Args:
             message: Human-readable error message.
-            details: Optional dictionary with additional error context.
+            details: Additional context, shallow-copied for the exception.
         """
         super().__init__(message, details)

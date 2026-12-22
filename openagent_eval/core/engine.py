@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from openagent_eval import __version__
+from openagent_eval.core.agent_pipeline import AgentPipeline
 from openagent_eval.core.executor import Executor
 from openagent_eval.core.pipeline import Pipeline, PipelineResult
 from openagent_eval.core.registry import Registry
+from openagent_eval.exceptions import ConfigurationError
 from openagent_eval.exceptions.metric import MetricNotFoundError
 from openagent_eval.exceptions.provider import ProviderError
 from openagent_eval.metrics import METRIC_REGISTRY, get_metric
+from openagent_eval.providers.base.agent import Agent
 from openagent_eval.providers.factory import get_llm_provider, get_retriever
+from openagent_eval.utils.imports import import_object
 
 if TYPE_CHECKING:
     from openagent_eval.config.models import Config
@@ -46,6 +51,8 @@ class Engine:
         retriever: Any | None = None,
         llm: Any | None = None,
         metrics: list[tuple[str, BaseMetric]] | None = None,
+        agent: Agent | None = None,
+        tools: Mapping[str, Callable[..., Any]] | None = None,
     ) -> None:
         """Initialize the engine.
 
@@ -54,6 +61,13 @@ class Engine:
             retriever: Optional injected ``Retriever`` (overrides config).
             llm: Optional injected ``LLMProvider`` (overrides config).
             metrics: Optional list of ``(name, metric)`` tuples (overrides config).
+            agent: Optional injected ``Agent`` for ``pipeline: agent``
+                (overrides ``config.agent.target``).
+            tools: Optional agent tools, name to callable (overrides
+                ``config.agent.tools``).
+
+        Raises:
+            ConfigurationError: If ``pipeline: agent`` has no agent to run.
         """
         self.config = config
         self.registry = Registry()
@@ -67,6 +81,22 @@ class Engine:
             timeout=config.timeout,
             rate_limits=rate_limits,
         )
+        self._agent: Agent | None = None
+        self.pipeline: Pipeline
+        if config.pipeline == "agent":
+            # Agent mode needs no retriever or LLM provider of its own.
+            self._retriever = retriever
+            self._llm = llm
+            self._agent = agent if agent is not None else self._build_agent()
+            self._metrics = metrics if metrics is not None else self._build_metrics()
+            self.pipeline = AgentPipeline(
+                config,
+                agent=self._agent,
+                tools=tools if tools is not None else self._build_tools(),
+                metrics=self._metrics,
+                executor=self.executor,
+            )
+            return
         self._retriever = (
             retriever if retriever is not None else self._build_retriever()
         )
@@ -115,8 +145,14 @@ class Engine:
             metadata={
                 "version": __version__,
                 "engine": "openagent-eval",
+                "pipeline": self.config.pipeline,
                 "llm_provider": getattr(self._llm, "name", None),
                 "retriever_provider": getattr(self._retriever, "name", None),
+                **(
+                    {"agent": getattr(self._agent, "name", None)}
+                    if self._agent is not None
+                    else {}
+                ),
             },
         )
 
@@ -158,6 +194,52 @@ class Engine:
                 message=f"Could not create the LLM provider: {e}",
                 provider_name=self.config.llm.provider,
             ) from e
+
+    def _build_agent(self) -> Agent:
+        """Build the agent from ``config.agent.target``."""
+        agent_config = self.config.agent
+        if agent_config is None or agent_config.target is None:
+            raise ConfigurationError(
+                "pipeline 'agent' needs an agent: set agent.target to "
+                "'module:Class', or pass agent= to Engine.",
+                field="agent.target",
+            )
+        agent_cls = import_object(agent_config.target, field="agent.target")
+        if not isinstance(agent_cls, type) or not issubclass(agent_cls, Agent):
+            raise ConfigurationError(
+                f"agent.target {agent_config.target} must be a subclass of "
+                "openagent_eval.providers.base.agent.Agent.",
+                field="agent.target",
+            )
+        missing = sorted(getattr(agent_cls, "__abstractmethods__", ()))
+        if missing:
+            raise ConfigurationError(
+                f"agent.target {agent_config.target} doesn't implement "
+                f"{', '.join(missing)}.",
+                field="agent.target",
+            )
+        try:
+            agent: Agent = agent_cls(**agent_config.settings)
+        except Exception as e:
+            raise ConfigurationError(
+                f"Could not create agent {agent_config.target}: {e}",
+                field="agent.settings",
+            ) from e
+        return agent
+
+    def _build_tools(self) -> dict[str, Callable[..., Any]]:
+        """Load the agent's tools from ``config.agent.tools``."""
+        agent_config = self.config.agent
+        if agent_config is None or agent_config.tools is None:
+            return {}
+        tools = import_object(agent_config.tools, field="agent.tools")
+        if not isinstance(tools, Mapping):
+            raise ConfigurationError(
+                f"agent.tools {agent_config.tools} is a {type(tools).__name__}; "
+                "it must be a dict of tool name to callable.",
+                field="agent.tools",
+            )
+        return dict(tools)
 
     def _build_metrics(self) -> list[tuple[str, BaseMetric]]:
         """Resolve and instantiate all configured metrics from the registry."""
