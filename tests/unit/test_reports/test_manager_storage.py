@@ -74,14 +74,15 @@ class TestListReports:
 
 class TestMetricHistory:
     def test_history_is_chronological_in_utc(self, tmp_path: Path) -> None:
-        _write(tmp_path, "b", _run("b", "2026-03-02T10:00:00+05:30", 0.6))
-        _write(tmp_path, "a", _run("a", "2026-03-01T10:00:00", 0.5))
+        _write(tmp_path, "a", _run("a", "2026-03-01T20:00:00", 0.5))
+        _write(tmp_path, "b", _run("b", "2026-03-02T01:00:00+05:30", 0.6))
 
         history = ReportManager().metric_history("faithfulness", tmp_path)
 
-        assert [(p.report_id, p.value) for p in history] == [("a", 0.5), ("b", 0.6)]
-        assert history[0].created_at == datetime(2026, 3, 1, 10, tzinfo=UTC)
-        assert history[1].created_at == datetime(2026, 3, 2, 4, 30, tzinfo=UTC)
+        assert [(p.report_id, p.value) for p in history] == [("b", 0.6), ("a", 0.5)]
+        assert history[0].created_at.tzinfo is UTC
+        assert history[0].created_at == datetime(2026, 3, 1, 19, 30, tzinfo=UTC)
+        assert history[1].created_at == datetime(2026, 3, 1, 20, tzinfo=UTC)
 
     def test_timestamp_without_time_zone_is_read_as_utc(self, tmp_path: Path) -> None:
         _write(tmp_path, "naive", _run("naive", "2026-03-01T10:00:00", 0.5))
