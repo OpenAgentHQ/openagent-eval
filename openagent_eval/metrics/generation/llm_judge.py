@@ -26,7 +26,7 @@ _JSON_FENCE_RE = re.compile(
     r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE
 )
 _JSON_OBJECT_RE = re.compile(r"\{[^{}]*\}")
-_SCORE_LABEL_RE = re.compile(r"score\s*[:=]\s*(\d+\.?\d*)", re.IGNORECASE)
+_SCORE_LABEL_RE = re.compile(r"score\s*[:=]\s*(\d+\.?\d*(?:e[+-]?\d+)?)", re.IGNORECASE)
 _BARE_DECIMAL_RE = re.compile(r"^\s*(\d+\.?\d*)\s*$")
 
 
@@ -236,11 +236,13 @@ class LLMJudgeMetric(BaseMetric):
 
         label_match = _SCORE_LABEL_RE.search(text)
         if label_match:
-            logger.warning(
-                "LLM judge: parsed score from non-JSON labeled response: {}",
-                response[:200],
-            )
-            return self._clamp_normalized_score(float(label_match.group(1)))
+            score = float(label_match.group(1))
+            if math.isfinite(score):
+                logger.warning(
+                    "LLM judge: parsed score from non-JSON labeled response: {}",
+                    response[:200],
+                )
+                return self._clamp_normalized_score(score)
 
         bare_match = _BARE_DECIMAL_RE.match(text)
         if bare_match:
