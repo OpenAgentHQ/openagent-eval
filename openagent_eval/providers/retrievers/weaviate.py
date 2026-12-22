@@ -106,7 +106,10 @@ class WeaviateRetriever(Retriever):
         self.validate_inputs(query=query, k=k)
         try:
             collection = self._client.collections.get(self._collection)
-            response = collection.query.near_text(query=query, limit=k)
+            # Weaviate returns no metadata unless asked, so request certainty.
+            response = collection.query.near_text(
+                query=query, limit=k, return_metadata=["certainty"]
+            )
             objects = response.objects
         except Exception as exc:
             raise ProviderExecutionError(
@@ -118,13 +121,12 @@ class WeaviateRetriever(Retriever):
         documents: list[Document] = []
         for obj in objects:
             props = obj.properties or {}
+            certainty = getattr(getattr(obj, "metadata", None), "certainty", None)
             documents.append(
                 Document(
                     content=str(props.get("content", "")),
                     metadata={k: v for k, v in props.items() if k != "content"},
-                    score=max(
-                        0.0, min(1.0, float(getattr(obj, "certainty", 0.0) or 0.0))
-                    ),
+                    score=max(0.0, min(1.0, float(certainty or 0.0))),
                     id=str(obj.uuid),
                 )
             )
