@@ -256,7 +256,7 @@ The optional `corpus` section configures knowledge base quality audits to detect
 | --- | --- | --- | --- | --- |
 | `path` | `str` | *None* | Yes | Path to the target corpus directory or document file. |
 | `checks` | `list[str]` | `["contradiction", "staleness", "duplicate", "coverage"]` | No | Corpus health checks to run. Allowed values: `"contradiction"`, `"staleness"`, `"duplicate"`, `"coverage"`. |
-| `llm_provider` | `str \| None` | `None` | No | LLM provider used for contradiction detection via LLM-as-a-Judge. |
+| `llm_provider` | `str \| None` | `None` | No | LLM provider used for contradiction detection via LLM-as-a-Judge. Needs `model`; without an LLM the check is skipped. |
 | `model` | `str \| None` | `None` | No | LLM model identifier used for contradiction evaluation. |
 | `max_documents` | `int` | `1000` | No | Maximum number of corpus documents to audit (`>= 1`). |
 | `similarity_threshold` | `float` | `0.92` | No | Cosine similarity threshold for flagging semantic duplicates (`0.0` to `1.0`). |
@@ -280,6 +280,8 @@ corpus:
   staleness_days: 365
   embedding_model: all-MiniLM-L6-v2
 ```
+
+`oaeval audit --config config.yaml` uses this section. A check that can't run, such as `contradiction` without an LLM or `duplicate` and `coverage` without the `corpus` extra, is listed as skipped with the reason and left out of the health score. If none can run, the audit fails with exit code 3.
 
 ---
 

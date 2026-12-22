@@ -99,7 +99,10 @@ class DuplicateDetector(BaseCorpusAnalyzer):
                 total_documents=len(documents),
                 issues=[],
                 health_score=1.0,
-                checks_performed=[self.name],
+                skipped_checks={
+                    self.name: "sentence-transformers is not installed. Install "
+                    "with: pip install 'openagent-eval[corpus]'"
+                },
                 summary="sentence-transformers is required for duplicate detection. Install with: pip install openagent-eval[corpus]",
                 metadata={"requires_sentence_transformers": True},
             )

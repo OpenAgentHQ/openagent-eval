@@ -84,6 +84,9 @@ class TerminalReport(ReportGenerator):
                 lines.append(f"  {metric_name:<30} {avg_score:.4f}")
             if skipped_str is not None:
                 lines.append(f"  Not scored: {skipped_str}")
+            errors_str = self._format_metric_errors(summary)
+            if errors_str is not None:
+                lines.append(f"  Failed, counted as 0.0: {errors_str}")
             lines.append("")
 
         # Errors
@@ -188,6 +191,11 @@ class TerminalReport(ReportGenerator):
         skipped_str = self._format_skipped_metrics(summary)
         if skipped_str is not None:
             self.console.print(f"[dim]Not scored: {escape(skipped_str)}[/dim]")
+        errors_str = self._format_metric_errors(summary)
+        if errors_str is not None:
+            self.console.print(
+                f"[yellow]Failed, counted as 0.0: {escape(errors_str)}[/yellow]"
+            )
 
         # Error breakdown
         if result.errors:

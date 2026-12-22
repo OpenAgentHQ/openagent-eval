@@ -140,7 +140,10 @@ class TestCorpusAuditPipeline:
         report = await auditor.audit(str(healthy_corpus))
 
         assert "staleness" in report.checks_performed
-        assert "duplicate" in report.checks_performed
+        # Runs only where sentence-transformers is installed.
+        assert ("duplicate" in report.checks_performed) != (
+            "duplicate" in report.skipped_checks
+        )
         assert "contradiction" not in report.checks_performed
 
     @pytest.mark.asyncio

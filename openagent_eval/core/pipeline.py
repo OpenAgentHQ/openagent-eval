@@ -40,6 +40,7 @@ _CACHE_HIT_USAGE = TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens
 # would read as a real (very fast, very cheap) measurement. The configured
 # ``performance`` and ``cost`` metrics are treated the same way.
 _CALL_METRICS = frozenset({"latency", "token_count", "cost_estimate"})
+_RETRIEVAL_FAILED_SKIP_REASON = "Not scored: retrieval failed"
 _FAILED_ITEM_SKIP_REASON = "Not scored: item failed"
 
 
@@ -83,6 +84,7 @@ class Pipeline:
         llm: Any | None = None,
         metrics: list[tuple[str, BaseMetric]] | None = None,
         executor: Any | None = None,
+        retriever_error: str | None = None,
     ) -> None:
         """Initialize the pipeline.
 
@@ -92,12 +94,15 @@ class Pipeline:
             llm: Optional injected ``LLMProvider`` (else built by ``Engine``).
             metrics: Optional list of ``(name, metric)`` tuples (else built by ``Engine``).
             executor: Optional ``Executor`` used for parallel item evaluation.
+            retriever_error: Why the configured retriever could not be built.
+                Every item then counts as a retrieval failure.
         """
         self.config = config
         self._retriever = retriever
         self._llm = llm
         self._metrics: list[tuple[str, BaseMetric]] = metrics or []
         self._executor = executor
+        self._retriever_error = retriever_error
         self._k = self._resolve_k()
         self._retriever_supports_ground_truth_contexts: bool | None = None
         # Generation checks the current config before using the cache. Build
@@ -168,7 +173,9 @@ class Pipeline:
         gt_contexts = item.get("ground_truth_contexts", []) or []
         try:
             # 1. Retrieval
-            contexts = await self._retrieve(question, context, gt_contexts)
+            contexts, retrieval_error = await self._retrieve(
+                question, context, gt_contexts
+            )
 
             # 2. Generation
             answer, token_usage, latency_ms = await self._generate(
@@ -184,7 +191,11 @@ class Pipeline:
                 latency_ms,
                 token_usage,
                 cached=cached,
+                metrics=self._scorable_metrics(retrieval_error),
             )
+            if retrieval_error is not None:
+                for name in self._retrieval_metric_names():
+                    metric_skipped[name] = _RETRIEVAL_FAILED_SKIP_REASON
 
             provider_name = getattr(self._llm, "name", None)
             model_name = getattr(self._llm, "model_name", None) or self.config.llm.model
@@ -224,6 +235,7 @@ class Pipeline:
                     "metric_errors": metric_errors,
                     "metric_methods": metric_methods,
                     "metric_skipped": metric_skipped,
+                    "retrieval_error": retrieval_error,
                 },
             )
         except Exception as e:  # pragma: no cover - defensive boundary
@@ -275,6 +287,24 @@ class Pipeline:
         for category in ("performance", "cost"):
             names.update(getattr(metrics_config, category, None) or [])
         return frozenset(names)
+
+    def _retrieval_metric_names(self) -> frozenset[str]:
+        """Configured metrics that score what the retriever returned."""
+        configured = getattr(self.config.metrics, "retrieval", None) or []
+        return frozenset(name for name, _ in self._metrics if name in configured)
+
+    def _scorable_metrics(
+        self, retrieval_error: str | None
+    ) -> list[tuple[str, BaseMetric]]:
+        """Leave out retrieval metrics when there was no retrieval to score.
+
+        The fallback contexts come from the dataset, so scoring them would
+        report the dataset's quality as the retriever's.
+        """
+        if retrieval_error is None:
+            return self._metrics
+        skipped = self._retrieval_metric_names()
+        return [(name, metric) for name, metric in self._metrics if name not in skipped]
 
     # ------------------------------------------------------------------ #
     # Steps                                                               #
@@ -330,13 +360,13 @@ class Pipeline:
         question: str,
         context: str | None,
         gt_contexts: list[str],
-    ) -> list[str]:
+    ) -> tuple[list[str], str | None]:
         """Retrieve contexts for a question, or fall back to dataset context.
 
-        A retrieval failure is logged (log-only) so a broken retriever is
-        distinguishable from a clean empty retrieval; the fallback behaviour
-        itself is unchanged. The failure is deliberately NOT recorded in
-        ``result.errors``: engine.py derives ``successful_evaluations`` from
+        Returns the contexts and, when the retriever failed, the reason. The
+        reason is kept in the item's metadata and counted in the summary's
+        ``retrieval_failures``, which fails ``oaeval test``. It is deliberately
+        NOT recorded in ``result.errors``: engine.py derives ``successful_evaluations`` from
         ``len(results) - len(errors)``, and an entry here has no paired
         placeholder result, so recording it would mis-count a healthy run
         as failed.
@@ -349,7 +379,7 @@ class Pipeline:
                     )
                 else:
                     docs = await self._retriever.retrieve(question, k=self._k)
-                return [doc.content for doc in docs]
+                return [doc.content for doc in docs], None
             except Exception as e:
                 # Retrieval failure -> fall back to any dataset-provided context.
                 logger.warning(
@@ -359,13 +389,10 @@ class Pipeline:
                     type(e).__name__,
                     e,
                 )
-                if context:
-                    return [context]
-                return []
+                fallback = [context] if context else []
+                return fallback, f"{type(e).__name__}: {e}"
 
-        if context:
-            return [context]
-        return []
+        return [context] if context else [], self._retriever_error
 
     async def _generate(
         self,
@@ -583,6 +610,9 @@ class Pipeline:
                 "total_estimated_cost_usd": 0.0,
                 "unpriced_items": 0,
                 "skipped_metrics": {},
+                "metric_errors": {},
+                "retrieval_failures": 0,
+                "retrieval_error": None,
             }
 
         metric_sums: dict[str, float] = {}
@@ -606,6 +636,17 @@ class Pipeline:
                 continue
             for metric_name in item_skipped:
                 skipped_metrics[metric_name] = skipped_metrics.get(metric_name, 0) + 1
+
+        metric_errors: dict[str, int] = {}
+        for result in results:
+            item_errors = result.metadata.get("metric_errors")
+            for metric_name in item_errors if isinstance(item_errors, dict) else ():
+                metric_errors[metric_name] = metric_errors.get(metric_name, 0) + 1
+        retrieval_errors = [
+            str(error)
+            for r in results
+            if (error := r.metadata.get("retrieval_error")) is not None
+        ]
 
         total_tokens = sum((r.metadata.get("total_tokens") or 0) for r in results)
         item_costs = [self._result_cost_usd(r) for r in results]
@@ -638,6 +679,9 @@ class Pipeline:
             "cache_misses": cache_stats.misses,
             "cache_hit_rate": cache_hit_rate,
             "skipped_metrics": skipped_metrics,
+            "metric_errors": metric_errors,
+            "retrieval_failures": len(retrieval_errors),
+            "retrieval_error": retrieval_errors[0] if retrieval_errors else None,
         }
 
     def _result_cost_usd(self, result: EvaluationResult) -> float | None:

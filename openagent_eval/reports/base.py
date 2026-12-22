@@ -216,6 +216,17 @@ class ReportGenerator(ABC):
         ]
         return ", ".join(parts)
 
+    @staticmethod
+    def _format_metric_errors(summary: dict[str, Any]) -> str | None:
+        """Describe metrics that raised, whose 0.0 is a placeholder."""
+        errors = summary.get("metric_errors") or {}
+        if not errors:
+            return None
+        return ", ".join(
+            f"{name} ({count} {'item' if count == 1 else 'items'})"
+            for name, count in sorted(errors.items())
+        )
+
     @classmethod
     def _format_cost_summary(cls, summary: dict[str, Any]) -> str | None:
         """Format the run's estimated cost, marking unpriced items.

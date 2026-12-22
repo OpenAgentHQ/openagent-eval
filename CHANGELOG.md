@@ -28,9 +28,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Add a pluggable response cache backend: `cache_backend: redis` (with the new `redis` extra, `cache_url` or `OAEVAL_CACHE_URL`, and an optional `cache_ttl`) lets a team or CI fleet share one cache, while `disk` stays the default. An unreachable Redis counts as a cache miss instead of failing the run. (#357) (@himanshu231204)
 - Add `.github/CODEOWNERS`, which maps each package module, the tests, the docs and the CI files to a reviewer, so GitHub requests reviews automatically. A unit test fails if a new module has no owner. (#335) (@himanshu231204)
 - Add LLM provider plugins: a package can register an `LLMProvider` under the `openagent_eval.providers` entry point and select it with `llm.provider`, with no change to this repository. Installed plugins take precedence over built-ins, and a broken or duplicate plugin stops the run with the reason. `LLMProvider` now has a default `generate_with_usage` that counts tokens with `get_token_count`, so a provider that only implements the abstract methods works in evaluation runs. Guide in `docs/providers/adding-provider.md`. (#340) (@himanshu231204)
+- Add `--llm-provider` and `--llm-model` to `oaeval audit` for the contradiction check, and use `llm_provider`, `model` and `embedding_model` from the config's `corpus` section, which were ignored. (@himanshu231204)
 
 ### Changed
 
+- `oaeval test` and `OAEvalPlugin` now fail when the configured retriever fails or a metric raises an error, not only when an item fails. `oaeval test --no-fail-on-error` checks the thresholds only. (@himanshu231204)
+- The `corpus` extra now installs `sentence-transformers`, which the duplicate and coverage checks need. (@himanshu231204)
+- Require Typer 0.19.2 or later. Older versions crash at startup with current Click. (@himanshu231204)
+- Mark the package as Production/Stable, and list 1.x as the supported version in `SECURITY.md`. (@himanshu231204)
 - The documentation site has a rebuilt landing page with interactive terminal examples, provider and command filters, and refreshed light and dark themes. Broken example links, an extra page heading, stale version numbers and a docs build that never failed on errors are fixed. (@himanshu231204)
 - Entry-point plugins must now subclass the base class for their group, such as `BaseMetric` or `Retriever`; a class that only has the right methods is skipped with the reason. (#359) (@himanshu231204)
 - The example retrieval workflow now installs 0.4.11. (@himanshu231204)
@@ -40,6 +45,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- `--oaeval-threshold` and `--oaeval-config` were accepted by the pytest plugin and ignored, so a run passed whatever the threshold. `--oaeval-config` now adds the evaluation as one more test, `oaeval-gate`, that fails unless every threshold passes, and an invalid threshold or one without a config is a usage error. (@himanshu231204)
+- Retrieval metrics no longer score the dataset's own context when the retriever fails, which could pass a retrieval gate with no working retriever. Those items are skipped, and the run reports how many retrievals failed and why. (@himanshu231204)
+- A metric that raises is now named in the run output, the reports and the summary's `metric_errors`. Before, its placeholder 0.0 looked like a real score, and a perfect one for `hallucination`. (@himanshu231204)
+- `oaeval benchmark preview` and `submit` leave out scores from metrics that raised and items whose retrieval failed. Before, a crashed `hallucination` was submitted as a perfect 0.0, and a retriever that never worked was credited with the run's scores. (@himanshu231204)
+- Benchmark entries for agent runs now name the retriever `other` with no top-k. They named the default, `chroma`, which agent runs don't use. (@himanshu231204)
+- `oaeval audit` no longer counts checks that couldn't run as healthy. It lists them with the reason, leaves them out of the score, and fails when none could run. LLM comparisons that fail or return an unreadable or malformed verdict are reported instead of counting as no contradiction. (@himanshu231204)
+- `oaeval audit --output json` now prints only valid JSON. Before, long lines were wrapped, and the banner and progress line came first unless `--quiet` was set. Errors now go to stderr. (@himanshu231204)
+- Correct documented commands and gates that didn't work: `audit --corpus`, `diagnose --report`, `latency:lte:5000`, which always passed because latency is a score from 0 to 1, and a corpus audit CI step that read a field `audit` never outputs. (@himanshu231204)
 - The Weaviate retriever now asks Weaviate for each result's certainty and scores documents with it. Collections without certainty use result rank. Local URLs, including plain `http` addresses such as a Docker service name, pass the hostname and port separately to the client. Before, it read a field Weaviate never returns, so every retrieved document scored 0. Unit tests with a mocked client now cover search, empty results, score clamping, connection setup and errors. (#430) (@himanshu231204)
 - Keep private provider settings, API keys and cache URLs out of saved and displayed report configuration, and keep the endpoint URL and its query out of HTTP retriever errors. (@himanshu231204)
 - Require Transformers 5.25 or later in evaluation and NLI installs, stop installing Ragas through the `evaluation` extra so the lockfile no longer includes the Pillow and orjson releases with open advisories, and switch to the supported `pinecone` SDK. (@himanshu231204)

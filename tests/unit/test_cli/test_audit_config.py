@@ -170,3 +170,23 @@ def test_audit_errors_when_config_missing_corpus_section(tmp_path, monkeypatch):
 
     assert result.exit_code == 2
     assert "corpus:" in result.output
+
+
+def test_audit_uses_llm_and_embedding_model_from_config(tmp_path, monkeypatch):
+    """corpus.llm_provider, model and embedding_model reach the auditor."""
+    corpus_dir = tmp_path / "kb"
+    corpus_dir.mkdir()
+    auditor = _patch_auditor(monkeypatch)
+    config_path = _write_config(
+        tmp_path,
+        corpus_dir,
+        llm_provider="mock",
+        model="judge-model",
+        embedding_model="custom-embedder",
+    )
+
+    result = runner.invoke(app, ["audit", "--config", str(config_path)])
+
+    assert result.exit_code == 0, result.output
+    assert auditor.captured["llm_provider"].name == "mock"
+    assert auditor.captured["embedding_model"] == "custom-embedder"

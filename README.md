@@ -235,8 +235,8 @@ New to the project? [CONTRIBUTING.md](CONTRIBUTING.md) walks through setup, the 
 | `oaeval list` | List previous evaluations |
 | `oaeval validate <config>` | Validate configuration |
 | `oaeval doctor` | Check environment and dependencies |
-| `oaeval audit --corpus <path>` | Audit corpus health |
-| `oaeval diagnose --report <id>` | Diagnose failures and attribute blame |
+| `oaeval audit <path>` | Audit corpus health |
+| `oaeval diagnose <report.json>` | Diagnose failures and attribute blame |
 | `oaeval synth --corpus <path>` | Generate synthetic test cases |
 
 ---

@@ -239,6 +239,7 @@ class AgentPipeline(Pipeline):
                 "metric_errors": errors,
                 "metric_methods": methods,
                 "metric_skipped": skipped,
+                "retrieval_error": None,
             },
         )
 

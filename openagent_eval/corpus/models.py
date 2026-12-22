@@ -58,6 +58,9 @@ class AuditReport(BaseModel):
         issues: List of detected issues.
         health_score: Overall corpus health (0.0 = unhealthy, 1.0 = perfect).
         checks_performed: Which checks were run.
+        skipped_checks: Checks that could not run, with the reason. They don't
+            count towards the health score.
+        warnings: Problems that make a performed check incomplete.
         timestamp: When the audit was performed.
         summary: High-level summary text.
         metadata: Additional audit metadata.
@@ -68,6 +71,8 @@ class AuditReport(BaseModel):
     issues: list[CorpusIssue] = Field(default_factory=list)
     health_score: float = Field(ge=0.0, le=1.0, default=1.0)
     checks_performed: list[str] = Field(default_factory=list)
+    skipped_checks: dict[str, str] = Field(default_factory=dict)
+    warnings: list[str] = Field(default_factory=list)
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     summary: str = ""
     metadata: dict[str, Any] = Field(default_factory=dict)
