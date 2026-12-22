@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import typer
 from rich.console import Console
@@ -53,8 +54,9 @@ def report_command(
     """
     ctx = get_context()
 
-    console.print("[bold blue]OpenAgent Eval[/bold blue] - Report Viewer")
-    console.print(f"[dim]Report: {report_id}[/dim]\n")
+    if not ctx.json_output and output != "json":
+        console.print("[bold blue]OpenAgent Eval[/bold blue] - Report Viewer")
+        console.print(f"[dim]Report: {report_id}[/dim]\n")
 
     manager = ReportManager()
     reports_dir = Path(output_dir) if output_dir else DEFAULT_OUTPUT_DIR
@@ -88,7 +90,7 @@ def report_command(
     console.print(f"\n[dim]Report ID: {data.get('report_id', 'unknown')}[/dim]")
 
 
-def _output_json_report(report: object, data: dict) -> None:
+def _output_json_report(report: object, data: dict[str, Any]) -> None:
     """Output report as JSON.
 
     Args:
@@ -100,7 +102,8 @@ def _output_json_report(report: object, data: dict) -> None:
     # Extract useful fields from the report
     output_data = {
         "report_id": data.get("report_id", "unknown"),
-        "created_at": data.get("created_at", "unknown"),
+        "created_at": data.get("created_at")
+        or data.get("metadata", {}).get("timestamp", "unknown"),
     }
 
     # Add summary if available
@@ -112,7 +115,7 @@ def _output_json_report(report: object, data: dict) -> None:
         output_data["scores"] = data["scores"]
     if "metrics" in data:
         output_data["metrics"] = data["metrics"]
-    if "config" in data:
-        output_data["config"] = data["config"]
+    if "config" in data or "configuration" in data:
+        output_data["config"] = data.get("config") or data.get("configuration")
 
-    console.print(json.dumps(output_data, indent=2, default=str))
+    typer.echo(json.dumps(output_data, indent=2, default=str))

@@ -97,10 +97,10 @@ class TestReadCorpus:
         assert "file1.txt" in contents
         assert "file2.md" in contents
 
-    def test_nonexistent_path(self) -> None:
+    def test_nonexistent_path(self, tmp_path: Path) -> None:
         """Test reading nonexistent path."""
         with pytest.raises(SynthesisExecutionError, match="does not exist"):
-            _read_corpus("/nonexistent/path")
+            _read_corpus(tmp_path / "missing")
 
     def test_empty_directory(self, tmp_path: Path) -> None:
         """Test reading empty directory."""
@@ -268,13 +268,13 @@ class TestSyntheticDataGenerator:
         assert result.metadata["document_count"] == 1
 
     @pytest.mark.asyncio
-    async def test_generate_nonexistent_corpus(self) -> None:
+    async def test_generate_nonexistent_corpus(self, tmp_path: Path) -> None:
         """Test generation from nonexistent corpus."""
         mock_llm = _make_mock_llm()
         gen = SyntheticDataGenerator(mock_llm)
 
         with pytest.raises(SynthesisExecutionError, match="does not exist"):
-            await gen.generate(corpus_path="/nonexistent/path")
+            await gen.generate(corpus_path=tmp_path / "missing")
 
     @pytest.mark.asyncio
     async def test_generate_metadata(self) -> None:

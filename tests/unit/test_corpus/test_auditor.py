@@ -40,10 +40,10 @@ class TestCorpusAuditor:
         return corpus_dir
 
     @pytest.mark.asyncio
-    async def test_audit_nonexistent_path(self, auditor):
+    async def test_audit_nonexistent_path(self, auditor, tmp_path):
         """Test auditing a nonexistent path raises error."""
         with pytest.raises(CorpusNotFoundError):
-            await auditor.audit("/nonexistent/path")
+            await auditor.audit(str(tmp_path / "missing"))
 
     @pytest.mark.asyncio
     async def test_audit_empty_directory(self, tmp_path):
