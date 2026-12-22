@@ -12,6 +12,7 @@ from openagent_eval.cli.context import get_context
 from openagent_eval.cli.utils.constants import DEFAULT_OUTPUT_DIR
 from openagent_eval.cli.utils.helpers import get_report_generator, resolve_report_id
 from openagent_eval.exceptions.cli import CommandError
+from openagent_eval.reports._config import report_config
 from openagent_eval.reports.manager import ReportManager
 from openagent_eval.reports.terminal import TerminalReport
 
@@ -116,6 +117,8 @@ def _output_json_report(report: object, data: dict[str, Any]) -> None:
     if "metrics" in data:
         output_data["metrics"] = data["metrics"]
     if "config" in data or "configuration" in data:
-        output_data["config"] = data.get("config") or data.get("configuration")
+        output_data["config"] = report_config(
+            data.get("config") or data.get("configuration") or {}
+        )
 
     typer.echo(json.dumps(output_data, indent=2, default=str))

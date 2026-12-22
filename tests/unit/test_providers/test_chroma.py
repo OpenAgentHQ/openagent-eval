@@ -105,6 +105,17 @@ class TestChromaRetrieverInit:
 # ---------------------------------------------------------------------------
 # retrieve() tests
 # ---------------------------------------------------------------------------
+async def test_optional_metadata_is_absent(retriever):
+    retriever._collection.query.return_value["metadatas"] = None
+    assert [doc.metadata for doc in await retriever.retrieve("Q")] == [{}, {}]
+
+
+async def test_incomplete_results_raise_provider_error(retriever):
+    retriever._collection.query.return_value["distances"] = None
+    with pytest.raises(ProviderExecutionError):
+        await retriever.retrieve("Q")
+
+
 class TestChromaRetrieve:
     """Tests for ChromaRetriever.retrieve()."""
 

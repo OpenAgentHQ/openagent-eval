@@ -21,7 +21,6 @@ Example:
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 import chromadb
 from chromadb.config import Settings
@@ -169,19 +168,25 @@ class ChromaRetriever(Retriever):
         documents: list[Document] = []
 
         # ChromaDB returns nested lists; unpack the single query result.
-        ids_list: list[list[str]] = results.get("ids", [[]])
-        docs_list: list[list[str]] = results.get("documents", [[]])
-        metas_list: list[list[dict[str, Any]]] = results.get("metadatas", [[]])
-        dists_list: list[list[float]] = results.get("distances", [[]])
+        ids_list = results.get("ids")
 
         if not ids_list or not ids_list[0]:
             return documents
 
+        ids = ids_list[0]
+        contents = (results.get("documents") or [[]])[0]
+        distances = (results.get("distances") or [[]])[0]
+        metas = (results.get("metadatas") or [[{} for _ in ids]])[0]
+        if not (len(ids) == len(contents) == len(distances) == len(metas)):
+            raise ProviderExecutionError(
+                message="ChromaDB returned incomplete query results",
+                provider_name=self.name,
+            )
         for doc_id, content, metadata, distance in zip(
-            ids_list[0],
-            docs_list[0],
-            metas_list[0],
-            dists_list[0],
+            ids,
+            contents,
+            metas,
+            distances,
             strict=True,
         ):
             # ChromaDB distances are raw; normalise to 0-1 range when possible.
@@ -189,7 +194,7 @@ class ChromaRetriever(Retriever):
             documents.append(
                 Document(
                     content=content,
-                    metadata=metadata or {},
+                    metadata=dict(metadata or {}),
                     score=score,
                     id=doc_id,
                 )

@@ -34,6 +34,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Keep private provider settings, API keys and cache URLs out of saved and displayed report configuration, and keep the endpoint URL and its query out of HTTP retriever errors. (@himanshu231204)
+- Require Transformers 5.25 or later in evaluation and NLI installs, stop installing Ragas through the `evaluation` extra so the lockfile no longer includes the Pillow and orjson releases with open advisories, and switch to the supported `pinecone` SDK. (@himanshu231204)
+- ChromaDB results without metadata now return empty metadata, and incomplete results raise a provider error instead of failing inside `zip()`. (@himanshu231204)
 - The Qdrant retriever failed every query with `'QdrantClient' object has no attribute 'search'`, because qdrant-client removed `search`. It now uses `query_points`, and the `qdrant` extra requires qdrant-client 1.10 or newer. (#344) (@himanshu231204)
 - Gemini responses whose token counts come back as `None` no longer fail the item, and a Gemini response with no text, or a token count with no total, now raises `ProviderExecutionError` that says so. Weaviate Cloud without an `api_key` now fails at setup with that reason. These, and the remaining mypy errors in `providers/`, were found while fixing them. (#344) (@himanshu231204)
 - The lockfile now pins `diskcache` 5.6.4, which fixes GHSA-w8v5-vhqr-4h9v (CVE-2025-69872). (@himanshu231204)
