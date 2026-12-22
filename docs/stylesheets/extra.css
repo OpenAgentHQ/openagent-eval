@@ -557,12 +557,13 @@
   border: none;
 }
 
+.md-typeset .oae-terminal pre > code,
 .oae-terminal__body code {
   background: transparent !important;
   border: none !important;
   padding: 0 !important;
   font-size: inherit;
-  color: inherit;
+  color: #e8e9e4 !important;
 }
 
 .oae-terminal .oae-prompt {
@@ -940,6 +941,7 @@
 /* ---------------------------------------------------------------------------
    Chips
    --------------------------------------------------------------------------- */
+.md-typeset ul.oae-chips,
 .oae-chips {
   display: flex;
   flex-wrap: wrap;
@@ -949,10 +951,16 @@
   list-style: none;
 }
 
+.md-typeset ul.oae-chips > li,
 .oae-chips li {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0.22rem 0.58rem;
+  list-style: none;
   font-family: "JetBrains Mono", monospace;
   font-size: 0.72rem;
-  padding: 0.22rem 0.55rem;
+  line-height: 1.35;
   border-radius: 0.4rem;
   background: var(--oae-card-bg-alt);
   border: 1px solid var(--oae-hairline);
@@ -963,6 +971,7 @@
    Legacy MkDocs card grids (kept clean for internal pages & single-<p> fix)
    --------------------------------------------------------------------------- */
 .md-typeset .oae-features.grid.cards > ul {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.9rem;
 }
 
