@@ -17,8 +17,9 @@ Usage via pytest plugin:
     [tool.pytest.ini_options]
     addopts = "-p openagent_eval.cicd.plugin"
 
-    # Or via command line
-    pytest -p openagent_eval.cicd.plugin
+    # Or via command line, running an evaluation as one more test
+    pytest -p openagent_eval.cicd.plugin --oaeval-config config.yaml \\
+        --oaeval-threshold faithfulness:gte:0.8
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 from openagent_eval.cicd.models import CICDConfig, EvaluationGate, ThresholdConfig
 from openagent_eval.cicd.thresholds import EvaluationResult, ThresholdEvaluator
+from openagent_eval.utils.summary import describe_measurement_failures
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -43,7 +45,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--oaeval-config",
         action="store",
         default=None,
-        help="Path to OpenAgent Eval configuration file",
+        help="Evaluate this OpenAgent Eval configuration as one more test",
     )
     group.addoption(
         "--oaeval-threshold",
@@ -79,23 +81,113 @@ def pytest_configure(config: pytest.Config) -> None:
         "oaeval: mark test as an OpenAgent Eval CI/CD test",
     )
 
-    # Store oaeval config for later use
+    import pytest
+
+    config_path = config.getoption("--oaeval-config")
+    thresholds = config.getoption("--oaeval-threshold")
+    if thresholds and not config_path:
+        raise pytest.UsageError("--oaeval-threshold needs --oaeval-config")
+    try:
+        gates = [parse_threshold_gate(threshold) for threshold in thresholds]
+    except ValueError as err:
+        raise pytest.UsageError(f"--oaeval-threshold: {err}") from err
+    if config_path:
+        config_path = str(config.invocation_params.dir / config_path)
+
     config._oaeval_config = CICDConfig(  # type: ignore[attr-defined]
-        config_path=config.getoption("--oaeval-config"),
+        config_path=config_path,
         fail_on_error=config.getoption("--oaeval-fail-on-error"),
         timeout=config.getoption("--oaeval-timeout"),
+        gates=gates,
     )
 
 
-def pytest_collection_modifyitems(
-    config: pytest.Config, items: list[pytest.Item]
-) -> None:
-    """Modify collected items to add OpenAgent Eval markers."""
+def pytest_collection_finish(session: pytest.Session) -> None:
+    """Add the ``--oaeval-config`` evaluation as one more test.
+
+    Runs once ``-k``, ``-m`` and ``--lf`` have picked their tests, so they
+    can't silently drop the gate.
+    """
+    cicd_config: CICDConfig = session.config._oaeval_config  # type: ignore[attr-defined]
+    if cicd_config.config_path:
+        session.items.append(_create_gate_item(session, cicd_config))
+
+
+def _create_gate_item(session: pytest.Session, cicd_config: CICDConfig) -> pytest.Item:
+    """Create the test item that runs the evaluation and checks its gates."""
+    # Defined here because the module must import without pytest installed.
     import pytest
 
-    for item in items:
-        if "oaeval" in item.keywords:
-            item.add_marker(pytest.mark.oaeval)
+    class EvaluationGateItem(pytest.Item):
+        def runtest(self) -> None:
+            result = OAEvalPlugin.run_evaluation_from_config(cicd_config)
+            if not result.passed:
+                pytest.fail(describe_failure(result), pytrace=False)
+
+        def reportinfo(self) -> tuple[str, None, str]:
+            return str(cicd_config.config_path), None, self.name
+
+    item: pytest.Item = EvaluationGateItem.from_parent(session, name="oaeval-gate")
+    return item
+
+
+def parse_threshold_gate(threshold: str) -> EvaluationGate:
+    """Parse ``metric:operator:value`` into a gate.
+
+    Raises:
+        ValueError: If the format, operator or value is invalid.
+    """
+    parts = threshold.split(":")
+    if len(parts) != 3:
+        raise ValueError(
+            f"Invalid threshold format: {threshold}. Expected: metric:operator:value"
+        )
+    metric_name, operator_str, value_str = parts
+    try:
+        value = float(value_str)
+    except ValueError as err:
+        raise ValueError(f"Invalid threshold value: {value_str}") from err
+    return EvaluationGate(
+        name=f"gate_{metric_name}",
+        thresholds=[
+            ThresholdConfig(metric=metric_name, operator=operator_str, value=value)
+        ],
+    )
+
+
+def describe_failure(result: EvaluationResult) -> str:
+    """List every reason an evaluation did not pass."""
+    reasons = [result.summary["error"]] if "error" in result.summary else []
+    reasons.extend(result.summary.get("failures", []))
+    for gate in result.gate_results:
+        reasons.extend(gate.failure_reasons)
+    return "\n".join(["OpenAgent Eval gate failed:", *(f"  {r}" for r in reasons)])
+
+
+def _uses_retriever(eval_config: Any) -> bool:
+    """Whether the config itself names a retriever or a retrieval metric."""
+    configured: set[str] = getattr(eval_config, "model_fields_set", set())
+    if "retriever" in configured:
+        return True
+    metrics = getattr(eval_config, "metrics", None)
+    requested: set[str] = getattr(metrics, "model_fields_set", set())
+    return "retrieval" in requested and bool(getattr(metrics, "retrieval", None))
+
+
+def _run_failures(eval_config: Any, summary: dict[str, Any]) -> list[str]:
+    """List what stopped the run from measuring everything it was asked to.
+
+    An unavailable retriever counts only if the config names one or asks for
+    retrieval metrics: a generation-only config gets a default retriever it
+    never asked for.
+    """
+    failures: list[str] = []
+    if failed_items := summary.get("failed_evaluations", 0):
+        failures.append(f"Evaluation failed for {failed_items} item(s)")
+    if not _uses_retriever(eval_config):
+        summary = {**summary, "retrieval_failures": 0}
+    failures.extend(describe_measurement_failures(summary))
+    return failures
 
 
 class OAEvalPlugin:
@@ -134,31 +226,7 @@ class OAEvalPlugin:
         )
 
         if thresholds:
-            for threshold_str in thresholds:
-                parts = threshold_str.split(":")
-                if len(parts) != 3:
-                    raise ValueError(
-                        f"Invalid threshold format: {threshold_str}. "
-                        "Expected: metric:operator:value"
-                    )
-                metric_name, operator_str, value_str = parts
-                try:
-                    value = float(value_str)
-                except ValueError as err:
-                    raise ValueError(f"Invalid threshold value: {value_str}") from err
-
-                cicd_config.gates.append(
-                    EvaluationGate(
-                        name=f"gate_{metric_name}",
-                        thresholds=[
-                            ThresholdConfig(
-                                metric=metric_name,
-                                operator=operator_str,
-                                value=value,
-                            )
-                        ],
-                    )
-                )
+            cicd_config.gates.extend(parse_threshold_gate(t) for t in thresholds)
 
         return OAEvalPlugin.run_evaluation_from_config(cicd_config)
 
@@ -259,8 +327,10 @@ class OAEvalPlugin:
         # Evaluate thresholds
         evaluator = ThresholdEvaluator(cicd_config)
         eval_result = evaluator.evaluate_all_gates(flat_metrics)
-        if cicd_config.fail_on_error and flat_metrics["failed_evaluations"]:
+        failures = _run_failures(eval_config, result.summary)
+        if cicd_config.fail_on_error and failures:
             eval_result.passed = False
+            eval_result.summary["failures"] = failures
         # Expose the plugin's threshold-target mapping so downstream
         # consumers (e.g. the `oaeval test` threshold path) can evaluate
         # gates against it. This is the engine's metric set plus the
@@ -300,6 +370,8 @@ if sys.modules.get("pytest") is not None:
     import pytest
 
     pytest_runtest_setup = pytest.hookimpl(tryfirst=True)(pytest_runtest_setup)
+    # First, so plugins that read the collected tests here see the gate too.
+    pytest_collection_finish = pytest.hookimpl(tryfirst=True)(pytest_collection_finish)
     # ``pytest_runtest_makereport`` yields, so pytest must call it as a
     # wrapper. As a plain hook, its generator object became the test report
     # and every test run with ``-p openagent_eval.cicd.plugin`` crashed.

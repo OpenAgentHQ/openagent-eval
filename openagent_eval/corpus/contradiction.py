@@ -17,6 +17,7 @@ from openagent_eval.corpus.models import (
     IssueSeverity,
     IssueType,
 )
+from openagent_eval.exceptions.corpus import CorpusAuditError
 
 # Maximum content length sent to LLM per document (chars)
 _MAX_DOC_CHARS = 2000
@@ -104,7 +105,10 @@ class ContradictionDetector(BaseCorpusAnalyzer):
                 total_documents=len(documents),
                 issues=[],
                 health_score=1.0,
-                checks_performed=[self.name],
+                skipped_checks={
+                    self.name: "It needs an LLM. Pass --llm-provider and "
+                    "--llm-model, or set corpus.llm_provider and corpus.model"
+                },
                 summary="LLM provider required for contradiction detection. Install and configure an LLM provider.",
                 metadata={"requires_llm": True},
             )
@@ -128,12 +132,23 @@ class ContradictionDetector(BaseCorpusAnalyzer):
             return_exceptions=True,
         )
 
+        failures: list[BaseException] = []
         for result in results:
             if isinstance(result, CorpusIssue):
                 issues.append(result)
-            elif isinstance(result, Exception):
-                # Log but don't fail on individual pair errors
-                continue
+            elif isinstance(result, BaseException):
+                # One failed pair doesn't stop the audit, but it is reported:
+                # an unchecked pair is not a clean one.
+                failures.append(result)
+
+        if failures and len(failures) == len(results):
+            reason = f"All {len(results)} LLM comparisons failed: {failures[0]}"
+            return AuditReport(
+                corpus_path="",
+                total_documents=len(documents),
+                skipped_checks={self.name: reason},
+                summary=reason,
+            )
 
         health_score = self._compute_health_score(len(documents), len(issues))
 
@@ -144,6 +159,14 @@ class ContradictionDetector(BaseCorpusAnalyzer):
             health_score=health_score,
             checks_performed=[self.name],
             summary=self._generate_summary(issues, len(documents)),
+            warnings=(
+                [
+                    f"contradiction: {len(failures)} of {len(results)} LLM "
+                    f"comparisons failed: {failures[0]}"
+                ]
+                if failures
+                else []
+            ),
             metadata={
                 "pairs_compared": min(len(pairs), self.max_pairs),
                 "total_possible_pairs": len(pairs),
@@ -190,6 +213,9 @@ class ContradictionDetector(BaseCorpusAnalyzer):
 
         Returns:
             CorpusIssue if contradiction found, None otherwise.
+
+        Raises:
+            CorpusAuditError: If the LLM's answer can't be read.
         """
         if self.llm_provider is None:
             return None
@@ -201,38 +227,52 @@ class ContradictionDetector(BaseCorpusAnalyzer):
             doc_b_content=doc_b.content[:_MAX_DOC_CHARS],
         )
 
-        try:
-            response = await self.llm_provider.generate(prompt)
-            result = self._parse_response(response)
+        response = await self.llm_provider.generate(prompt)
+        result = self._parse_response(response)
+        if result is None:
+            raise CorpusAuditError(
+                message="the LLM's answer was not the requested JSON",
+                analyzer_name=self.name,
+            )
 
-            if (
-                result
-                and result.get("contradicts")
-                and result.get("confidence", 0) > 0.7
-            ):
-                severity = (
-                    IssueSeverity.HIGH
-                    if result.get("confidence", 0) > 0.9
-                    else IssueSeverity.MEDIUM
-                )
-                return CorpusIssue(
-                    issue_type=IssueType.CONTRADICTION,
-                    severity=severity,
-                    title=f"Contradiction on '{result.get('topic', 'shared topic')}'",
-                    description=result.get(
-                        "explanation", "Documents present conflicting information"
-                    ),
-                    document_ids=[doc_a.doc_id, doc_b.doc_id],
-                    metadata={
-                        "confidence": result.get("confidence", 0),
-                        "topic": result.get("topic", ""),
-                    },
-                )
-        except Exception:
-            # Don't fail the whole audit for one pair
-            pass
+        contradicts, confidence = self._read_verdict(result)
+        if not contradicts or confidence <= 0.7:
+            return None
+        return CorpusIssue(
+            issue_type=IssueType.CONTRADICTION,
+            severity=IssueSeverity.HIGH if confidence > 0.9 else IssueSeverity.MEDIUM,
+            title=f"Contradiction on '{result.get('topic', 'shared topic')}'",
+            description=result.get(
+                "explanation", "Documents present conflicting information"
+            ),
+            document_ids=[doc_a.doc_id, doc_b.doc_id],
+            metadata={
+                "confidence": confidence,
+                "topic": result.get("topic", ""),
+            },
+        )
 
-        return None
+    def _read_verdict(self, result: dict[str, Any]) -> tuple[bool, float]:
+        """Return the verdict and its confidence.
+
+        Raises:
+            CorpusAuditError: If either is missing or malformed. Guessing would
+                turn an unusable answer into a clean pair or a contradiction.
+        """
+        contradicts = result.get("contradicts")
+        confidence = result.get("confidence")
+        if (
+            isinstance(contradicts, bool)
+            and isinstance(confidence, (int, float))
+            and not isinstance(confidence, bool)
+            and 0 <= confidence <= 1
+        ):
+            return contradicts, float(confidence)
+        raise CorpusAuditError(
+            message="the LLM's answer needs a true or false 'contradicts' and a "
+            "'confidence' from 0 to 1",
+            analyzer_name=self.name,
+        )
 
     def _parse_response(self, response: str) -> dict[str, Any] | None:
         """Parse LLM response into structured data.

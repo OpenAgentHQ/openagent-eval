@@ -225,3 +225,61 @@ def test_fallback_sample_count_skips_failed_items() -> None:
 
     with pytest.raises(BenchmarkPayloadError, match="7 successful"):
         build_payload(report, "general_qa")
+
+
+def test_crashed_metric_scores_are_left_out() -> None:
+    """A metric that raised holds a placeholder 0.0, not a measurement."""
+    report = make_report(items=12)
+    for i, item in enumerate(report["results"]):
+        item["metrics"] = {"faithfulness": 0.5, "hallucination": 0.0, "mrr": 1.0}
+        item["metadata"] = {"metric_errors": {"hallucination": "judge down"}}
+        if i == 0:
+            item["metrics"]["mrr"] = 0.0
+            item["metadata"]["metric_errors"]["mrr"] = "boom"
+
+    assert build_payload(report, "general_qa").metrics == {
+        "faithfulness": 0.5,
+        "mrr": 1.0,
+    }
+
+
+def test_items_without_retrieval_are_left_out() -> None:
+    """They were answered from dataset context, not by the named retriever."""
+    report = make_report(items=12)
+    for i, item in enumerate(report["results"]):
+        item["metrics"] = {"faithfulness": 0.0 if i < 2 else 1.0}
+        item["metadata"] = {"retrieval_error": "store down" if i < 2 else None}
+
+    payload = build_payload(report, "general_qa")
+
+    assert payload.sample_count == 10
+    assert payload.metrics == {"faithfulness": 1.0}
+
+
+def test_run_with_a_broken_retriever_is_rejected() -> None:
+    report = make_report(items=12)
+    for item in report["results"]:
+        item["metadata"] = {"retrieval_error": "store down"}
+
+    with pytest.raises(BenchmarkPayloadError, match="retrieval failed for 12"):
+        build_payload(report, "general_qa")
+
+
+def test_crashed_scores_do_not_count_towards_the_metric_minimum() -> None:
+    report = make_report(items=12)
+    for i, item in enumerate(report["results"]):
+        item["metrics"] = {"faithfulness": 0.5, "mrr": 0.0 if i < 3 else 1.0}
+        item["metadata"] = {"metric_errors": {"mrr": "boom"} if i < 3 else {}}
+
+    assert build_payload(report, "general_qa").metrics == {"faithfulness": 0.5}
+
+
+def test_agent_runs_do_not_name_a_retriever() -> None:
+    """The saved config holds a default retriever that agent runs never use."""
+    report = make_report()
+    report["config"]["pipeline"] = "agent"
+
+    payload = build_payload(report, "customer_support")
+
+    assert payload.pipeline == "agent"
+    assert payload.config == BenchmarkConfig(retriever="other", top_k=None)

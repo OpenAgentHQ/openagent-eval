@@ -310,19 +310,24 @@ class CorpusAuditor:
         all_checks: list[str] = []
         all_metadata: dict[str, Any] = {}
 
+        skipped = {k: v for r in reports for k, v in r.skipped_checks.items()}
+        performed = [r for r in reports if not r.skipped_checks]
+        if not performed:
+            reasons = "; ".join(f"{k}: {v}" for k, v in skipped.items())
+            raise CorpusAuditError(
+                message=f"No checks could run. {reasons}", corpus_path=corpus_path
+            )
+
         for report in reports:
             all_issues.extend(report.issues)
             all_checks.extend(report.checks_performed)
             all_metadata.update(report.metadata)
 
-        # Compute overall health score (average of individual scores)
-        if reports:
-            avg_score = sum(r.health_score for r in reports) / len(reports)
-        else:
-            avg_score = 1.0
+        # Average the checks that ran: a skipped check says nothing about health
+        avg_score = sum(r.health_score for r in performed) / len(performed)
 
         # Build summary
-        summary = self._build_summary(all_issues, total_documents, len(reports))
+        summary = self._build_summary(all_issues, total_documents, len(performed))
 
         return AuditReport(
             corpus_path=corpus_path,
@@ -330,6 +335,8 @@ class CorpusAuditor:
             issues=all_issues,
             health_score=round(avg_score, 3),
             checks_performed=all_checks,
+            skipped_checks=skipped,
+            warnings=[w for r in reports for w in r.warnings],
             summary=summary,
             metadata=all_metadata,
         )
@@ -350,10 +357,11 @@ class CorpusAuditor:
         Returns:
             Summary string.
         """
+        checks = f"{num_checks} check{'' if num_checks == 1 else 's'}"
         if not issues:
             return (
                 f"Corpus audit complete: {num_docs} documents analyzed "
-                f"across {num_checks} checks. No issues found."
+                f"across {checks}. No issues found."
             )
 
         by_severity: dict[IssueSeverity, int] = {}
@@ -362,7 +370,7 @@ class CorpusAuditor:
 
         parts = [
             f"Corpus audit complete: {num_docs} documents analyzed "
-            f"across {num_checks} checks. Found {len(issues)} issue(s)."
+            f"across {checks}. Found {len(issues)} issue(s)."
         ]
 
         for severity in [

@@ -28,8 +28,8 @@ ruff check .                  # Lint
 
 ```bash
 oaeval run config.yaml        # Run evaluation
-oaeval audit --corpus ./docs  # Audit corpus
-oaeval diagnose --report r.json  # Blame attribution
+oaeval audit ./docs  # Audit corpus
+oaeval diagnose r.json  # Blame attribution
 oaeval synth --corpus ./docs  # Generate test data
 oaeval test config.yaml -t faithfulness:gte:0.8  # CI/CD
 ```

@@ -94,6 +94,10 @@ class MarkdownReport(ReportGenerator):
                 sections.append("")
             sections.append(f"Not scored: {skipped_str}.")
             sections.append("")
+        errors_str = self._format_metric_errors(summary)
+        if errors_str is not None:
+            sections.append(f"Failed, counted as 0.0: {errors_str}.")
+            sections.append("")
 
         # Error Analysis
         if result.errors:

@@ -175,9 +175,7 @@ def test_command(
         raise typer.Exit(code=0) from e
 
     evaluation_error = "error" in result.summary
-    failed_items = result.summary.get("metrics_summary", {}).get(
-        "failed_evaluations", 0
-    )
+    failures = result.summary.get("failures", [])
 
     # Evaluate thresholds if any gates configured
     if cicd_config.gates and not evaluation_error:
@@ -187,9 +185,9 @@ def test_command(
         result = eval_result
         result.summary["duration_seconds"] = duration
 
-    if fail_on_error and failed_items:
+    if fail_on_error and failures:
         result.passed = False
-        result.summary["error"] = f"Evaluation failed for {failed_items} item(s)"
+        result.summary["error"] = "; ".join(failures)
 
     # Display results
     if json_output:

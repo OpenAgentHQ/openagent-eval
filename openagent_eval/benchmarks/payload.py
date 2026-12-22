@@ -43,7 +43,8 @@ def build_payload(report: Mapping[str, Any], task: str) -> BenchmarkPayload:
 
     Raises:
         BenchmarkPayloadError: If the task label is unknown, the report has
-            fewer than ``MIN_SAMPLE_COUNT`` successful evaluations, holds only
+            fewer than ``MIN_SAMPLE_COUNT`` successful evaluations with a
+            working retriever, holds only
             some of its results (as a limited JSON export does), or no
             allowlisted metric was scored on enough items.
     """
@@ -52,15 +53,18 @@ def build_payload(report: Mapping[str, Any], task: str) -> BenchmarkPayload:
             message=f"Unknown task label: {task!r}",
             details={"allowed": ", ".join(TASK_LABELS)},
         )
-    sample_count = _sample_count(report)
+    successful = _sample_count(report)
+    unretrieved = _unretrieved_count(report)
+    sample_count = successful - unretrieved
     if sample_count < MIN_SAMPLE_COUNT:
+        reason = f"; retrieval failed for {unretrieved} items" if unretrieved else ""
         raise BenchmarkPayloadError(
             message=(
-                f"The report has {sample_count} successful evaluations; "
-                f"at least {MIN_SAMPLE_COUNT} are needed to submit it"
+                f"The report has {max(sample_count, 0)} successful evaluations; "
+                f"at least {MIN_SAMPLE_COUNT} are needed to submit it{reason}"
             ),
         )
-    _require_all_results(report, sample_count)
+    _require_all_results(report, successful)
     metrics = _aggregate_metrics(report.get("results"))
     if not metrics:
         raise BenchmarkPayloadError(
@@ -71,14 +75,15 @@ def build_payload(report: Mapping[str, Any], task: str) -> BenchmarkPayload:
         )
     # Saved reports use "config"; JSON exports use "configuration".
     config = _mapping(report.get("config") or report.get("configuration"))
+    pipeline = _pipeline(report, config)
     try:
         return BenchmarkPayload(
             openagent_eval_version=_version(report),
             task=task,
-            pipeline=_pipeline(report, config),
+            pipeline=pipeline,
             sample_count=sample_count,
             metrics=metrics,
-            config=_benchmark_config(config),
+            config=_benchmark_config(config, pipeline),
         )
     except ValidationError as exc:
         raise BenchmarkPayloadError(
@@ -102,6 +107,22 @@ _DEFAULT_TOP_K = 5
 def _is_failed(result: object) -> bool:
     """Whether a result is the placeholder the pipeline saves for a failed item."""
     return _mapping(_mapping(result).get("metadata")).get("failed") is True
+
+
+def _retrieval_failed(result: object) -> bool:
+    """Whether an item was answered without the configured retriever."""
+    metadata = _mapping(_mapping(result).get("metadata"))
+    return metadata.get("retrieval_error") is not None
+
+
+def _unretrieved_count(report: Mapping[str, Any]) -> int:
+    """Successful evaluations that say nothing about the named retriever."""
+    results = report.get("results")
+    return sum(
+        1
+        for result in (results if isinstance(results, list) else [])
+        if _retrieval_failed(result) and not _is_failed(result)
+    )
 
 
 def _sample_count(report: Mapping[str, Any]) -> int:
@@ -138,16 +159,23 @@ def _require_all_results(report: Mapping[str, Any], sample_count: int) -> None:
 def _aggregate_metrics(results: object) -> dict[str, float]:
     """Mean of each allowlisted metric scored on at least the minimum items.
 
-    Failed items are left out: the pipeline gives them placeholder scores of
-    0.0, which describe the failure rather than the quality of the system.
+    Failed items and metrics that raised are left out: the pipeline gives them
+    placeholder scores of 0.0, which describe the failure rather than the
+    quality of the system. So are items whose retrieval failed, because their
+    answers came from the dataset's own context.
     """
     scores: dict[str, list[float]] = {}
     for result in results if isinstance(results, list) else []:
-        if _is_failed(result):
+        if _is_failed(result) or _retrieval_failed(result):
             continue
+        crashed = _mapping(
+            _mapping(_mapping(result).get("metadata")).get("metric_errors")
+        )
         item_metrics = _mapping(_mapping(result).get("metrics"))
         for name, value in item_metrics.items():
-            if name not in ALLOWED_METRICS or isinstance(value, bool):
+            if name not in ALLOWED_METRICS or name in crashed:
+                continue
+            if isinstance(value, bool):
                 continue
             if isinstance(value, (int, float)) and math.isfinite(value):
                 scores.setdefault(name, []).append(float(value))
@@ -174,7 +202,11 @@ def _pipeline(report: Mapping[str, Any], config: Mapping[str, Any]) -> str:
     return "rag"
 
 
-def _benchmark_config(config: Mapping[str, Any]) -> BenchmarkConfig:
+def _benchmark_config(config: Mapping[str, Any], pipeline: str) -> BenchmarkConfig:
+    if pipeline == "agent":
+        # Agents fetch their own context. The saved config still holds the
+        # default retriever, which must not be credited with the scores.
+        return BenchmarkConfig(retriever="other", top_k=None)
     retriever = _mapping(config.get("retriever"))
     provider = retriever.get("provider")
     label = provider.strip().lower() if isinstance(provider, str) else ""

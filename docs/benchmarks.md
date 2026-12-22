@@ -54,8 +54,8 @@ Only these fields, from schema version 1. Anything else is never sent.
 | `pipeline` | `rag` or `agent` |
 | `sample_count` | Successful evaluations in the run |
 | `metrics` | Mean scores of built-in quality metrics over the items that didn't fail, rounded to 2 decimal places |
-| `config.retriever` | The configured retriever name if it is a built-in one, or `other`. A plugin installed under a built-in name is reported as that built-in |
-| `config.top_k` | Retrieval depth bucket: `1-3`, `4-5`, `6-10`, `11-20` or `21+`. An unset `k` counts as the default of 5 |
+| `config.retriever` | The configured retriever name if it is a built-in one, or `other`. A plugin installed under a built-in name is reported as that built-in. Always `other` for agent runs, which use no retriever |
+| `config.top_k` | Retrieval depth bucket: `1-3`, `4-5`, `6-10`, `11-20` or `21+`. An unset `k` counts as the default of 5. `null` for agent runs |
 
 A submission never includes prompts, questions, answers, ground truth,
 retrieved contexts, per-item results, dataset names or paths, model names,
@@ -66,8 +66,10 @@ token count, cost and plugin metrics are left out too.
 
 A report needs at least 10 successful evaluations, and a metric is included
 only if at least 10 items that didn't fail were scored on it. Failed items get
-placeholder scores of 0, so they are left out of the means. A report that falls short is
-rejected before any browser opens.
+placeholder scores of 0, so they are left out of the means, as is the score of a
+metric that raised an error. Items whose retrieval failed don't count either,
+because they were answered from the dataset's own context. A report that falls
+short is rejected before any browser opens.
 
 ## Who sees what
 
