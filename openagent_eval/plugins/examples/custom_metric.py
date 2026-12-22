@@ -6,6 +6,8 @@ for OpenAgent Eval.
 
 from __future__ import annotations
 
+from typing import Any
+
 from openagent_eval.metrics.base import BaseMetric, MetricResult
 
 
@@ -19,7 +21,7 @@ class WordCountMetric(BaseMetric):
     name = "word_count"
     description = "Counts the number of words in the answer"
 
-    def evaluate(self, **kwargs) -> MetricResult:
+    def evaluate(self, **kwargs: Any) -> MetricResult:
         """Evaluate the word count metric.
 
         Args:
@@ -52,7 +54,7 @@ class WordCountMetric(BaseMetric):
             },
         )
 
-    def validate_inputs(self, **kwargs) -> None:
+    def validate_inputs(self, **kwargs: Any) -> None:
         """Validate metric inputs.
 
         Args:

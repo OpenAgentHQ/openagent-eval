@@ -77,7 +77,7 @@ class BLEU(BaseMetric):
             )
 
         # Simple unigram precision
-        truth_word_counts = {}
+        truth_word_counts: dict[str, int] = {}
         for word in truth_words:
             truth_word_counts[word] = truth_word_counts.get(word, 0) + 1
 

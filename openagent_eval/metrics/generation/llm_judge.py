@@ -181,13 +181,13 @@ class LLMJudgeMetric(BaseMetric):
         )
 
         try:
-            response = self._provider.generate(prompt)
+            raw_response: Any = self._provider.generate(prompt)
             # Handle both sync and async providers. When ``generate`` is a
             # coroutine we must drive it to completion even if we are already
             # inside a running event loop (the async evaluation pipeline).
-            if inspect.iscoroutine(response):
-                response = _run_coroutine_blocking(response)
-            score = self._parse_score(response)
+            if inspect.iscoroutine(raw_response):
+                raw_response = _run_coroutine_blocking(raw_response)
+            score = self._parse_score(raw_response)
         except Exception as e:
             logger.error("LLM judge failed: {}", e)
             return MetricResult(
