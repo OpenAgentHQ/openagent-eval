@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import typer
 from rich.console import Console  # noqa: TC002 - For get_type_hints()
 from rich.markup import escape
 
@@ -64,7 +65,7 @@ def run_variant_comparison(
     elapsed = time.time() - start
 
     if json_output:
-        console.print(
+        typer.echo(
             json.dumps(
                 _json_result(run, report_paths, comparison_path, elapsed), indent=2
             )
@@ -140,11 +141,7 @@ def _json_result(
 def describe_variants(config: Config, console: Console) -> None:
     """Print the variants for ``--dry-run``, checking each merged config."""
     console.print(f"\n[bold]Variants ({len(config.variants)}):[/bold]")
-    try:
-        built = variant_configs(config)
-    except ConfigurationError as e:
-        console.print(f"  [red]Error:[/red] {escape(e.message)}")
-        return
+    built = variant_configs(config)
     for (name, variant_config), variant in zip(built, config.variants, strict=True):
         changed = ", ".join(sorted(variant.overrides)) or "nothing"
         console.print(

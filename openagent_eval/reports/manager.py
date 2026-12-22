@@ -227,7 +227,7 @@ class ReportManager:
         """
         from openagent_eval.config.models import Config
 
-        config = data.get("config")
+        config = data.get("config") or data.get("configuration")
         if not config:
             raise ValueError(
                 "Cannot reconstruct EvaluationReport: 'config' section is missing from data"

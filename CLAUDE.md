@@ -49,10 +49,10 @@ Check logs and report metadata before trusting a zero:
 ### Extending
 
 - **Metric**: subclass `BaseMetric`. `evaluate(**kwargs)` is synchronous and must return a score in [0, 1]. `Engine` instantiates it with no arguments. Register it in `METRIC_REGISTRY` (`metrics/__init__.py`) **and** in the hardcoded category lists in `config/loader.py` and `_apply_metrics_override` in `cli/commands/run.py`; otherwise legacy configs and `--metrics` drop it.
-- **LLM provider**: add it to `_LLM_PROVIDERS` in `providers/factory.py`. Implement async `generate_with_usage` as well as the abstract methods: the pipeline calls it, but the `LLMProvider` ABC doesn't declare it.
+- **LLM provider**: add it to `_LLM_PROVIDERS` in `providers/factory.py`, or register it under the `openagent_eval.providers` entry point (`docs/providers/adding-provider.md`). The pipeline calls `generate_with_usage`; the `LLMProvider` default derives usage from `get_token_count`, so override it when the API reports exact usage.
 - **Retriever**: add it to `_RETRIEVER_PROVIDERS`. Declare `SETTINGS_KEYS` to have unknown settings caught.
 - Add a contract test for each new provider (see `tests/contract/README.md`).
-- **Entry points**: the engine only resolves retrievers this way. `core/registry.py` and `plugins/` exist for the other types, but evaluation runs don't consult them.
+- **Entry points**: the engine resolves retrievers and LLM providers this way, with installed plugins taking precedence over built-ins. `core/registry.py` and `plugins/` exist for the other types, but evaluation runs don't consult them.
 
 ## Project rules
 

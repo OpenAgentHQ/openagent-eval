@@ -186,8 +186,13 @@ class TestRunCommandImprovements:
         self, sample_config_path: Path
     ) -> None:
         """Dry-run warnings should display the configured timeout value."""
+        dataset = sample_config_path.with_suffix(".json")
+        dataset.write_text('[{"question": "Q"}]', encoding="utf-8")
         sample_config_path.write_text(
-            f"{sample_config_path.read_text()}\ntimeout: 30\n",
+            sample_config_path.read_text().replace(
+                "tests/sample_data/test_dataset.json", dataset.as_posix()
+            )
+            + "\ntimeout: 30\n",
             encoding="utf-8",
         )
 
@@ -234,6 +239,19 @@ class TestListCommandImprovements:
 
 class TestInitCommandImprovements:
     """Tests for init command improvements."""
+
+    def test_wizard_preserves_yaml_sensitive_values(self):
+        import yaml
+
+        from openagent_eval.cli.commands.init import METRIC_PRESETS, _build_config
+
+        config = yaml.safe_load(
+            _build_config(
+                "qa #1.json", "mock", "yes", "mock", METRIC_PRESETS["quick"], "json"
+            )
+        )
+        assert config["dataset"]["path"] == "qa #1.json"
+        assert config["llm"]["model"] == "yes"
 
     def test_init_help_shows_interactive(self):
         """Test that init help shows interactive option."""
@@ -347,9 +365,9 @@ class TestAuditCommand:
         assert result.exit_code == 0
         assert "audit" in result.output.lower() or "Audit" in result.output
 
-    def test_audit_nonexistent_path(self):
+    def test_audit_nonexistent_path(self, tmp_path):
         """Test audit command with a nonexistent path."""
-        result = runner.invoke(app, ["audit", "/nonexistent/path"])
+        result = runner.invoke(app, ["audit", str(tmp_path / "missing")])
         assert result.exit_code == 2
         assert "error" in result.output.lower()
 

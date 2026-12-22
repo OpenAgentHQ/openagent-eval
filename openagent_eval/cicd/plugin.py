@@ -112,6 +112,8 @@ class OAEvalPlugin:
         config_path: str | Path,
         thresholds: list[str] | None = None,
         timeout: int = 300,
+        *,
+        fail_on_error: bool = True,
     ) -> EvaluationResult:
         """Run an evaluation and return results.
 
@@ -119,24 +121,16 @@ class OAEvalPlugin:
             config_path: Path to evaluation configuration file.
             thresholds: List of threshold strings (metric:operator:value).
             timeout: Timeout in seconds.
+            fail_on_error: Fail when individual dataset items fail evaluation.
 
         Returns:
             EvaluationResult with pass/fail status and details.
         """
-        from openagent_eval.config.loader import load_config
-        from openagent_eval.core.engine import Engine
-
-        config_path = Path(config_path)
-        if not config_path.exists():
-            raise FileNotFoundError(f"Config file not found: {config_path}")
-
-        # Load evaluation config
-        eval_config = load_config(str(config_path))
-
         # Parse thresholds
         cicd_config = CICDConfig(
             config_path=str(config_path),
             timeout=timeout,
+            fail_on_error=fail_on_error,
         )
 
         if thresholds:
@@ -166,7 +160,22 @@ class OAEvalPlugin:
                     )
                 )
 
-        # Run evaluation
+        return OAEvalPlugin.run_evaluation_from_config(cicd_config)
+
+    @staticmethod
+    def run_evaluation_from_config(cicd_config: CICDConfig) -> EvaluationResult:
+        """Run an evaluation using the configured gates and timeout."""
+        from openagent_eval.config.loader import load_config
+        from openagent_eval.core.engine import Engine
+
+        if not cicd_config.config_path:
+            raise ValueError("config_path is required in CICDConfig")
+        config_path = Path(cicd_config.config_path)
+        if not config_path.exists():
+            raise FileNotFoundError(f"Config file not found: {config_path}")
+
+        eval_config = load_config(str(config_path))
+        timeout = cicd_config.timeout
         start_time = time.time()
 
         try:
@@ -177,6 +186,14 @@ class OAEvalPlugin:
             from openagent_eval.cli.utils.helpers import load_dataset_for_run
 
             dataset_items = load_dataset_for_run(eval_config)
+
+            # Apply the timeout inside the loop that owns the evaluation.
+            # Timing out Future.result() alone leaves the worker running
+            # and executor shutdown waits for it to finish.
+            def run_with_timeout() -> Any:
+                return asyncio.run(
+                    asyncio.wait_for(engine.run(dataset_items), timeout=timeout)
+                )
 
             # Run async evaluation. Use get_running_loop() instead of
             # get_event_loop(): after any completed asyncio.run() in the
@@ -190,20 +207,14 @@ class OAEvalPlugin:
             try:
                 asyncio.get_running_loop()
             except RuntimeError:
-                # No loop is running: the normal synchronous case. The
-                # timeout applies here too, not only on the thread path.
-                result = asyncio.run(
-                    asyncio.wait_for(engine.run(dataset_items), timeout=timeout)
-                )
+                result = run_with_timeout()
             else:
                 # We're already inside a live async context; offload to a
                 # thread and run it there, preserving the timeout.
                 import concurrent.futures
 
                 with concurrent.futures.ThreadPoolExecutor() as pool:
-                    result = pool.submit(asyncio.run, engine.run(dataset_items)).result(
-                        timeout=timeout
-                    )
+                    result = pool.submit(run_with_timeout).result()
 
             # Extract metrics from summary
             metrics = result.summary.get("metrics_summary", {})
@@ -248,6 +259,8 @@ class OAEvalPlugin:
         # Evaluate thresholds
         evaluator = ThresholdEvaluator(cicd_config)
         eval_result = evaluator.evaluate_all_gates(flat_metrics)
+        if cicd_config.fail_on_error and flat_metrics["failed_evaluations"]:
+            eval_result.passed = False
         # Expose the plugin's threshold-target mapping so downstream
         # consumers (e.g. the `oaeval test` threshold path) can evaluate
         # gates against it. This is the engine's metric set plus the
@@ -259,26 +272,6 @@ class OAEvalPlugin:
         eval_result.summary["duration_seconds"] = duration
 
         return eval_result
-
-    @staticmethod
-    def run_evaluation_from_config(
-        cicd_config: CICDConfig,
-    ) -> EvaluationResult:
-        """Run an evaluation using a CICDConfig object.
-
-        Args:
-            cicd_config: CI/CD configuration.
-
-        Returns:
-            EvaluationResult with pass/fail status and details.
-        """
-        if not cicd_config.config_path:
-            raise ValueError("config_path is required in CICDConfig")
-
-        return OAEvalPlugin.run_evaluation(
-            config_path=cicd_config.config_path,
-            timeout=cicd_config.timeout,
-        )
 
 
 def pytest_runtest_makereport(

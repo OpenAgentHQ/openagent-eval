@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from openagent_eval.config.models import LLMConfig
+import pytest
+
+from openagent_eval.config.models import LLMConfig, RetrieverConfig
 from openagent_eval.exceptions.provider import (
     ProviderConnectionError,
     ProviderError,
@@ -12,6 +14,7 @@ from openagent_eval.providers.factory import (
     _LLM_PROVIDERS,
     _resolve,
     get_llm_provider,
+    get_retriever,
 )
 
 # Expected class name for each registered provider key.
@@ -24,6 +27,27 @@ _EXPECTED_CLASSES = {
     "ollama": "Ollama",
     "mock": "MockLLMProvider",
 }
+
+
+@pytest.mark.parametrize(
+    ("name", "missing", "install"),
+    [
+        ("memory", "numpy", "numpy"),
+        ("chroma", "chromadb", "chromadb"),
+        ("faiss", "numpy", "openagent-eval[faiss]"),
+        ("bm25", "numpy", "openagent-eval[bm25]"),
+    ],
+)
+def test_missing_retriever_dependency_has_install_hint(
+    monkeypatch, name, missing, install
+):
+    def unavailable(_entry):
+        raise ModuleNotFoundError(f"No module named '{missing}'", name=missing)
+
+    monkeypatch.setattr("openagent_eval.providers.factory._resolve", unavailable)
+    with pytest.raises(ProviderError) as exc:
+        get_retriever(RetrieverConfig(provider=name))
+    assert f"pip install {install}" in str(exc.value)
 
 
 def test_registry_resolves_to_correct_classes() -> None:

@@ -77,7 +77,8 @@ def list_command(
     """
     ctx = get_context()
 
-    console.print("[bold blue]OpenAgent Eval[/bold blue] - Evaluation History\n")
+    if not ctx.json_output:
+        console.print("[bold blue]OpenAgent Eval[/bold blue] - Evaluation History\n")
 
     manager = ReportManager()
     reports_dir = Path(output_dir) if output_dir else DEFAULT_OUTPUT_DIR
@@ -109,11 +110,11 @@ def list_command(
 
 
 def _filter_by_output(
-    reports: list[dict],
+    reports: list[dict[str, str]],
     output_filter: str,
     output_dir: Path,
     manager: ReportManager,
-) -> list[dict]:
+) -> list[dict[str, str]]:
     """Filter reports by output format.
 
     Args:
@@ -125,7 +126,7 @@ def _filter_by_output(
     Returns:
         Filtered list of reports.
     """
-    filtered: list[dict] = []
+    filtered: list[dict[str, str]] = []
     for r in reports:
         try:
             data = manager.load_report(r["report_id"], output_dir)
@@ -140,11 +141,11 @@ def _filter_by_output(
 
 
 def _filter_by_search(
-    reports: list[dict],
+    reports: list[dict[str, str]],
     search_term: str,
     output_dir: Path,
     manager: ReportManager,
-) -> list[dict]:
+) -> list[dict[str, str]]:
     """Filter reports by search term.
 
     Args:
@@ -157,7 +158,7 @@ def _filter_by_search(
         Filtered list of reports.
     """
     search_lower = search_term.lower()
-    filtered: list[dict] = []
+    filtered: list[dict[str, str]] = []
 
     for r in reports:
         # Check report ID
@@ -178,12 +179,12 @@ def _filter_by_search(
 
 
 def _sort_reports(
-    reports: list[dict],
+    reports: list[dict[str, str]],
     sort_by: str,
     reverse: bool,
     output_dir: Path,
     manager: ReportManager,
-) -> list[dict]:
+) -> list[dict[str, str]]:
     """Sort reports by specified criteria.
 
     Args:
@@ -205,27 +206,37 @@ def _sort_reports(
         )
 
     # For score and cost, we need to load report data
-    def _get_sort_key(report: dict) -> float:
+    def _get_sort_key(report: dict[str, str]) -> float:
         try:
             data = manager.load_report(report["report_id"], output_dir)
+            summary = data.get("summary", {})
             if sort_by == "score":
                 # Get average score from metrics
-                metrics = data.get("metrics", {})
+                metrics = summary.get(
+                    "metrics_summary", summary.get("metrics", data.get("metrics", {}))
+                )
                 if metrics:
-                    return sum(metrics.values()) / len(metrics)
+                    return float(sum(metrics.values()) / len(metrics))
                 return 0.0
             elif sort_by == "cost":
                 # Get total cost
-                return data.get("cost", {}).get("total", 0.0)
-        except (FileNotFoundError, KeyError):
-            pass
+                return float(
+                    summary.get(
+                        "total_estimated_cost_usd", data.get("cost", {}).get("total")
+                    )
+                    or 0.0
+                )
+        except (FileNotFoundError, KeyError, TypeError, ValueError):
+            # A report that is missing or malformed sorts as 0.0 instead of
+            # stopping the listing.
+            return 0.0
         return 0.0
 
     return sorted(reports, key=_get_sort_key, reverse=not reverse)
 
 
 def _display_json_list(
-    reports: list[dict],
+    reports: list[dict[str, str]],
     output_dir: Path,
     manager: ReportManager,
 ) -> None:
@@ -264,4 +275,4 @@ def _display_json_list(
             }
         )
 
-    console.print(json.dumps(output_data, indent=2))
+    typer.echo(json.dumps(output_data, indent=2))

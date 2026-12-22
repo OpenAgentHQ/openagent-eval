@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Add multi-variant runs: a config's `variants` list evaluates two or more configurations (for example different models or retrievers) on the same dataset in one `oaeval run`, saves a report per variant, and ranks them in an N-way comparison report. Unknown variant keys are rejected, every variant's engine is built before any runs, and the reports of variants that finished are kept if a later one fails. `ComparisonReport` now also renders a `MultiExperimentComparison`. (#356) (@himanshu231204)
 - Add a pluggable response cache backend: `cache_backend: redis` (with the new `redis` extra, `cache_url` or `OAEVAL_CACHE_URL`, and an optional `cache_ttl`) lets a team or CI fleet share one cache, while `disk` stays the default. An unreachable Redis counts as a cache miss instead of failing the run. (#357) (@himanshu231204)
 - Add `.github/CODEOWNERS`, which maps each package module, the tests, the docs and the CI files to a reviewer, so GitHub requests reviews automatically. A unit test fails if a new module has no owner. (#335) (@himanshu231204)
+- Add LLM provider plugins: a package can register an `LLMProvider` under the `openagent_eval.providers` entry point and select it with `llm.provider`, with no change to this repository. Installed plugins take precedence over built-ins, and a broken or duplicate plugin stops the run with the reason. `LLMProvider` now has a default `generate_with_usage` that counts tokens with `get_token_count`, so a provider that only implements the abstract methods works in evaluation runs. Guide in `docs/providers/adding-provider.md`. (#340) (@himanshu231204)
 
 ### Changed
 
@@ -28,14 +29,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The example retrieval workflow now installs 0.4.11. (@himanshu231204)
 - Remove `EvalPortReport` and the `evalport` extra, which were added in this release cycle and never released, so 1.0.0 doesn't ship an export that isn't wired into `--output`. (@himanshu231204)
 - `AGENT.md` and `CLAUDE.md` now say that commits, PRs, issue comments and review comments carry no AI attribution. (@himanshu231204)
+- RFC 0001, opt-in community benchmark submissions, is now accepted. Implementation and its remaining decisions are tracked in #438. (#358) (@himanshu231204)
 
 ### Fixed
 
 - The lockfile now pins `diskcache` 5.6.4, which fixes GHSA-w8v5-vhqr-4h9v (CVE-2025-69872). (@himanshu231204)
+- Keep complete evaluation history separate from limited JSON exports, respect example visibility, and fix JSON CLI output, history sorting and comparison filters. (@himanshu231204)
+- Count repeated retrieval hits only once in NDCG, preserve CSV and Hugging Face context arrays, accept Hub identifiers and report invalid dry runs. Empty FAISS corpora now return no matches. (@himanshu231204)
+- Honor configured CI gates and failed-item policy, and cancel timed-out evaluations when the caller already has an active event loop. (@himanshu231204)
 - The lockfile now pins `transformers` 5.25.0, which fixes GHSA-p9cj-vqc4-6qf6 (CVE-2026-145808). A uv override lifts `deepeval`'s `click<8.4` cap so the upgrade doesn't pull `deepeval`, `anthropic` and `google-genai` back several major versions. (@himanshu231204)
 - Exception constructors now accept string-keyed mappings for `details`, including `dict[str, str]`, and no longer modify the caller's dictionary. (#344) (@TraceAndTinker)
 - Use `Config` for CLI configuration parameters and the loader return type so mypy and `typing.get_type_hints()` can resolve them. (#344) (@TraceAndTinker)
-- Use `list[dict[str, Any]]` for datasets in `oaeval run` so mypy and `typing.get_type_hints()` agree on the dataset type for single runs and variant comparisons. (#344) (@TraceAndTinker)
+- Make `Config` and `Console` available at runtime so `typing.get_type_hints()` can resolve the annotations on `run_variant_comparison()`. (#344) (@TraceAndTinker)
 - CI now fails a PR on Ruff lint or formatting errors, and the existing findings are fixed. MyPy stays non-blocking for now. (#344) (@himanshu231204)
 - `cost_estimate` no longer gives a model with no price on file, or a paid model that reported no usage, a perfect score. It skips those items with a warning, so a cost gate averages only items it could price. (@himanshu231204)
 - With `cache: true`, cached answers are no longer scored by `latency` and `token_count`, which now count only real model calls. An item whose model call fails also gets no `latency`, `token_count` or `cost_estimate` score instead of a 0.0 placeholder, and is still counted as failed. Reports say how many items each metric skipped. (@himanshu231204)
