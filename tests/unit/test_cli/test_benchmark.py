@@ -175,3 +175,11 @@ def test_benchmark_appears_in_help() -> None:
     assert result.exit_code == 0
     assert "preview" in result.output
     assert "submit" in result.output
+
+
+def test_markup_in_user_input_is_printed_not_parsed(reports_dir: Path) -> None:
+    result = _invoke("preview", "run-1", "--task", "[/red]", "-d", str(reports_dir))
+
+    assert result.exit_code == 1
+    assert "[/red]" in result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)

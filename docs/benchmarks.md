@@ -53,9 +53,9 @@ Only these fields, from schema version 1. Anything else is never sent.
 | `task` | The label you pass with `--task`: `general_qa`, `customer_support`, `technical_docs`, `code`, `legal`, `medical`, `finance`, `education`, `ecommerce` or `other` |
 | `pipeline` | `rag` or `agent` |
 | `sample_count` | Successful evaluations in the run |
-| `metrics` | Mean scores of built-in quality metrics, rounded to 2 decimal places |
-| `config.retriever` | The built-in retriever name, or `other` |
-| `config.top_k` | Retrieval depth bucket: `1-3`, `4-5`, `6-10`, `11-20` or `21+` |
+| `metrics` | Mean scores of built-in quality metrics over the items that didn't fail, rounded to 2 decimal places |
+| `config.retriever` | The configured retriever name if it is a built-in one, or `other`. A plugin installed under a built-in name is reported as that built-in |
+| `config.top_k` | Retrieval depth bucket: `1-3`, `4-5`, `6-10`, `11-20` or `21+`. An unset `k` counts as the default of 5 |
 
 A submission never includes prompts, questions, answers, ground truth,
 retrieved contexts, per-item results, dataset names or paths, model names,
@@ -65,7 +65,8 @@ token count, cost and plugin metrics are left out too.
 ## Minimum sample count
 
 A report needs at least 10 successful evaluations, and a metric is included
-only if at least 10 items were scored on it. A report that falls short is
+only if at least 10 items that didn't fail were scored on it. Failed items get
+placeholder scores of 0, so they are left out of the means. A report that falls short is
 rejected before any browser opens.
 
 ## Who sees what

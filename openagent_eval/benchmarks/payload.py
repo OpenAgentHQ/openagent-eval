@@ -95,13 +95,24 @@ def _is_count(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
+#: The retrieval depth the pipeline uses when ``retriever.settings.k`` is unset.
+_DEFAULT_TOP_K = 5
+
+
+def _is_failed(result: object) -> bool:
+    """Whether a result is the placeholder the pipeline saves for a failed item."""
+    return _mapping(_mapping(result).get("metadata")).get("failed") is True
+
+
 def _sample_count(report: Mapping[str, Any]) -> int:
-    """Use the run's successful evaluations, falling back to the result count."""
+    """The run's successful evaluations, else the results that did not fail."""
     successful = _mapping(report.get("summary")).get("successful_evaluations")
     if _is_count(successful):
         return successful
     results = report.get("results")
-    return len(results) if isinstance(results, list) else 0
+    if not isinstance(results, list):
+        return 0
+    return sum(1 for result in results if not _is_failed(result))
 
 
 def _require_all_results(report: Mapping[str, Any], sample_count: int) -> None:
@@ -125,9 +136,15 @@ def _require_all_results(report: Mapping[str, Any], sample_count: int) -> None:
 
 
 def _aggregate_metrics(results: object) -> dict[str, float]:
-    """Mean of each allowlisted metric scored on at least the minimum items."""
+    """Mean of each allowlisted metric scored on at least the minimum items.
+
+    Failed items are left out: the pipeline gives them placeholder scores of
+    0.0, which describe the failure rather than the quality of the system.
+    """
     scores: dict[str, list[float]] = {}
     for result in results if isinstance(results, list) else []:
+        if _is_failed(result):
+            continue
         item_metrics = _mapping(_mapping(result).get("metrics"))
         for name, value in item_metrics.items():
             if name not in ALLOWED_METRICS or isinstance(value, bool):
@@ -164,7 +181,8 @@ def _benchmark_config(config: Mapping[str, Any]) -> BenchmarkConfig:
     label = _RETRIEVER_ALIASES.get(label, label)
     if label not in RETRIEVER_LABELS:
         label = "other"
-    k = _mapping(retriever.get("settings")).get("k")
+    # The pipeline retrieves _DEFAULT_TOP_K documents when k is unset.
+    k = _mapping(retriever.get("settings")).get("k", _DEFAULT_TOP_K)
     return BenchmarkConfig(
         retriever=label,
         top_k=_top_k_bucket(k) if _is_count(k) else None,

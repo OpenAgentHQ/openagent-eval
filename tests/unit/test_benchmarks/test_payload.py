@@ -166,7 +166,7 @@ def test_report_without_config_still_builds() -> None:
 
     payload = build_payload(report, "other")
 
-    assert payload.config == BenchmarkConfig(retriever="other", top_k=None)
+    assert payload.config == BenchmarkConfig(retriever="other", top_k="4-5")
 
 
 def test_schema_rejects_extra_fields_and_unlisted_metrics() -> None:
@@ -193,3 +193,35 @@ def test_payload_json_is_stable(report: dict[str, Any]) -> None:
 
     assert json.loads(text)["schema_version"] == 1
     assert text == payload_json(build_payload(report, "general_qa"))
+
+
+def test_unset_k_counts_as_the_pipeline_default_of_five() -> None:
+    report = make_report()
+    report["config"]["retriever"]["settings"] = {}
+
+    assert build_payload(report, "general_qa").config.top_k == "4-5"
+
+
+def test_failed_items_are_left_out_of_metric_counts_and_means() -> None:
+    report = make_report(items=15)
+    report["summary"]["successful_evaluations"] = 10
+    for item in report["results"][:10]:
+        item["metrics"] = {"faithfulness": 0.9, "hit_rate": 1.0}
+    for item in report["results"][5:10]:
+        del item["metrics"]["hit_rate"]
+    for item in report["results"][10:]:
+        item["metrics"] = {"faithfulness": 0.0, "hit_rate": 0.0}
+        item["metadata"] = {"failed": True}
+
+    metrics = build_payload(report, "general_qa").metrics
+
+    assert metrics == {"faithfulness": 0.9}
+
+
+def test_fallback_sample_count_skips_failed_items() -> None:
+    report = make_report(items=12, summary={})
+    for item in report["results"][:5]:
+        item["metadata"] = {"failed": True}
+
+    with pytest.raises(BenchmarkPayloadError, match="7 successful"):
+        build_payload(report, "general_qa")

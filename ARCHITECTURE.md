@@ -32,7 +32,7 @@ CLI is thin shell — zero business logic, only parse + delegate + display.
 | `plugins/` | `discovery.py`, `loader.py`, `manager.py` | Entry-point plugin system |
 | `cicd/` | `plugin.py`, `thresholds.py` | Pytest plugin for CI/CD gating |
 | `benchmarks/` | `schema.py`, `payload.py`, `submission.py` | Opt-in community benchmark payloads (RFC 0001) |
-| `exceptions/` | `base.py` + 9 domain files | `OpenAgentEvalError` hierarchy |
+| `exceptions/` | `base.py` + 11 domain files | `OpenAgentEvalError` hierarchy |
 
 ---
 

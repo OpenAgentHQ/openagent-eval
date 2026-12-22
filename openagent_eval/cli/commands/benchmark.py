@@ -13,6 +13,7 @@ from typing import Annotated
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
 from openagent_eval.benchmarks import (
     BENCHMARK_REPOSITORY,
@@ -71,10 +72,10 @@ def _load_payload(report_id: str, task: str, output_dir: Path) -> BenchmarkPaylo
         data = resolve_report_id(report_id, output_dir, ReportManager())
         return build_payload(data, task)
     except CommandError as exc:
-        console.print(f"[red]Error:[/red] {exc.message}")
+        console.print(f"[red]Error:[/red] {escape(exc.message)}")
         raise typer.Exit(code=exc.exit_code) from None
     except BenchmarkPayloadError as exc:
-        console.print(f"[red]Cannot submit this report:[/red] {exc}")
+        console.print(f"[red]Cannot submit this report:[/red] {escape(str(exc))}")
         raise typer.Exit(code=1) from None
 
 
@@ -116,7 +117,7 @@ def submit_command(
     try:
         submit(payload)
     except BenchmarkSubmissionError as exc:
-        console.print(f"[red]Submission not started:[/red] {exc.message}")
+        console.print(f"[red]Submission not started:[/red] {escape(exc.message)}")
         console.print(
             "Your local evaluation and report are unaffected. Open this URL "
             "yourself, or run the command again to retry:"
