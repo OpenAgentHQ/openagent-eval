@@ -26,7 +26,7 @@ class NamelessRetriever(Retriever):
 
 class _ExplodingMeta(type(Retriever)):
     @property
-    def name(cls):
+    def name(self):
         raise RuntimeError("lazy name failed")
 
 

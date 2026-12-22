@@ -54,7 +54,7 @@ class FutureMetric(GoodMetric):
 
 class _ExplodingMeta(type(BaseMetric)):  # type: ignore[misc]
     @property
-    def description(cls) -> str:
+    def description(self) -> str:
         raise RuntimeError("lazy description failed")
 
 
