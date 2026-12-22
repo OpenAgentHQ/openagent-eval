@@ -156,6 +156,7 @@ def test_command(
         result = OAEvalPlugin.run_evaluation(
             config_path=str(path),
             timeout=timeout,
+            fail_on_error=fail_on_error,
         )
         duration = time.time() - start_time
 

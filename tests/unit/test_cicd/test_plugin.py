@@ -4,6 +4,8 @@ import pytest
 
 from openagent_eval.cicd.models import (
     CICDConfig,
+    EvaluationGate,
+    ThresholdConfig,
 )
 from openagent_eval.cicd.plugin import OAEvalPlugin
 
@@ -102,21 +104,28 @@ def test_plugin_loads_with_pytest_p_flag(tmp_path):
     assert "1 passed" in result.stdout
 
 
-def test_run_evaluation_applies_timeout_without_running_loop(tmp_path, monkeypatch):
-    """The timeout also bounds the normal (no running loop) path."""
+@pytest.mark.parametrize("running_loop", [False, True])
+def test_run_evaluation_cancels_on_timeout(tmp_path, monkeypatch, running_loop):
+    """Both execution paths must cancel the evaluation when the timeout expires."""
     import asyncio
-    import time
     from types import SimpleNamespace
 
     config_file = tmp_path / "config.yaml"
     config_file.write_text("")
+
+    cancelled = False
 
     class SlowEngine:
         def __init__(self, _config):
             pass
 
         async def run(self, _items):
-            await asyncio.sleep(30)
+            nonlocal cancelled
+            try:
+                await asyncio.sleep(3)
+            except asyncio.CancelledError:
+                cancelled = True
+                raise
 
     monkeypatch.setattr(
         "openagent_eval.config.loader.load_config",
@@ -127,9 +136,66 @@ def test_run_evaluation_applies_timeout_without_running_loop(tmp_path, monkeypat
         "openagent_eval.cli.utils.helpers.load_dataset_for_run", lambda _cfg: []
     )
 
-    start = time.monotonic()
-    result = OAEvalPlugin.run_evaluation(config_path=config_file, timeout=1)
+    async def inside_loop():
+        return OAEvalPlugin.run_evaluation(config_path=config_file, timeout=1)
 
-    assert time.monotonic() - start < 10
+    if running_loop:
+        result = asyncio.run(inside_loop())
+    else:
+        result = OAEvalPlugin.run_evaluation(config_path=config_file, timeout=1)
+
+    assert cancelled
     assert result.passed is False
     assert result.summary["error"] == "Evaluation timed out after 1s"
+
+
+@pytest.fixture
+def evaluation_config(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text("")
+
+    class StubEngine:
+        def __init__(self, _config):
+            pass
+
+        async def run(self, _items):
+            return SimpleNamespace(summary=summary)
+
+    summary = {"metrics_summary": {"faithfulness": 0.4}}
+    monkeypatch.setattr(
+        "openagent_eval.config.loader.load_config", lambda _path: object()
+    )
+    monkeypatch.setattr("openagent_eval.core.engine.Engine", StubEngine)
+    monkeypatch.setattr(
+        "openagent_eval.cli.utils.helpers.load_dataset_for_run", lambda _cfg: []
+    )
+    return CICDConfig(config_path=str(config_file)), summary
+
+
+@pytest.mark.parametrize(("fail_on_error", "passed"), [(True, False), (False, True)])
+def test_failed_items_respect_error_policy(evaluation_config, fail_on_error, passed):
+    config, summary = evaluation_config
+    config.fail_on_error = fail_on_error
+    summary["failed_evaluations"] = 1
+    result = OAEvalPlugin.run_evaluation_from_config(config)
+    assert result.passed is passed
+    assert result.summary["metrics_summary"]["failed_evaluations"] == 1
+
+
+@pytest.mark.parametrize(("behavior", "passed"), [("fail", False), ("warn", True)])
+def test_run_evaluation_from_config_preserves_gates(
+    evaluation_config, behavior, passed
+):
+    config, _ = evaluation_config
+    gate = EvaluationGate(
+        name="quality",
+        behavior=behavior,
+        thresholds=[ThresholdConfig(metric="faithfulness", value=0.8)],
+    )
+    config.gates.append(gate)
+    result = OAEvalPlugin.run_evaluation_from_config(config)
+    assert result.passed is passed
+    assert result.summary["failed_gates"] == 1
+    assert result.gate_results[0].gate_name == "quality"

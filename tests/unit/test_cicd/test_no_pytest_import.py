@@ -36,13 +36,13 @@ def test_oaeval_help_runs_without_pytest() -> None:
         "from openagent_eval.cli.main import app\n"
         "runner = CliRunner()\n"
         "result = runner.invoke(app, ['--help'])\n"
-        "print(result.output)\n"
+        "sys.stdout.buffer.write(result.output.encode('utf-8'))\n"
         "assert result.exit_code == 0, result.exception\n"
     )
     result = subprocess.run(
         [sys.executable, "-c", code],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
     )
     assert result.returncode == 0, result.stderr
     assert "Usage:" in result.stdout

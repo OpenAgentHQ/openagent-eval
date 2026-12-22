@@ -347,9 +347,9 @@ class TestAuditCommand:
         assert result.exit_code == 0
         assert "audit" in result.output.lower() or "Audit" in result.output
 
-    def test_audit_nonexistent_path(self):
+    def test_audit_nonexistent_path(self, tmp_path):
         """Test audit command with a nonexistent path."""
-        result = runner.invoke(app, ["audit", "/nonexistent/path"])
+        result = runner.invoke(app, ["audit", str(tmp_path / "missing")])
         assert result.exit_code == 2
         assert "error" in result.output.lower()
 
