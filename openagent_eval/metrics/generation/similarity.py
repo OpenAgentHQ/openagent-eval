@@ -51,7 +51,7 @@ class SemanticSimilarity(BaseMetric):
         return self._evaluate_simple(answer, ground_truth)
 
     @property
-    def _transformer(self):
+    def _transformer(self) -> Any:
         """Lazily load and cache the SentenceTransformer model (heavy load)."""
         if getattr(self, "_cached_model", None) is None:
             from sentence_transformers import SentenceTransformer

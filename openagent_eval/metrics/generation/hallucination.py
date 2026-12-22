@@ -99,6 +99,8 @@ class HallucinationDetection(BaseMetric):
         # DeepEval's HallucinationMetric already reports 0.0 = no hallucination
         # and 1.0 = fully hallucinated (lower is better), matching this metric's
         # contract and the simple fallback below. Do NOT invert.
+        if score is None:
+            raise ValueError("DeepEval returned no hallucination score")
         hallucination_score = float(score)
 
         return MetricResult(

@@ -142,7 +142,7 @@ def test_command(
                 thresholds=[
                     ThresholdConfig(
                         metric=metric_name,
-                        operator=operator_str,  # type: ignore[arg-type]
+                        operator=operator_str,
                         value=value,
                     )
                 ],

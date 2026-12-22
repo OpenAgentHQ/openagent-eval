@@ -270,7 +270,7 @@ class CoverageAnalyzer(BaseCorpusAnalyzer):
         gap_ratio = num_issues / num_topics
         penalty = min(gap_ratio * 0.3, 0.3)  # Cap at 0.3
 
-        return max(1.0 - penalty, 0.0)
+        return float(max(1.0 - penalty, 0.0))
 
     def _generate_summary(
         self,

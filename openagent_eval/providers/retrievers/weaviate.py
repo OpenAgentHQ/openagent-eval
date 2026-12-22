@@ -68,7 +68,9 @@ class WeaviateRetriever(Retriever):
                     if "localhost" in url
                     else weaviate.connect_to_weaviate_cloud(
                         cluster_url=url,
-                        auth_credentials=weaviate.auth.AuthApiKey(api_key),
+                        auth_credentials=weaviate.auth.AuthApiKey(
+                            self._require_cloud_api_key(api_key)
+                        ),
                     )
                 )
             else:
@@ -83,6 +85,15 @@ class WeaviateRetriever(Retriever):
                 provider_name=self.name,
                 original_error=exc,
             ) from exc
+
+    def _require_cloud_api_key(self, api_key: str | None) -> str:
+        """Return the API key that Weaviate Cloud requires, or raise."""
+        if not api_key:
+            raise ProviderConnectionError(
+                message="Weaviate Cloud requires an api_key in retriever.settings",
+                provider_name=self.name,
+            )
+        return api_key
 
     async def retrieve(
         self,

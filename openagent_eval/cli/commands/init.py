@@ -290,4 +290,5 @@ def _build_config(
         "metrics": metrics,
         "report": {"output": output_format, "output_dir": "./reports"},
     }
-    return header + yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
+    body: str = yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
+    return header + body
