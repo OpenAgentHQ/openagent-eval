@@ -1,0 +1,20 @@
+[
+  {
+    "question": "What does the cache key include?",
+    "ground_truth": "The provider, the model, a hash of the prompt and the generation settings.",
+    "ground_truth_contexts": [
+      "Cache keys hash the provider and model name.",
+      "The prompt is hashed with SHA-256.",
+      "Temperature and max_tokens are part of the key."
+    ]
+  },
+  {
+    "question": "Where are reports saved?",
+    "ground_truth": "In the reports directory as JSON.",
+    "ground_truth_contexts": [
+      "Runs write JSON reports to ./reports.",
+      "The directory can be changed with report.output_dir.",
+      "oaeval list reads the same directory."
+    ]
+  }
+]

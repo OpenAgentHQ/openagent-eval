@@ -12,6 +12,7 @@ from openagent_eval.config.models import (
     OutputFormat,
     ReportConfig,
     RetrieverConfig,
+    VariantConfig,
 )
 
 __all__ = [
@@ -25,5 +26,6 @@ __all__ = [
     "OutputFormat",
     "ReportConfig",
     "RetrieverConfig",
+    "VariantConfig",
     "load_config",
 ]
