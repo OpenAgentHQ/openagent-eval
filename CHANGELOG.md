@@ -34,7 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The docs site and both roadmaps now show 1.0.0 as the current release. (@himanshu231204)
 - The documentation site has a rebuilt landing page with interactive terminal examples, provider and command filters, and refreshed light and dark themes. Broken example links, an extra page heading, stale version numbers and a docs build that never failed on errors are fixed. (@himanshu231204)
 - Entry-point plugins must now subclass the base class for their group, such as `BaseMetric` or `Retriever`; a class that only has the right methods is skipped with the reason. (#359) (@himanshu231204)
-- The example retrieval workflow now installs 0.4.11. (@himanshu231204)
+- The example retrieval workflow now installs 1.0.0. (@himanshu231204)
 - Remove `EvalPortReport` and the `evalport` extra, which were added in this release cycle and never released, so 1.0.0 doesn't ship an export that isn't wired into `--output`. (@himanshu231204)
 - `AGENT.md` and `CLAUDE.md` now say that commits, PRs, issue comments and review comments carry no AI attribution. (@himanshu231204)
 - RFC 0001, opt-in community benchmark submissions, is now accepted. Implementation and its remaining decisions are tracked in #438. (#358) (@himanshu231204)
