@@ -2,71 +2,179 @@
 hide:
   - navigation
   - toc
+title: OpenAgent Eval — The pytest of AI evaluation
 ---
 
-# OpenAgent Eval
-
-<div class="oae-hero">
+<section class="oae-hero" aria-label="Hero">
   <div class="oae-hero__copy">
-    <span class="oae-badge">v0.1.0 · local-first · apache-2.0</span>
+    <a href="https://github.com/OpenAgentHQ/openagent-eval/releases" class="oae-badge">
+      <span class="oae-badge__dot" aria-hidden="true"></span>
+      <span>v0.4.11 &middot; local-first &middot; apache-2.0</span>
+    </a>
     <h1>The pytest of AI <em>evaluation</em></h1>
     <p class="oae-lede">
       Open-source, local-first framework for evaluating RAG systems and AI agents.
-      A clean CLI, a typed Python SDK, and a pluggable metric &amp; provider architecture —
+      A clean CLI, a typed Python SDK, and a pluggable metric &amp; provider architecture &mdash;
       measure quality the way you test code.
     </p>
     <div class="oae-cta">
-      <a href="installation.md" class="md-button md-button--primary">Get Started</a>
-      <a href="https://github.com/OpenAgentHQ/openagent-eval" class="md-button">GitHub</a>
+      <a href="installation/" class="md-button md-button--primary">Get Started</a>
+      <a href="https://github.com/OpenAgentHQ/openagent-eval" class="md-button">View on GitHub</a>
     </div>
+    <button type="button" class="wm-copy-pill" data-wm-copy="pip install openagent-eval" aria-label="Copy pip install command">
+      <span class="wm-copy-pill__prompt" aria-hidden="true">$</span>
+      <span>pip install openagent-eval</span>
+      <span class="wm-copy-pill__action">Copy</span>
+    </button>
   </div>
-  <div class="oae-terminal">
+
+  <div class="oae-terminal" data-wm-tabs>
     <div class="oae-terminal__bar">
-      <span class="oae-terminal__dot"></span>
-      <span class="oae-terminal__dot"></span>
-      <span class="oae-terminal__dot oae-terminal__dot--accent"></span>
-      <span class="oae-terminal__title">oaeval — zsh</span>
+      <div class="oae-terminal__dots" aria-hidden="true">
+        <span class="oae-terminal__dot oae-terminal__dot--red"></span>
+        <span class="oae-terminal__dot oae-terminal__dot--amber"></span>
+        <span class="oae-terminal__dot oae-terminal__dot--green"></span>
+      </div>
+      <div class="wm-terminal-tabs" role="tablist" aria-label="Quickstart mode">
+        <button type="button" class="wm-terminal-tab is-active" role="tab" id="tab-cli" aria-controls="panel-cli" aria-selected="true">CLI</button>
+        <button type="button" class="wm-terminal-tab" role="tab" id="tab-sdk" aria-controls="panel-sdk" aria-selected="false" tabindex="-1">SDK</button>
+        <button type="button" class="wm-terminal-tab" role="tab" id="tab-ci" aria-controls="panel-ci" aria-selected="false" tabindex="-1">CI</button>
+      </div>
+      <span class="oae-terminal__title">oaeval &mdash; zsh</span>
     </div>
-    <div class="oae-terminal__body">
-      <p><span class="oae-prompt">$</span>pip install openagent-eval</p>
-      <p><span class="oae-prompt">$</span>oaeval init</p>
-      <p class="oae-out">wrote config.yaml</p>
-      <p><span class="oae-prompt">$</span>oaeval run config.yaml</p>
-      <p class="oae-out">12 cases · faithfulness, context_recall, latency</p>
-      <p class="oae-ok">report saved — faithfulness 0.87 · recall 0.92</p>
+
+    <div class="oae-terminal__panel is-active" id="panel-cli" role="tabpanel" aria-labelledby="tab-cli">
+      <pre class="oae-terminal__body"><code><span class="oae-prompt">$</span>pip install openagent-eval
+<span class="oae-prompt">$</span>oaeval init
+<span class="oae-out">  wrote config.yaml</span>
+<span class="oae-prompt">$</span>oaeval run config.yaml
+<span class="oae-out">  12 cases · faithfulness, context_recall, latency</span>
+<span class="oae-ok"><span class="oae-ok-mark">✓</span> report saved — faithfulness 0.87 · recall 0.92</span></code></pre>
     </div>
+
+    <div class="oae-terminal__panel" id="panel-sdk" role="tabpanel" aria-labelledby="tab-sdk" hidden>
+      <pre class="oae-terminal__body"><code><span class="oae-kw">import</span> asyncio
+<span class="oae-kw">from</span> openagent_eval.config.models <span class="oae-kw">import</span> Config
+<span class="oae-kw">from</span> openagent_eval.core.engine <span class="oae-kw">import</span> Engine
+
+config = Config(dataset={<span class="oae-str">"path"</span>: <span class="oae-str">"data/questions.json"</span>})
+report = asyncio.run(Engine(config).run(dataset))
+<span class="oae-ok"><span class="oae-ok-mark">✓</span> print(report.summary)</span></code></pre>
+    </div>
+
+    <div class="oae-terminal__panel" id="panel-ci" role="tabpanel" aria-labelledby="tab-ci" hidden>
+      <pre class="oae-terminal__body"><code><span class="oae-prompt">$</span>oaeval validate config.yaml
+<span class="oae-ok"><span class="oae-ok-mark">✓</span> schema valid · 18 metrics registered</span>
+<span class="oae-prompt">$</span>oaeval test config.yaml --min-score 0.85
+<span class="oae-out">  baseline vs candidate · 0 regressions</span>
+<span class="oae-ok"><span class="oae-ok-mark">✓</span> CI gate passed (exit 0)</span></code></pre>
+    </div>
+  </div>
+</section>
+
+<div class="wm-stats" data-wm-reveal>
+  <div class="wm-stat">
+    <div class="wm-stat__value">14</div>
+    <div class="wm-stat__label">CLI commands</div>
+  </div>
+  <div class="wm-stat">
+    <div class="wm-stat__value">18</div>
+    <div class="wm-stat__label">Built-in metrics</div>
+  </div>
+  <div class="wm-stat">
+    <div class="wm-stat__value">11</div>
+    <div class="wm-stat__label">Retriever providers</div>
+  </div>
+  <div class="wm-stat">
+    <div class="wm-stat__value">7</div>
+    <div class="wm-stat__label">LLM providers</div>
   </div>
 </div>
 
 ---
 
-## Why OpenAgent Eval
+<div class="oae-section" data-wm-reveal>
+  <span class="oae-eyebrow">Why OpenAgent Eval</span>
+  <h2>Built like a test runner, designed for AI</h2>
+  <p class="oae-section__sub">
+    Evaluate prompts, retrievers, and agent trajectories locally with reproducible configs,
+    clear failure attribution, and zero vendor lock-in.
+  </p>
+</div>
 
-<div class="grid cards oae-features" markdown>
+<div class="wm-bento" data-wm-reveal>
+  <article class="wm-bento__card wm-span-7">
+    <span class="wm-bento__eyebrow">01 &middot; Comprehensive Metrics</span>
+    <h3 class="wm-bento__title">Score every layer of your RAG &amp; agent stack</h3>
+    <p class="wm-bento__desc">
+      Retrieval, generation, latency, and cost metrics live in one registry
+      (<code>openagent_eval.metrics.METRIC_REGISTRY</code>) with uniform scoring and JSON/HTML/Markdown/terminal output.
+    </p>
+    <div class="wm-bars" aria-label="Sample evaluation scores">
+      <div class="wm-bar-row">
+        <span>faithfulness</span>
+        <div class="wm-bar-track"><div class="wm-bar-fill" style="width: 87%;"></div></div>
+        <span class="wm-bar-val">0.87</span>
+      </div>
+      <div class="wm-bar-row">
+        <span>context_recall</span>
+        <div class="wm-bar-track"><div class="wm-bar-fill" style="width: 92%;"></div></div>
+        <span class="wm-bar-val">0.92</span>
+      </div>
+      <div class="wm-bar-row">
+        <span>answer_relevancy</span>
+        <div class="wm-bar-track"><div class="wm-bar-fill" style="width: 84%;"></div></div>
+        <span class="wm-bar-val">0.84</span>
+      </div>
+    </div>
+  </article>
 
-- :material-rocket-launch: **Local-First**
-  Runs entirely on your machine. No dashboards or accounts required — your data never leaves your laptop.
+  <article class="wm-bento__card wm-span-5">
+    <span class="wm-bento__eyebrow">02 &middot; Local-First</span>
+    <h3 class="wm-bento__title">Your data never leaves your machine</h3>
+    <p class="wm-bento__desc">
+      No hosted dashboards, no mandatory accounts, and offline mock providers built in so CI runs deterministically without spending API credits.
+    </p>
+    <div class="wm-bento__footer">
+      <ul class="oae-chips">
+        <li>offline mocks</li>
+        <li>local reports</li>
+        <li>zero lock-in</li>
+      </ul>
+    </div>
+  </article>
 
-- :material-console-line: **CLI + SDK**
-  Drive evaluations from the command line with `oaeval`, or embed `Engine` directly in your Python test suite.
+  <article class="wm-bento__card wm-span-4">
+    <span class="wm-bento__eyebrow">03 &middot; CLI + SDK</span>
+    <h3 class="wm-bento__title">Terminal or pytest</h3>
+    <p class="wm-bento__desc">
+      Run evaluations from the shell with <code>oaeval</code> or embed the typed <code>Engine</code> directly in your Python test suite.
+    </p>
+  </article>
 
-- :material-puzzle: **Framework Agnostic**
-  Works with any RAG implementation — LangChain, LlamaIndex, or fully custom pipelines.
+  <article class="wm-bento__card wm-span-4">
+    <span class="wm-bento__eyebrow">04 &middot; Pluggable</span>
+    <h3 class="wm-bento__title">Framework agnostic</h3>
+    <p class="wm-bento__desc">
+      Swap LLMs, retrievers, embedders, and custom metrics seamlessly &mdash; works with LangChain, LlamaIndex, or raw Python.
+    </p>
+  </article>
 
-- :material-puzzle-plus: **Pluggable**
-  Swap LLMs, retrievers, embedders, and metrics through a clean provider/plugin architecture.
-
-- :material-chart-box: **Comprehensive Metrics**
-  Retrieval, generation, performance, and cost metrics in one consistent interface.
-
-- :material-file-document-multiple: **[Beautiful Reports](reports-output-formats.md)**
-  Terminal, Markdown, HTML, and JSON reports with built-in failure analysis.
-
+  <article class="wm-bento__card wm-span-4">
+    <span class="wm-bento__eyebrow">05 &middot; Reports</span>
+    <h3 class="wm-bento__title">Failure diagnosis</h3>
+    <p class="wm-bento__desc">
+      Generate Terminal, Markdown, HTML, and JSON reports with built-in failure attribution and corpus health audits.
+    </p>
+    <div class="wm-bento__footer">
+      <a href="reports-output-formats/">Explore report formats &rarr;</a>
+    </div>
+  </article>
 </div>
 
 ---
 
-<div class="oae-section">
+<div class="oae-section" data-wm-reveal>
   <span class="oae-eyebrow">Quick Start</span>
   <h2>From install to insight in minutes</h2>
 </div>
@@ -90,13 +198,16 @@ See the [Quickstart](quickstart.md) for a full walkthrough, or jump straight to 
 
 ---
 
-<div class="oae-section">
+<div class="oae-section" data-wm-reveal>
   <span class="oae-eyebrow">Architecture</span>
   <h2>One pipeline, every stage pluggable</h2>
+  <p class="oae-section__sub">
+    A <code>Config</code> describes your dataset, retriever, LLM, and metrics.
+    The <code>Engine</code> executes retrieval, generation, scoring, and report persistence.
+  </p>
 </div>
 
-A `Config` describes your dataset, retriever, LLM, and the metrics to compute. The `Engine` loads the
-dataset, runs retrieval and generation, scores the results, and persists a report.
+<div class="wm-surface-card" data-wm-reveal>
 
 ```mermaid
 flowchart LR
@@ -111,58 +222,93 @@ flowchart LR
     H --> I[ReportManager<br/>Terminal / MD / HTML / JSON]
 ```
 
-Every stage is pluggable. Read more on the [Architecture](architecture.md) page.
+</div>
+
+Read more on the [Architecture](architecture.md) page.
 
 ---
 
-<div class="oae-section">
+<div class="oae-section" data-wm-reveal>
   <span class="oae-eyebrow">Evaluation Metrics</span>
-  <h2>Four categories, one consistent score</h2>
+  <h2>Four categories, 18 consistent scores</h2>
 </div>
-
-Metric names map to the built-in registry (`openagent_eval.metrics.METRIC_REGISTRY`):
 
 <div class="grid cards oae-features" markdown>
 
-- :material-magnify: **Retrieval**
+- :material-magnify: **Retrieval (7)**
   `context_precision`, `context_recall`, `recall_at_k`, `precision_at_k`, `hit_rate`, `mrr`, `ndcg`
 
-- :material-message-text: **Generation**
+- :material-message-text: **Generation (9)**
   `faithfulness`, `answer_relevancy`, `hallucination`, `semantic_similarity`, `exact_match`, `f1_score`, `bleu`, `rouge`, `bertscore`
 
-- :material-timer: **Performance**
+- :material-timer: **Performance (1)**
   `latency`
 
-- :material-currency-usd: **Cost**
+- :material-currency-usd: **Cost (1)**
   `token_count`
 
 </div>
 
 ---
 
-<div class="oae-section">
+<div class="oae-section" data-wm-reveal>
   <span class="oae-eyebrow">Supported Providers</span>
   <h2>Bring your own, or use what ships</h2>
+  <div class="wm-filters" data-wm-filter="#provider-grid" role="group" aria-label="Filter providers">
+    <button type="button" class="wm-filter-btn is-active" data-filter="all" aria-pressed="true">All</button>
+    <button type="button" class="wm-filter-btn" data-filter="llm" aria-pressed="false">LLMs (7)</button>
+    <button type="button" class="wm-filter-btn" data-filter="retriever" aria-pressed="false">Retrievers (11)</button>
+    <button type="button" class="wm-filter-btn" data-filter="embedder" aria-pressed="false">Embedders (2)</button>
+  </div>
 </div>
 
-<div class="grid cards oae-features" markdown>
+<div class="wm-provider-grid" id="provider-grid" data-wm-reveal>
+  <article class="wm-provider-card" data-category="llm">
+    <div class="wm-provider-card__head">
+      <span class="wm-provider-card__title">LLM Providers</span>
+      <span class="wm-tag">7 built-in</span>
+    </div>
+    <p class="wm-bento__desc">OpenAI, Anthropic, Gemini, Groq, OpenRouter, Ollama &mdash; plus Mock for offline testing.</p>
+    <ul class="oae-chips">
+      <li>openai</li><li>anthropic</li><li>gemini</li><li>groq</li><li>openrouter</li><li>ollama</li><li>mock</li>
+    </ul>
+    <div class="wm-bento__footer">
+      <a href="providers/llm/">Configure LLMs &rarr;</a>
+    </div>
+  </article>
 
-- :material-brain: **[LLM Providers](providers/llm/index.md)**
-  OpenAI, Anthropic, Gemini, Groq, OpenRouter, Ollama — plus a Mock provider for offline tests.
+  <article class="wm-provider-card" data-category="retriever">
+    <div class="wm-provider-card__head">
+      <span class="wm-provider-card__title">Retrievers</span>
+      <span class="wm-tag">11 built-in</span>
+    </div>
+    <p class="wm-bento__desc">Vector stores, lexical search, HTTP endpoints, and in-memory mocks out of the box.</p>
+    <ul class="oae-chips">
+      <li>chroma</li><li>qdrant</li><li>pinecone</li><li>weaviate</li><li>faiss</li><li>pgvector</li><li>elasticsearch</li><li>bm25</li><li>memory</li><li>http</li><li>mock</li>
+    </ul>
+    <div class="wm-bento__footer">
+      <a href="providers/retrievers/">Configure retrievers &rarr;</a>
+    </div>
+  </article>
 
-- :material-database-search: **[Retrievers](providers/retrievers/index.md)**
-  Chroma, Qdrant, Pinecone, Weaviate, FAISS, PGVector, Elasticsearch, BM25, Memory, HTTP, Mock.
-
-- :material-vector-point: **[Embedders](providers/embedders/index.md)**
-  Sentence-Transformers ships in the box; bring your own via the provider base classes.
-
+  <article class="wm-provider-card" data-category="embedder">
+    <div class="wm-provider-card__head">
+      <span class="wm-provider-card__title">Embedders</span>
+      <span class="wm-tag">2 built-in</span>
+    </div>
+    <p class="wm-bento__desc">Sentence-Transformers ships in the box; bring custom embedders via the provider base class.</p>
+    <ul class="oae-chips">
+      <li>sentence_transformers</li><li>mock</li>
+    </ul>
+    <div class="wm-bento__footer">
+      <a href="providers/embedders/">Configure embedders &rarr;</a>
+    </div>
+  </article>
 </div>
-
-Bring your own by implementing the provider base classes — see [API Reference](api.md).
 
 ---
 
-<div class="oae-section">
+<div class="oae-section" data-wm-reveal>
   <span class="oae-eyebrow">Python SDK</span>
   <h2>Embed evaluation in your test suite</h2>
 </div>
@@ -183,60 +329,55 @@ report = asyncio.run(engine.run(dataset))
 print(report.summary)
 ```
 
-The SDK is fully documented in the [API Reference](api.md) and demonstrated in
-[Examples](examples.md).
+The SDK is documented in the [API Reference](api.md) and demonstrated in [Examples](examples/index.md).
 
 ---
 
-<div class="oae-section">
+<div class="oae-section" data-wm-reveal>
   <span class="oae-eyebrow">CLI</span>
-  <h2>Six commands cover the whole loop</h2>
+  <h2>14 commands cover the whole loop</h2>
+  <div class="wm-filters" data-wm-filter="#cmd-grid" role="group" aria-label="Filter CLI commands">
+    <button type="button" class="wm-filter-btn is-active" data-filter="all" aria-pressed="true">All (14)</button>
+    <button type="button" class="wm-filter-btn" data-filter="core" aria-pressed="false">Core</button>
+    <button type="button" class="wm-filter-btn" data-filter="analysis" aria-pressed="false">Analysis</button>
+    <button type="button" class="wm-filter-btn" data-filter="authoring" aria-pressed="false">Authoring &amp; Setup</button>
+  </div>
 </div>
 
-| Command | Description |
-| --- | --- |
-| `oaeval init` | Create a configuration file |
-| `oaeval run <config>` | Run an evaluation pipeline |
-| `oaeval report <id>` | View a stored report (`latest` for the most recent) |
-| `oaeval compare <a> <b>` | Compare two experiments |
-| `oaeval list` | List previous evaluations |
-| `oaeval doctor` | Check environment and dependencies |
+<div class="wm-cmd-grid" id="cmd-grid" data-wm-reveal>
+  <div class="wm-cmd-card" data-category="core"><div class="wm-cmd-card__top"><code>oaeval init</code><span class="wm-tag">core</span></div><p>Create a configuration file for a new evaluation project.</p></div>
+  <div class="wm-cmd-card" data-category="core"><div class="wm-cmd-card__top"><code>oaeval run</code><span class="wm-tag">core</span></div><p>Execute an evaluation pipeline against your dataset.</p></div>
+  <div class="wm-cmd-card" data-category="core"><div class="wm-cmd-card__top"><code>oaeval test</code><span class="wm-tag">core</span></div><p>Run evaluations as threshold-gated checks for CI.</p></div>
+  <div class="wm-cmd-card" data-category="core"><div class="wm-cmd-card__top"><code>oaeval report</code><span class="wm-tag">core</span></div><p>Inspect a stored report (<code>latest</code> for the most recent).</p></div>
+  <div class="wm-cmd-card" data-category="analysis"><div class="wm-cmd-card__top"><code>oaeval compare</code><span class="wm-tag">analysis</span></div><p>Compare two or more experiments side by side.</p></div>
+  <div class="wm-cmd-card" data-category="analysis"><div class="wm-cmd-card__top"><code>oaeval diagnose</code><span class="wm-tag">analysis</span></div><p>Attribute failures to retrieval, generation, or trajectory steps.</p></div>
+  <div class="wm-cmd-card" data-category="analysis"><div class="wm-cmd-card__top"><code>oaeval audit</code><span class="wm-tag">analysis</span></div><p>Check corpus health for staleness, duplicates, and contradictions.</p></div>
+  <div class="wm-cmd-card" data-category="analysis"><div class="wm-cmd-card__top"><code>oaeval history</code><span class="wm-tag">analysis</span></div><p>Browse metric trends across past evaluation runs.</p></div>
+  <div class="wm-cmd-card" data-category="core"><div class="wm-cmd-card__top"><code>oaeval list</code><span class="wm-tag">core</span></div><p>List previously recorded evaluation runs.</p></div>
+  <div class="wm-cmd-card" data-category="core"><div class="wm-cmd-card__top"><code>oaeval delete</code><span class="wm-tag">core</span></div><p>Remove old or temporary evaluation reports.</p></div>
+  <div class="wm-cmd-card" data-category="authoring"><div class="wm-cmd-card__top"><code>oaeval synth</code><span class="wm-tag">authoring</span></div><p>Generate synthetic and adversarial evaluation datasets.</p></div>
+  <div class="wm-cmd-card" data-category="authoring"><div class="wm-cmd-card__top"><code>oaeval validate</code><span class="wm-tag">authoring</span></div><p>Validate configuration files before running pipelines.</p></div>
+  <div class="wm-cmd-card" data-category="authoring"><div class="wm-cmd-card__top"><code>oaeval doctor</code><span class="wm-tag">authoring</span></div><p>Check environment, Python version, and provider dependencies.</p></div>
+  <div class="wm-cmd-card" data-category="authoring"><div class="wm-cmd-card__top"><code>oaeval completion</code><span class="wm-tag">authoring</span></div><p>Install shell autocompletion for bash, zsh, or fish.</p></div>
+</div>
 
 Full command documentation lives in [CLI Reference](cli.md).
 
 ---
 
-<div class="oae-section">
-  <span class="oae-eyebrow">Contributing</span>
-  <h2>Built in the open, by the community</h2>
-</div>
-
-OpenAgent Eval is community-driven. Contributions of every size are welcome — from bug reports to new
-metrics and providers.
-
-- Read the [Contributing Guide](contributing.md)
-- Track what's next in the [Roadmap](roadmap.md)
-- Find answers in the [FAQ](faq.md)
-
----
-
-<div class="oae-section oae-center">
+<section class="wm-cta-banner" data-wm-reveal>
   <span class="oae-eyebrow">Community</span>
-  <h2>Help shape the roadmap</h2>
-</div>
-
-Stay connected:
-
-- :fontawesome-brands-github: [GitHub](https://github.com/OpenAgentHQ/openagent-eval)
-- :fontawesome-brands-x-twitter: [X / Twitter](https://x.com/openagentdev)
-- :fontawesome-brands-linkedin: [LinkedIn](https://www.linkedin.com/company/openagenthq)
-- :octicons-issue-opened-16: [Issues](https://github.com/OpenAgentHQ/openagent-eval/issues)
-- :octicons-comment-discussion-16: [Discussions](https://github.com/OpenAgentHQ/openagent-eval/discussions)
-
----
-
-<div class="oae-center" markdown>
-
-**OpenAgent Eval** &mdash; Apache 2.0 License. Built by the OpenAgent Eval Contributors.
-
-</div>
+  <h2>Built in the open &mdash; help shape the roadmap</h2>
+  <p>
+    Contributions of every size are welcome, from bug reports and tests to new metrics and providers.
+    Read the <a href="contributing/">Contributing Guide</a>, explore the <a href="roadmap/">Roadmap</a>, or check the <a href="faq/">FAQ</a>.
+  </p>
+  <div class="wm-social-pills">
+    <a class="wm-social-pill" href="https://github.com/OpenAgentHQ/openagent-eval">GitHub</a>
+    <a class="wm-social-pill" href="https://x.com/openagenthq">X / Twitter</a>
+    <a class="wm-social-pill" href="https://discord.gg/openagenthq">Discord</a>
+    <a class="wm-social-pill" href="https://www.linkedin.com/company/openagenthq">LinkedIn</a>
+    <a class="wm-social-pill" href="https://github.com/OpenAgentHQ/openagent-eval/issues">Issues</a>
+    <a class="wm-social-pill" href="https://github.com/OpenAgentHQ/openagent-eval/discussions">Discussions</a>
+  </div>
+</section>

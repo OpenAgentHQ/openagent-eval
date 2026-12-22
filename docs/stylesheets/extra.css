@@ -1,94 +1,116 @@
 /* ===========================================================================
-   OpenAgent Eval — Design System
-   Dark-first, anchored to the org's near-black / off-white mark, with a single
-   "signal vermilion" accent — the color of instrument needles and test probes:
-   measurement, not decoration.
+   OpenAgent Eval — Watermelon UI Design System
+   Dark-first, high-contrast, tactile Bento cards, frosted glass chrome,
+   and signal-vermilion accents. Built cleanly on MkDocs Material.
    =========================================================================== */
 
 /* ---------------------------------------------------------------------------
-   Design tokens
+   Core design tokens
    --------------------------------------------------------------------------- */
 :root {
-  /* Brand */
-  --oae-black: #0b0c0e;            /* near-black — the mark's tile        */
-  --oae-paper: #fcfcfa;            /* off-white — warm paper              */
-  --oae-ink:   #f2f2ee;            /* off-white ink on dark surfaces      */
-  --oae-accent: #ff5d3b;           /* signal vermilion (dark scheme)      */
-  --oae-accent-light: #c4370f;     /* signal vermilion, AA on paper       */
+  --oae-black: #090a0d;
+  --oae-paper: #fafaf8;
+  --oae-ink: #f4f4f0;
+  --oae-accent: #ff6240;
+  --oae-accent-soft: #ff8a6b;
+  --oae-accent-light: #b8320d;
+  --oae-emerald: #22c55e;
+  --oae-amber: #f59e0b;
+  --oae-sky: #38bdf8;
 
-  /* Motion — one ease, used sparingly */
+  --wm-radius-sm: 0.5rem;
+  --wm-radius-md: 0.85rem;
+  --wm-radius-lg: 1.15rem;
+  --wm-radius-pill: 999px;
+
   --oae-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --oae-rise: 0.6s var(--oae-ease) both;
+  --oae-rise: 0.55s var(--oae-ease) both;
 }
 
 /* ---------------------------------------------------------------------------
-   Light scheme — off-white paper, near-black ink
+   Light scheme — warm paper, crisp ink (WCAG AA+ contrast throughout)
    --------------------------------------------------------------------------- */
 [data-md-color-scheme="default"] {
-  --md-default-bg-color:            #fcfcfa;
-  --md-default-fg-color:            #15171a;
-  --md-default-fg-color--light:     #474b50;
-  --md-default-fg-color--lighter:   #82868b;
-  --md-default-fg-color--lightest:  #e3e3dc;
+  --md-default-bg-color:            #fafaf8;
+  --md-default-fg-color:            #14161a;
+  --md-default-fg-color--light:     #3f444c;
+  --md-default-fg-color--lighter:   #5e646d;   /* AA 5.8:1 on #fafaf8 */
+  --md-default-fg-color--lightest:  #e2e2da;
 
-  --md-primary-fg-color:            #fcfcfa;   /* header band  */
-  --md-primary-bg-color:            #15171a;   /* header ink   */
+  --md-primary-fg-color:            rgba(250, 250, 248, 0.86);
+  --md-primary-bg-color:            #14161a;
 
-  --md-accent-fg-color:             #c4370f;   /* AA 5.2:1 on paper */
-  --md-accent-bg-color:             rgba(196, 55, 15, 0.08);
+  --md-accent-fg-color:             #b8320d;   /* AA 5.9:1 on #fafaf8 */
+  --md-accent-bg-color:             rgba(184, 50, 13, 0.08);
 
-  --md-code-bg-color:               #f2f2ec;
-  --md-code-fg-color:               #1c1f23;
+  --md-code-bg-color:               #f1f1eb;
+  --md-code-fg-color:               #181b20;
 
-  --md-footer-bg-color:             #0b0c0e;
+  --md-footer-bg-color:             #0b0c10;
   --md-footer-fg-color:             #f2f2ee;
-  --md-footer-fg-color--light:      #b7b8b2;
-  --md-footer-fg-color--lighter:    #7f827c;
+  --md-footer-fg-color--light:      #c2c4be;
+  --md-footer-fg-color--lighter:    #93968f;   /* AA 6.5:1 on #0b0c10 */
 
-  --md-typeset-a-color:             #c4370f;
+  --md-typeset-a-color:             #b8320d;
 
   --oae-accent: var(--oae-accent-light);
+  --oae-accent-ink: #ffffff;                   /* AA 5.9:1 on #b8320d */
   --oae-card-bg: #ffffff;
-  --oae-hairline: #e3e3dc;
-  --oae-hover-shadow: 0 6px 18px rgba(11, 12, 14, 0.07);
+  --oae-card-bg-alt: #f4f4ee;
+  --oae-hairline: #e2e2da;
+  --oae-hairline-strong: #cfcfc5;
+  --oae-spotlight: rgba(184, 50, 13, 0.08);
+  --oae-hover-shadow: 0 12px 30px -10px rgba(11, 12, 16, 0.12),
+    0 2px 6px rgba(11, 12, 16, 0.04);
+  --oae-surface-glass: rgba(250, 250, 248, 0.82);
+  --oae-selection-bg: #14161a;
+  --oae-selection-fg: #fafaf8;
+  --oae-hero-grid: rgba(20, 22, 26, 0.045);
 }
 
 /* ---------------------------------------------------------------------------
-   Dark scheme — the primary experience: near-black, instrument-lit
+   Dark scheme — primary experience: deep obsidian, luminous surfaces
    --------------------------------------------------------------------------- */
 [data-md-color-scheme="slate"] {
-  --md-default-bg-color:            #0b0c0e;
-  --md-default-fg-color:            #ecece8;
-  --md-default-fg-color--light:     #b4b6b0;
-  --md-default-fg-color--lighter:   #787b75;
-  --md-default-fg-color--lightest:  #26282b;
+  --md-default-bg-color:            #090a0d;
+  --md-default-fg-color:            #efefe9;
+  --md-default-fg-color--light:     #b8bab3;
+  --md-default-fg-color--lighter:   #8f938d;   /* AA 6.1:1 on #090a0d */
+  --md-default-fg-color--lightest:  #23262d;
 
-  --md-primary-fg-color:            #0b0c0e;
-  --md-primary-bg-color:            #ecece8;
+  --md-primary-fg-color:            rgba(9, 10, 13, 0.82);
+  --md-primary-bg-color:            #efefe9;
 
-  --md-accent-fg-color:             #ff5d3b;   /* AA ~6.4:1 on near-black */
-  --md-accent-bg-color:             rgba(255, 93, 59, 0.14);
+  --md-accent-fg-color:             #ff6240;   /* AA 6.6:1 on #090a0d */
+  --md-accent-bg-color:             rgba(255, 98, 64, 0.14);
 
-  --md-code-bg-color:               #131518;
-  --md-code-fg-color:               #e6e6e1;
+  --md-code-bg-color:               #12141a;
+  --md-code-fg-color:               #e8e8e2;
 
-  --md-footer-bg-color:             #060708;
-  --md-footer-fg-color:             #ecece8;
-  --md-footer-fg-color--light:      #9ea19a;
-  --md-footer-fg-color--lighter:    #5f625c;
+  --md-footer-bg-color:             #050608;
+  --md-footer-fg-color:             #efefe9;
+  --md-footer-fg-color--light:      #b4b6b0;
+  --md-footer-fg-color--lighter:    #8f938d;   /* AA 6.3:1 on #050608 */
 
-  --md-typeset-a-color:             #ff7a5c;
+  --md-typeset-a-color:             #ff8466;
 
-  --oae-accent: #ff5d3b;
-  --oae-card-bg: #101214;
-  --oae-hairline: #26282b;
-  --oae-hover-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --oae-accent: #ff6240;
+  --oae-accent-ink: #090a0d;                   /* AA 6.6:1 on #ff6240 */
+  --oae-card-bg: #101218;
+  --oae-card-bg-alt: #151821;
+  --oae-hairline: #23262d;
+  --oae-hairline-strong: #343944;
+  --oae-spotlight: rgba(255, 98, 64, 0.14);
+  --oae-hover-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.6),
+    0 0 0 1px rgba(255, 98, 64, 0.25);
+  --oae-surface-glass: rgba(9, 10, 13, 0.78);
+  --oae-selection-bg: #ff6240;
+  --oae-selection-fg: #090a0d;
+  --oae-hero-grid: rgba(255, 255, 255, 0.045);
 }
 
 /* ---------------------------------------------------------------------------
-   Typography — Space Grotesk display / Inter body / JetBrains Mono code.
-   Scale intent: compact content headings (~1.25 ratio), oversized tight-lead
-   display for the hero, mono for anything the machine says.
+   Typography
    --------------------------------------------------------------------------- */
 .md-typeset {
   line-height: 1.65;
@@ -96,21 +118,22 @@
 
 .md-typeset h1,
 .md-typeset h2,
-.md-typeset h3 {
+.md-typeset h3,
+.md-typeset h4 {
   font-family: "Space Grotesk", var(--md-text-font, "Inter"), sans-serif;
   letter-spacing: -0.025em;
 }
 
 .md-typeset h1 {
   font-weight: 700;
-  font-size: 1.95rem;
-  line-height: 1.12;
+  font-size: 2rem;
+  line-height: 1.1;
 }
 
 .md-typeset h2 {
   font-weight: 600;
-  font-size: 1.5rem;
-  line-height: 1.2;
+  font-size: 1.55rem;
+  line-height: 1.18;
   margin-top: 2.4rem;
   margin-bottom: 0.7rem;
 }
@@ -121,31 +144,39 @@
   line-height: 1.3;
 }
 
-/* Eyebrow — machine-register label: mono, tracked out, vermilion */
+/* Machine-register eyebrow pill */
 .oae-eyebrow {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   font-family: "JetBrains Mono", var(--md-code-font, monospace);
-  font-size: 0.66rem;
-  font-weight: 500;
-  letter-spacing: 0.18em;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--oae-accent);
-  margin-bottom: 0.35rem;
-}
-
-.oae-eyebrow::before {
-  content: "▸ ";
+  background: var(--md-accent-bg-color);
+  border: 1px solid color-mix(in srgb, var(--oae-accent) 28%, transparent);
+  border-radius: var(--wm-radius-pill);
+  padding: 0.22rem 0.65rem;
+  margin-bottom: 0.65rem;
 }
 
 /* ---------------------------------------------------------------------------
-   Header & chrome — flat bands, hairline seams, no gradients
+   Header, tabs, announcement bar — frosted glass Watermelon chrome
    --------------------------------------------------------------------------- */
 .md-header {
+  background: var(--oae-surface-glass);
+  backdrop-filter: saturate(180%) blur(14px);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
   box-shadow: none;
   border-bottom: 1px solid var(--oae-hairline);
 }
 
 .md-tabs {
+  background: var(--oae-surface-glass);
+  backdrop-filter: saturate(180%) blur(14px);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
   border-bottom: 1px solid var(--oae-hairline);
 }
 
@@ -157,40 +188,67 @@
 .md-announce {
   background: var(--oae-black);
   color: var(--oae-ink);
-  border-bottom: 1px solid #26282b;
+  border-bottom: 1px solid #23262d;
+  font-size: 0.78rem;
 }
 
+.oae-announce-inner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.oae-announce-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--oae-emerald);
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+}
+
+.oae-announce-link,
 .md-announce a {
-  color: var(--oae-accent);
+  color: #ff8466;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
-/* Active nav marker — vermilion tick instead of a wash */
+.oae-announce-link:hover,
+.md-announce a:hover {
+  color: #ffaa94;
+}
+
 .md-nav__link--active,
 .md-nav__link:active {
   color: var(--oae-accent);
 }
 
-/* Focus — visible, on-brand */
 :focus-visible {
   outline: 2px solid var(--oae-accent);
   outline-offset: 2px;
 }
 
 ::selection {
-  background: var(--oae-accent);
-  color: #0b0c0e;
+  background: var(--oae-selection-bg);
+  color: var(--oae-selection-fg);
 }
 
 /* ---------------------------------------------------------------------------
-   Buttons — inverted mark tiles; vermilion on hover
+   Buttons
    --------------------------------------------------------------------------- */
 .md-typeset .md-button {
-  border-radius: 0.45rem;
-  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: var(--wm-radius-sm);
+  border: 1px solid var(--oae-hairline-strong);
   font-weight: 600;
-  letter-spacing: 0;
-  transition: border-color 0.15s var(--oae-ease), background-color 0.15s var(--oae-ease),
-    color 0.15s var(--oae-ease);
+  font-size: 0.86rem;
+  letter-spacing: -0.01em;
+  padding: 0.55rem 1.05rem;
+  transition: transform 0.16s var(--oae-ease), border-color 0.16s var(--oae-ease),
+    background-color 0.16s var(--oae-ease), color 0.16s var(--oae-ease),
+    box-shadow 0.16s var(--oae-ease);
 }
 
 .md-typeset .md-button--primary {
@@ -203,28 +261,36 @@
 .md-typeset .md-button--primary:focus {
   background: var(--oae-accent);
   border-color: var(--oae-accent);
-  color: #0b0c0e;
+  color: var(--oae-accent-ink);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--oae-accent) 60%, transparent);
+}
+
+.md-typeset .md-button:not(.md-button--primary) {
+  background: var(--oae-card-bg);
+  color: var(--md-default-fg-color);
 }
 
 .md-typeset .md-button:not(.md-button--primary):hover,
 .md-typeset .md-button:not(.md-button--primary):focus {
   border-color: var(--oae-accent);
   color: var(--oae-accent);
+  transform: translateY(-1px);
 }
 
 /* ---------------------------------------------------------------------------
-   Code blocks — one consistent treatment: hairline frame, quiet radius,
-   comfortable measure; copy button appears on hover
+   Code blocks
    --------------------------------------------------------------------------- */
 .md-typeset .highlight,
 .md-typeset .highlighttable {
   border: 1px solid var(--oae-hairline);
-  border-radius: 0.5rem;
+  border-radius: var(--wm-radius-md);
   box-shadow: none;
+  overflow: hidden;
 }
 
 .md-typeset pre {
-  padding: 0.85rem 1rem;
+  padding: 0.9rem 1.05rem;
 }
 
 .md-typeset code {
@@ -243,70 +309,82 @@
   color: var(--oae-accent);
 }
 
-/* Inline code — quiet chip, mono at 90% */
 .md-typeset code:not(.highlight code) {
-  border-radius: 0.3rem;
-  padding: 0.1em 0.35em;
+  border-radius: 0.35rem;
+  padding: 0.12em 0.38em;
+  border: 1px solid var(--oae-hairline);
 }
 
 /* ---------------------------------------------------------------------------
-   Landing hero — copy left, live terminal right
+   Hero section — subtle grid backdrop, isolated stacking, copy + terminal
    --------------------------------------------------------------------------- */
 .oae-hero {
   display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
+  grid-template-columns: 1.08fr 0.92fr;
   gap: 2.75rem;
   align-items: center;
-  padding: 2.75rem 0 1.25rem;
+  padding: 2.5rem 0 2rem;
   position: relative;
+  isolation: isolate;
 }
 
-/* Faint instrument glow — dark scheme only, masked away from content */
-[data-md-color-scheme="slate"] .oae-hero::before {
+.oae-hero::before {
   content: "";
   position: absolute;
-  inset: -3rem -5rem 0 -5rem;
+  inset: -2.5rem -3rem -1rem -3rem;
   z-index: -1;
-  background-image: radial-gradient(circle at 78% 8%, rgba(255, 93, 59, 0.09), transparent 45%);
-  -webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent);
-          mask-image: linear-gradient(to bottom, #000 50%, transparent);
+  background-image:
+    radial-gradient(ellipse 60% 55% at 78% 18%, var(--oae-spotlight), transparent 65%),
+    linear-gradient(to right, var(--oae-hero-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--oae-hero-grid) 1px, transparent 1px);
+  background-size: auto, 42px 42px, 42px 42px;
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 35%, #000 45%, transparent 100%);
+          mask-image: radial-gradient(ellipse 85% 75% at 50% 35%, #000 45%, transparent 100%);
   pointer-events: none;
 }
 
-.oae-hero__copy { min-width: 0; }
+.oae-hero__copy {
+  min-width: 0;
+}
 
 .oae-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.3rem 0.75rem;
-  border-radius: 999px;
+  padding: 0.32rem 0.8rem;
+  border-radius: var(--wm-radius-pill);
   font-family: "JetBrains Mono", monospace;
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   font-weight: 500;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   color: var(--md-default-fg-color--light);
-  background: transparent;
+  background: var(--oae-card-bg);
   border: 1px solid var(--oae-hairline);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  text-decoration: none;
 }
 
-.oae-badge::before {
-  content: "";
+.oae-badge__dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--oae-accent);
   box-shadow: 0 0 0 3px var(--md-accent-bg-color);
+  animation: wm-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes wm-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px var(--md-accent-bg-color); }
+  50% { box-shadow: 0 0 0 6px transparent; }
 }
 
 .oae-hero h1 {
-  font-size: clamp(2.3rem, 5vw, 3.5rem);
-  line-height: 0.98;
-  letter-spacing: -0.035em;
-  margin: 1.1rem 0 0.7rem;
+  font-size: clamp(2.4rem, 5vw, 3.65rem);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  margin: 1rem 0 0.85rem;
 }
 
-/* The measured word carries the signal */
 .oae-hero h1 em {
   font-style: normal;
   color: var(--oae-accent);
@@ -316,144 +394,573 @@
   font-size: 1.05rem;
   line-height: 1.65;
   color: var(--md-default-fg-color--light);
-  max-width: 33rem;
-  margin: 0 0 1.5rem;
+  max-width: 34rem;
+  margin: 0 0 1.4rem;
 }
 
 .oae-cta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem;
-  margin-bottom: 0;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 1rem;
 }
 
-.md-typeset .oae-hero .md-button { margin: 0; }
+.md-typeset .oae-hero .md-button {
+  margin: 0;
+}
+
+/* Interactive copy-install pill (Watermelon UI command pill) */
+.wm-copy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.45rem 0.55rem 0.45rem 0.9rem;
+  border-radius: var(--wm-radius-pill);
+  border: 1px solid var(--oae-hairline);
+  background: var(--oae-card-bg);
+  color: var(--md-default-fg-color);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: border-color 0.16s var(--oae-ease), box-shadow 0.16s var(--oae-ease),
+    transform 0.16s var(--oae-ease);
+}
+
+.wm-copy-pill:hover {
+  border-color: var(--oae-accent);
+  box-shadow: 0 6px 18px -8px var(--oae-spotlight);
+}
+
+.wm-copy-pill__prompt {
+  color: var(--oae-accent);
+  font-weight: 700;
+  user-select: none;
+}
+
+.wm-copy-pill__action {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22rem 0.6rem;
+  border-radius: var(--wm-radius-pill);
+  background: var(--oae-card-bg-alt);
+  border: 1px solid var(--oae-hairline);
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--md-default-fg-color--light);
+  transition: background-color 0.16s var(--oae-ease), color 0.16s var(--oae-ease),
+    border-color 0.16s var(--oae-ease);
+}
+
+.wm-copy-pill.is-copied .wm-copy-pill__action {
+  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #16a34a;
+}
+
+[data-md-color-scheme="slate"] .wm-copy-pill.is-copied .wm-copy-pill__action {
+  color: #4ade80;
+}
 
 /* ---------------------------------------------------------------------------
-   Terminal — the hero artifact. Always near-black in both schemes: a terminal
-   is a terminal. Self-contained token colors, so it never depends on the
-   active pygments palette.
+   Interactive Terminal Window (Watermelon UI windowed code card)
+   Always obsidian dark with high-contrast text (WCAG AA+).
    --------------------------------------------------------------------------- */
 .oae-terminal {
-  border-radius: 0.6rem;
-  border: 1px solid #26282b;
-  background: #0e1013;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+  border-radius: var(--wm-radius-lg);
+  border: 1px solid #262a33;
+  background: #0c0e13;
+  box-shadow: 0 24px 55px -16px rgba(0, 0, 0, 0.45);
   overflow: hidden;
   font-family: "JetBrains Mono", monospace;
 }
 
 [data-md-color-scheme="default"] .oae-terminal {
-  box-shadow: 0 16px 40px rgba(11, 12, 14, 0.16);
+  box-shadow: 0 20px 44px -14px rgba(11, 12, 16, 0.24);
 }
 
 .oae-terminal__bar {
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0.65rem 0.9rem;
-  border-bottom: 1px solid #1d2023;
+  padding: 0.6rem 0.9rem;
+  background: #12151c;
+  border-bottom: 1px solid #20242d;
+}
+
+.oae-terminal__dots {
+  display: inline-flex;
+  gap: 0.38rem;
+  margin-right: 0.35rem;
 }
 
 .oae-terminal__dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #2e3134;
+  background: #353a46;
 }
 
-.oae-terminal__dot--accent { background: var(--oae-accent); }
+.oae-terminal__dot--red { background: #ff5f56; }
+.oae-terminal__dot--amber { background: #ffbd2e; }
+.oae-terminal__dot--green { background: #27c93f; }
+
+.wm-terminal-tabs {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-left: 0.25rem;
+}
+
+.wm-terminal-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0.4rem;
+  color: #a6aab3;                /* AA 7.1:1 on #12151c */
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.68rem;
+  font-weight: 500;
+  padding: 0.22rem 0.55rem;
+  cursor: pointer;
+  transition: color 0.14s var(--oae-ease), background-color 0.14s var(--oae-ease),
+    border-color 0.14s var(--oae-ease);
+}
+
+.wm-terminal-tab:hover {
+  color: #f4f4f0;
+}
+
+.wm-terminal-tab.is-active {
+  background: #1c202a;
+  border-color: #2f3542;
+  color: #f4f4f0;
+}
 
 .oae-terminal__title {
   margin-left: auto;
   font-size: 0.68rem;
-  letter-spacing: 0.04em;
-  color: #5f625c;
+  letter-spacing: 0.03em;
+  color: #9ea3ad;                /* AA 6.8:1 on #12151c */
+}
+
+.oae-terminal__panel {
+  margin: 0;
 }
 
 .oae-terminal__body {
-  padding: 1rem 1.1rem 1.15rem;
+  padding: 1.05rem 1.15rem 1.2rem;
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   line-height: 1.75;
+  color: #e8e9e4;
+  background: transparent;
+  overflow-x: auto;
+  border: none;
 }
 
-.oae-terminal__body p {
-  margin: 0;
-  white-space: pre-wrap;
-  color: #e6e6e1;
+.oae-terminal__body code {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  font-size: inherit;
+  color: inherit;
 }
 
 .oae-terminal .oae-prompt {
-  color: var(--oae-accent);
+  color: #ff7a5c;
   font-weight: 700;
-  margin-right: 0.5em;
+  margin-right: 0.45em;
   user-select: none;
 }
 
-.oae-terminal .oae-out { color: #8b8e88; }
-
-.oae-terminal .oae-ok { color: #f2f2ee; }
-
-.oae-terminal .oae-ok::before {
-  content: "✓ ";
-  color: var(--oae-accent);
-  font-weight: 700;
-}
+.oae-terminal .oae-out { color: #9ea3ad; }
+.oae-terminal .oae-kw { color: #ff8a6b; }
+.oae-terminal .oae-str { color: #7dd3fc; }
+.oae-terminal .oae-ok { color: #f4f4f0; }
+.oae-terminal .oae-ok-mark { color: #4ade80; font-weight: 700; }
 
 /* ---------------------------------------------------------------------------
-   Staggered hero reveal — one rise, then stillness
+   KPI Stat Strip (Watermelon UI metric cards)
    --------------------------------------------------------------------------- */
-.oae-hero__copy > *,
-.oae-terminal {
+.wm-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin: 0.5rem 0 2rem;
+}
+
+.wm-stat {
+  position: relative;
+  overflow: hidden;
+  padding: 1.1rem 1.15rem;
+  border-radius: var(--wm-radius-md);
+  border: 1px solid var(--oae-hairline);
+  background: var(--oae-card-bg);
+  transition: border-color 0.18s var(--oae-ease), transform 0.18s var(--oae-ease),
+    box-shadow 0.18s var(--oae-ease);
+}
+
+.wm-stat::before,
+.wm-bento__card::before,
+.wm-cmd-card::before,
+.wm-provider-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   opacity: 0;
-  transform: translateY(12px);
-  animation: oae-rise var(--oae-rise);
+  transition: opacity 0.25s var(--oae-ease);
+  background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), var(--oae-spotlight), transparent 65%);
 }
 
-.oae-hero__copy > *:nth-child(1) { animation-delay: 0.05s; }
-.oae-hero__copy > *:nth-child(2) { animation-delay: 0.12s; }
-.oae-hero__copy > *:nth-child(3) { animation-delay: 0.19s; }
-.oae-hero__copy > *:nth-child(4) { animation-delay: 0.26s; }
-.oae-terminal { animation-delay: 0.3s; }
-
-@keyframes oae-rise {
-  to { opacity: 1; transform: translateY(0); }
+.wm-stat:hover::before,
+.wm-bento__card:hover::before,
+.wm-cmd-card:hover::before,
+.wm-provider-card:hover::before {
+  opacity: 1;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .oae-hero__copy > *,
-  .oae-terminal {
-    opacity: 1;
-    transform: none;
-    animation: none;
-  }
-  .md-typeset .oae-features.grid.cards > ul > li,
-  .md-typeset .md-button {
-    transition: none;
-  }
+.wm-stat:hover {
+  border-color: color-mix(in srgb, var(--oae-accent) 45%, var(--oae-hairline));
+  transform: translateY(-2px);
+  box-shadow: var(--oae-hover-shadow);
+}
+
+.wm-stat__value {
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 1.85rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: var(--md-default-fg-color);
+}
+
+.wm-stat__label {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.72rem;
+  color: var(--md-default-fg-color--light);
+  margin-top: 0.3rem;
 }
 
 /* ---------------------------------------------------------------------------
    Section rhythm
    --------------------------------------------------------------------------- */
 .oae-section {
-  padding: 2.75rem 0 0.5rem;
+  padding: 2.2rem 0 0.75rem;
 }
 
 .oae-section h2 {
-  font-size: clamp(1.4rem, 2.4vw, 1.8rem);
+  font-size: clamp(1.5rem, 2.6vw, 2rem);
   margin-top: 0;
+  margin-bottom: 0.45rem;
 }
 
-/* Section dividers — hairlines, not rules of ink */
+.oae-section__sub {
+  color: var(--md-default-fg-color--light);
+  max-width: 40rem;
+  margin: 0 0 0.6rem;
+  font-size: 0.96rem;
+}
+
 .md-typeset hr {
   border-bottom: 1px solid var(--oae-hairline);
-  margin: 2.5rem 0 0;
+  margin: 2.25rem 0 0;
 }
 
 /* ---------------------------------------------------------------------------
-   Feature cards — borders over shadows, generous air, quiet lift on hover
+   Watermelon UI Bento Grid (12-column asymmetric feature showcase)
+   --------------------------------------------------------------------------- */
+.wm-bento {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0.95rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.wm-bento__card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 1.35rem 1.4rem;
+  border-radius: var(--wm-radius-lg);
+  border: 1px solid var(--oae-hairline);
+  background: var(--oae-card-bg);
+  transition: transform 0.2s var(--oae-ease), border-color 0.2s var(--oae-ease),
+    box-shadow 0.2s var(--oae-ease);
+}
+
+.wm-bento__card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--oae-accent) 45%, var(--oae-hairline));
+  box-shadow: var(--oae-hover-shadow);
+}
+
+.wm-span-7 { grid-column: span 7; }
+.wm-span-5 { grid-column: span 5; }
+.wm-span-6 { grid-column: span 6; }
+.wm-span-4 { grid-column: span 4; }
+.wm-span-8 { grid-column: span 8; }
+.wm-span-12 { grid-column: span 12; }
+
+.wm-bento__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--oae-accent);
+}
+
+.wm-bento__title {
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin: 0;
+  color: var(--md-default-fg-color);
+}
+
+.wm-bento__desc {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--md-default-fg-color--light);
+}
+
+.wm-bento__footer {
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+
+/* Mini metric bar widget inside bento card */
+.wm-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-top: 0.6rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: var(--wm-radius-md);
+  background: var(--oae-card-bg-alt);
+  border: 1px solid var(--oae-hairline);
+}
+
+.wm-bar-row {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr 2.6rem;
+  align-items: center;
+  gap: 0.65rem;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.72rem;
+}
+
+.wm-bar-track {
+  height: 7px;
+  border-radius: var(--wm-radius-pill);
+  background: var(--oae-hairline);
+  overflow: hidden;
+}
+
+.wm-bar-fill {
+  height: 100%;
+  border-radius: var(--wm-radius-pill);
+  background: linear-gradient(90deg, var(--oae-accent), var(--oae-accent-soft));
+}
+
+.wm-bar-val {
+  text-align: right;
+  font-weight: 600;
+  color: var(--md-default-fg-color);
+}
+
+/* Architecture card wrapper */
+.wm-surface-card {
+  padding: 1.25rem;
+  border-radius: var(--wm-radius-lg);
+  border: 1px solid var(--oae-hairline);
+  background: var(--oae-card-bg);
+  margin: 1rem 0 0.75rem;
+  overflow-x: auto;
+}
+
+/* ---------------------------------------------------------------------------
+   Filter pills (Watermelon UI segmented filter)
+   --------------------------------------------------------------------------- */
+.wm-filters {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.28rem;
+  border-radius: var(--wm-radius-pill);
+  border: 1px solid var(--oae-hairline);
+  background: var(--oae-card-bg-alt);
+  margin: 0.65rem 0 1.1rem;
+}
+
+.wm-filter-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--md-default-fg-color--light);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 0.32rem 0.75rem;
+  border-radius: var(--wm-radius-pill);
+  cursor: pointer;
+  transition: background-color 0.15s var(--oae-ease), color 0.15s var(--oae-ease),
+    border-color 0.15s var(--oae-ease);
+}
+
+.wm-filter-btn:hover {
+  color: var(--md-default-fg-color);
+}
+
+.wm-filter-btn.is-active {
+  background: var(--oae-card-bg);
+  border-color: var(--oae-hairline-strong);
+  color: var(--md-default-fg-color);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+/* ---------------------------------------------------------------------------
+   Provider Grid
+   --------------------------------------------------------------------------- */
+.wm-provider-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.wm-provider-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 1.15rem 1.25rem;
+  border-radius: var(--wm-radius-md);
+  border: 1px solid var(--oae-hairline);
+  background: var(--oae-card-bg);
+  transition: border-color 0.18s var(--oae-ease), transform 0.18s var(--oae-ease),
+    box-shadow 0.18s var(--oae-ease);
+}
+
+.wm-provider-card[hidden] {
+  display: none;
+}
+
+.wm-provider-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--oae-accent) 45%, var(--oae-hairline));
+  box-shadow: var(--oae-hover-shadow);
+}
+
+.wm-provider-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.wm-provider-card__title {
+  font-family: "Space Grotesk", sans-serif;
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--md-default-fg-color);
+}
+
+.wm-tag {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.65rem;
+  font-weight: 600;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--wm-radius-pill);
+  border: 1px solid var(--oae-hairline);
+  background: var(--oae-card-bg-alt);
+  color: var(--md-default-fg-color--light);
+}
+
+/* ---------------------------------------------------------------------------
+   CLI Command Grid (14 real commands)
+   --------------------------------------------------------------------------- */
+.wm-cmd-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+  margin: 0.85rem 0 1rem;
+}
+
+.wm-cmd-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  padding: 0.9rem 1rem;
+  border-radius: var(--wm-radius-md);
+  border: 1px solid var(--oae-hairline);
+  background: var(--oae-card-bg);
+  transition: border-color 0.16s var(--oae-ease), transform 0.16s var(--oae-ease);
+}
+
+.wm-cmd-card[hidden] {
+  display: none;
+}
+
+.wm-cmd-card:hover {
+  border-color: color-mix(in srgb, var(--oae-accent) 45%, var(--oae-hairline));
+  transform: translateY(-1px);
+}
+
+.wm-cmd-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.wm-cmd-card code {
+  font-weight: 600;
+  color: var(--oae-accent);
+  background: var(--md-accent-bg-color);
+  border-color: color-mix(in srgb, var(--oae-accent) 24%, transparent);
+}
+
+.wm-cmd-card p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--md-default-fg-color--light);
+  line-height: 1.45;
+}
+
+/* ---------------------------------------------------------------------------
+   Chips
+   --------------------------------------------------------------------------- */
+.oae-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.45rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oae-chips li {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.72rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 0.4rem;
+  background: var(--oae-card-bg-alt);
+  border: 1px solid var(--oae-hairline);
+  color: var(--md-default-fg-color--light);
+}
+
+/* ---------------------------------------------------------------------------
+   Legacy MkDocs card grids (kept clean for internal pages & single-<p> fix)
    --------------------------------------------------------------------------- */
 .md-typeset .oae-features.grid.cards > ul {
   gap: 0.9rem;
@@ -461,8 +968,8 @@
 
 .md-typeset .oae-features.grid.cards > ul > li {
   border: 1px solid var(--oae-hairline);
-  border-radius: 0.6rem;
-  padding: 1.3rem 1.4rem;
+  border-radius: var(--wm-radius-md);
+  padding: 1.25rem 1.35rem;
   background: var(--oae-card-bg);
   box-shadow: none;
   transition: transform 0.18s var(--oae-ease), border-color 0.18s var(--oae-ease),
@@ -475,58 +982,139 @@
   box-shadow: var(--oae-hover-shadow);
 }
 
-/* Card icon — the vermilion signal */
 .md-typeset .oae-features.grid.cards > ul > li .twemoji {
   color: var(--oae-accent);
 }
 
-/* Card heading */
 .md-typeset .oae-features.grid.cards > ul > li > p:first-child {
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--md-default-fg-color--light);
+}
+
+.md-typeset .oae-features.grid.cards > ul > li > p:first-child strong {
   font-family: "Space Grotesk", sans-serif;
   font-weight: 600;
   font-size: 0.98rem;
-  letter-spacing: -0.01em;
-  margin-bottom: 0.35rem;
-}
-
-/* Card body */
-.md-typeset .oae-features.grid.cards > ul > li > p:last-child {
-  color: var(--md-default-fg-color--light);
-  font-size: 0.88rem;
-  line-height: 1.55;
+  color: var(--md-default-fg-color);
 }
 
 /* ---------------------------------------------------------------------------
-   Chips — mono register labels
+   Community CTA Banner Card
    --------------------------------------------------------------------------- */
-.oae-chips {
+.wm-cta-banner {
+  position: relative;
+  overflow: hidden;
+  text-align: center;
+  padding: 2.4rem 1.5rem;
+  margin: 1.5rem 0 1rem;
+  border-radius: var(--wm-radius-lg);
+  border: 1px solid var(--oae-hairline);
+  background:
+    radial-gradient(ellipse 65% 75% at 50% 0%, var(--oae-spotlight), transparent 70%),
+    var(--oae-card-bg);
+}
+
+.wm-cta-banner h2 {
+  margin-top: 0.2rem;
+  margin-bottom: 0.5rem;
+}
+
+.wm-cta-banner p {
+  max-width: 34rem;
+  margin: 0 auto 1.35rem;
+  color: var(--md-default-fg-color--light);
+}
+
+.wm-social-pills {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
-  margin: 0.4rem 0 0;
-  padding: 0;
-  list-style: none;
+  justify-content: center;
+  gap: 0.55rem;
 }
 
-.oae-chips li {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 0.74rem;
-  padding: 0.25rem 0.6rem;
-  border-radius: 0.35rem;
-  background: transparent;
-  border: 1px solid var(--oae-hairline);
-  color: var(--md-default-fg-color--light);
+.wm-social-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.95rem;
+  border-radius: var(--wm-radius-pill);
+  border: 1px solid var(--oae-hairline-strong);
+  background: var(--oae-card-bg);
+  color: var(--md-default-fg-color) !important;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none !important;
+  transition: border-color 0.16s var(--oae-ease), color 0.16s var(--oae-ease),
+    transform 0.16s var(--oae-ease);
+}
+
+.wm-social-pill:hover {
+  border-color: var(--oae-accent);
+  color: var(--oae-accent) !important;
+  transform: translateY(-1px);
 }
 
 /* ---------------------------------------------------------------------------
-   Misc
+   Safe progressive reveal (visible by default without JS!)
    --------------------------------------------------------------------------- */
-.md-typeset .oae-center { text-align: center; }
+.wm-reveal-ready {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 0.5s var(--oae-ease), transform 0.5s var(--oae-ease);
+}
 
-/* Responsive: stack the hero on small screens */
+.wm-reveal-ready.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ---------------------------------------------------------------------------
+   Misc & responsive
+   --------------------------------------------------------------------------- */
+.md-typeset .oae-center {
+  text-align: center;
+}
+
 @media (max-width: 60em) {
   .oae-hero {
     grid-template-columns: 1fr;
     gap: 1.75rem;
+  }
+  .wm-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wm-span-7,
+  .wm-span-5,
+  .wm-span-6,
+  .wm-span-4,
+  .wm-span-8 {
+    grid-column: span 12;
+  }
+  .wm-provider-grid {
+    grid-template-columns: 1fr;
+  }
+  .wm-cmd-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oae-badge__dot {
+    animation: none;
+  }
+  .wm-reveal-ready {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .wm-bento__card,
+  .wm-stat,
+  .wm-cmd-card,
+  .wm-provider-card,
+  .md-typeset .md-button,
+  .wm-copy-pill,
+  .wm-social-pill {
+    transition: none;
   }
 }

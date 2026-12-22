@@ -238,5 +238,5 @@ from openagent_eval.exceptions import (
 
 ## Next steps
 
-- Put it together in [Examples](examples.md).
+- Put it together in [Examples](examples/index.md).
 - Understand the moving parts in [Architecture](architecture.md).
