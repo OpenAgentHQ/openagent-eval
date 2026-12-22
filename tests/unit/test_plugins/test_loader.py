@@ -4,7 +4,21 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+from openagent_eval.metrics.base import BaseMetric, MetricResult
 from openagent_eval.plugins.loader import PluginLoader
+from openagent_eval.providers.llm.mock import MockLLMProvider
+from openagent_eval.providers.retrievers.mock import MockRetriever
+
+
+def _metric_class() -> type[BaseMetric]:
+    class MockMetric(BaseMetric):
+        name = "mock_metric"
+        description = "A mock metric"
+
+        def evaluate(self, **kwargs: object) -> MetricResult:
+            return MetricResult(score=1.0, reason="ok")
+
+    return MockMetric
 
 
 class TestPluginLoader:
@@ -47,11 +61,7 @@ class TestPluginLoader:
         loader = PluginLoader(mock_registry)
 
         # Create a mock plugin class
-        mock_plugin_class = type(
-            "MockMetric",
-            (),
-            {"name": "mock_metric", "description": "A mock metric"},
-        )
+        mock_plugin_class = _metric_class()
 
         plugins = {"mock_metric": mock_plugin_class}
         count = loader._register_plugins("metrics", plugins)
@@ -67,11 +77,7 @@ class TestPluginLoader:
         loader = PluginLoader(mock_registry)
 
         # Create a mock plugin class
-        mock_plugin_class = type(
-            "MockProvider",
-            (),
-            {"name": "mock_provider", "description": "A mock provider"},
-        )
+        mock_plugin_class = MockLLMProvider
 
         plugins = {"mock_provider": mock_plugin_class}
         count = loader._register_plugins("providers", plugins)
@@ -87,11 +93,7 @@ class TestPluginLoader:
         loader = PluginLoader(mock_registry)
 
         # Create a mock plugin class
-        mock_plugin_class = type(
-            "MockRetriever",
-            (),
-            {"name": "mock_retriever", "description": "A mock retriever"},
-        )
+        mock_plugin_class = MockRetriever
 
         plugins = {"mock_retriever": mock_plugin_class}
         count = loader._register_plugins("retrievers", plugins)

@@ -34,6 +34,7 @@ from openagent_eval.exceptions.plugin import (
     PluginError,
     PluginLoadError,
     PluginNotFoundError,
+    PluginValidationError,
 )
 from openagent_eval.exceptions.provider import (
     ProviderConnectionError,
@@ -65,6 +66,7 @@ __all__ = [
     "ProviderExecutionError",
     "PluginError",
     "PluginNotFoundError",
+    "PluginValidationError",
     "PluginLoadError",
     "CLIError",
     "CommandError",
