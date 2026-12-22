@@ -132,6 +132,14 @@ include = [
     "CHANGELOG.md",
 ]
 
+[tool.uv]
+# deepeval caps click below 8.4, but huggingface-hub 2.4+ (needed by the
+# patched transformers 5.25) requires click 8.4.2+. Without this override uv
+# backtracks to deepeval 2.x, which drags anthropic, google-genai and rich
+# back several majors. deepeval works with newer click; drop this once its
+# cap is lifted.
+override-dependencies = ["click>=8.4.2,<9"]
+
 [tool.ruff]
 target-version = "py311"
 line-length = 88
