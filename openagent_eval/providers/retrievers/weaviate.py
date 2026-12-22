@@ -4,12 +4,13 @@ Performs hybrid/near-text search against a Weaviate collection. Weaviate can
 embed the query server-side (when the collection uses a ``text2vec`` module),
 so an embedder is optional here; if one is supplied it is used to embed the
 query locally instead. Scores come from Weaviate ``certainty`` (already in
-``[0, 1]``).
+``[0, 1]``) when available. Otherwise scores follow result rank.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 from openagent_eval.exceptions.provider import (
     ProviderConnectionError,
@@ -17,6 +18,7 @@ from openagent_eval.exceptions.provider import (
 )
 from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document
+from openagent_eval.providers.retrievers._scoring import rank_based_normalize
 
 if TYPE_CHECKING:
     from openagent_eval.providers.embedders.base import Embedder
@@ -57,27 +59,27 @@ class WeaviateRetriever(Retriever):
             ) from exc
 
         try:
-            if url:
-                self._client = (
-                    weaviate.connect_to_local(
-                        host=url.replace("http://", "").replace("https://", ""),
-                        auth_credentials=weaviate.auth.AuthApiKey(api_key)
-                        if api_key
-                        else None,
-                    )
-                    if "localhost" in url
-                    else weaviate.connect_to_weaviate_cloud(
-                        cluster_url=url,
-                        auth_credentials=weaviate.auth.AuthApiKey(
-                            self._require_cloud_api_key(api_key)
-                        ),
-                    )
-                )
-            else:
+            address = url or "localhost"
+            endpoint = urlsplit(address if "://" in address else f"//{address}")
+            host = endpoint.hostname
+            # Plain http addresses, such as a Docker service name, are
+            # self-hosted too; Weaviate Cloud is always served over https.
+            if host in {"localhost", "127.0.0.1", "::1"} or (
+                endpoint.scheme == "http" and host
+            ):
                 self._client = weaviate.connect_to_local(
+                    host=host,
+                    port=endpoint.port if endpoint.port is not None else 8080,
                     auth_credentials=weaviate.auth.AuthApiKey(api_key)
                     if api_key
-                    else None
+                    else None,
+                )
+            else:
+                self._client = weaviate.connect_to_weaviate_cloud(
+                    cluster_url=address,
+                    auth_credentials=weaviate.auth.AuthApiKey(
+                        self._require_cloud_api_key(api_key)
+                    ),
                 )
         except Exception as exc:
             raise ProviderConnectionError(
@@ -106,7 +108,10 @@ class WeaviateRetriever(Retriever):
         self.validate_inputs(query=query, k=k)
         try:
             collection = self._client.collections.get(self._collection)
-            response = collection.query.near_text(query=query, limit=k)
+            # Weaviate returns no metadata unless asked, so request certainty.
+            response = collection.query.near_text(
+                query=query, limit=k, return_metadata=["certainty"]
+            )
             objects = response.objects
         except Exception as exc:
             raise ProviderExecutionError(
@@ -116,15 +121,18 @@ class WeaviateRetriever(Retriever):
             ) from exc
 
         documents: list[Document] = []
-        for obj in objects:
+        for obj, rank_score in zip(
+            objects, rank_based_normalize(len(objects)), strict=True
+        ):
             props = obj.properties or {}
+            certainty = getattr(getattr(obj, "metadata", None), "certainty", None)
             documents.append(
                 Document(
                     content=str(props.get("content", "")),
                     metadata={k: v for k, v in props.items() if k != "content"},
-                    score=max(
-                        0.0, min(1.0, float(getattr(obj, "certainty", 0.0) or 0.0))
-                    ),
+                    score=rank_score
+                    if certainty is None
+                    else max(0.0, min(1.0, certainty)),
                     id=str(obj.uuid),
                 )
             )
