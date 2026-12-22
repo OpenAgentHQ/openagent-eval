@@ -58,7 +58,10 @@ PUBLIC_NOTICE = (
 
 
 def _console() -> Console:
-    return Console(no_color=get_context().no_color or None, highlight=False)
+    # Soft wrap keeps notices and URLs on one line, so they copy cleanly.
+    return Console(
+        no_color=get_context().no_color or None, highlight=False, soft_wrap=True
+    )
 
 
 def _load_payload(report_id: str, task: str, output_dir: Path) -> BenchmarkPayload:
