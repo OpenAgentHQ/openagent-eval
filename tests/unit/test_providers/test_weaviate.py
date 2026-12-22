@@ -67,7 +67,7 @@ def test_search_returns_documents_scored_by_certainty(fake_weaviate: Any) -> Non
     assert docs[0].id == str(uuid.UUID(int=len("Paris is in France.")))
 
 
-@pytest.mark.parametrize(("certainty", "score"), [(None, 0.0), (1.5, 1.0), (-0.2, 0.0)])
+@pytest.mark.parametrize(("certainty", "score"), [(0.0, 0.0), (1.5, 1.0), (-0.2, 0.0)])
 def test_score_is_clamped_to_unit_range(
     fake_weaviate: Any, certainty: float | None, score: float
 ) -> None:
@@ -86,7 +86,22 @@ def test_object_without_properties_becomes_empty_document(fake_weaviate: Any) ->
 
     docs = asyncio.run(WeaviateRetriever(collection="Docs").retrieve("q", k=1))
 
-    assert (docs[0].content, docs[0].metadata, docs[0].score) == ("", {}, 0.0)
+    assert (docs[0].content, docs[0].metadata, docs[0].score) == ("", {}, 1.0)
+
+
+def test_non_cosine_results_without_certainty_keep_rank_scores(
+    fake_weaviate: Any,
+) -> None:
+    _query(fake_weaviate.client).return_value = SimpleNamespace(
+        objects=[_obj("first", None), _obj("second", None)]
+    )
+
+    docs = asyncio.run(WeaviateRetriever(collection="Docs").retrieve("q", k=2))
+
+    assert [(doc.content, doc.score) for doc in docs] == [
+        ("first", 1.0),
+        ("second", 0.5),
+    ]
 
 
 def test_empty_result_returns_no_documents(fake_weaviate: Any) -> None:
@@ -103,10 +118,10 @@ def test_client_error_becomes_provider_execution_error(fake_weaviate: Any) -> No
 
 
 def test_local_url_connects_locally_with_api_key(fake_weaviate: Any) -> None:
-    WeaviateRetriever(collection="Docs", url="http://localhost:8080", api_key="k1")
+    WeaviateRetriever(collection="Docs", url="http://localhost:8090", api_key="k1")
 
     fake_weaviate.connect_to_local.assert_called_once_with(
-        host="localhost:8080", auth_credentials=("api-key", "k1")
+        host="localhost", port=8090, auth_credentials=("api-key", "k1")
     )
 
 
