@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Use `Config` for CLI configuration parameters and the loader return type so mypy and `typing.get_type_hints()` can resolve them. (#344) (@TraceAndTinker)
 - Exception constructors now accept string-keyed mappings for `details`, including `dict[str, str]`, and no longer modify the caller's dictionary. (#344) (@TraceAndTinker)
 - CI now fails a PR on Ruff lint or formatting errors, and the existing findings are fixed. MyPy stays non-blocking for now. (#344) (@himanshu231204)
 - `cost_estimate` no longer gives a model with no price on file, or a paid model that reported no usage, a perfect score. It skips those items with a warning, so a cost gate averages only items it could price. (@himanshu231204)
