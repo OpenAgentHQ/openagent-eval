@@ -189,6 +189,12 @@ class Pipeline:
                 metrics=metrics,
                 metadata={
                     **item.get("metadata", {}),
+                    # Kept so `oaeval diagnose` can find the failing step.
+                    **{
+                        trace: item[trace]
+                        for trace in ("expected_tool_calls", "actual_tool_calls")
+                        if item.get(trace) is not None
+                    },
                     "latency_ms": latency_ms,
                     "prompt_tokens": token_usage.prompt_tokens if token_usage else None,
                     "completion_tokens": token_usage.completion_tokens

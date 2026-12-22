@@ -17,6 +17,7 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
@@ -31,6 +32,7 @@ _BLAME_LABELS: dict[str, str] = {
     BlameTarget.RETRIEVAL.value: "[red]Retrieval[/red]",
     BlameTarget.GENERATION.value: "[yellow]Generation[/yellow]",
     BlameTarget.CHUNKING.value: "[cyan]Chunking[/cyan]",
+    BlameTarget.TOOL_CALL.value: "[blue]Tool Call[/blue]",
     BlameTarget.DATASET.value: "[magenta]Dataset[/magenta]",
     BlameTarget.NONE.value: "[green]Healthy[/green]",
     BlameTarget.UNKNOWN.value: "[dim]Unknown[/dim]",
@@ -46,6 +48,12 @@ _FAILURE_LABELS: dict[str, str] = {
     FailureMode.CHUNKING_SPLIT_INFO_LOST.value: "Chunking Split",
     FailureMode.STALE_INDEX.value: "Stale Index",
     FailureMode.EMBEDDING_MISMATCH.value: "Embedding Mismatch",
+    FailureMode.WRONG_TOOL.value: "Wrong Tool",
+    FailureMode.WRONG_TOOL_ARGUMENTS.value: "Wrong Tool Arguments",
+    FailureMode.MISSING_TOOL_CALL.value: "Missing Tool Call",
+    FailureMode.EXTRA_TOOL_CALL.value: "Extra Tool Call",
+    FailureMode.TOOL_ERROR.value: "Tool Error",
+    FailureMode.STEP_LIMIT_REACHED.value: "Step Limit Reached",
 }
 
 
@@ -243,11 +251,17 @@ def _display_terminal(report: object, verbose: bool) -> None:
         for i, failure in enumerate(report.failures[:20], 1):
             mode_label = _FAILURE_LABELS.get(failure.mode.value, failure.mode.value)
             blame_label = _BLAME_LABELS.get(failure.blame.value, failure.blame.value)
+            question = failure.question[:80] + (
+                "..." if len(failure.question) > 80 else ""
+            )
+            # Reasons quote tool arguments and errors, so escape them: text
+            # like "[/x]" would otherwise be read as Rich markup.
             console.print(
                 f"  {i}. [bold]{mode_label}[/bold] -> {blame_label}\n"
-                f"     Confidence: {failure.confidence:.2f}\n"
-                f"     Reason: {failure.reason}\n"
-                f"     Question: {failure.question[:80]}{'...' if len(failure.question) > 80 else ''}\n"
+                + (f"     Step: {failure.step}\n" if failure.step is not None else "")
+                + f"     Confidence: {failure.confidence:.2f}\n"
+                f"     Reason: {escape(failure.reason)}\n"
+                f"     Question: {escape(question)}\n"
             )
 
         if len(report.failures) > 20:
@@ -279,4 +293,10 @@ def _output_json(report: object) -> None:
     from openagent_eval.diagnosis.models import DiagnosisReport
 
     assert isinstance(report, DiagnosisReport)
-    console.print(json.dumps(report.to_dict(), indent=2))
+    # Plain text, not markup, and no wrapping, so the output stays valid JSON.
+    console.print(
+        json.dumps(report.to_dict(), indent=2),
+        markup=False,
+        highlight=False,
+        soft_wrap=True,
+    )

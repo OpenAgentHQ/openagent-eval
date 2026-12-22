@@ -18,9 +18,9 @@ from openagent_eval.diagnosis.models import (
 class TestFailureMode:
     """Tests for FailureMode enum."""
 
-    def test_has_eight_modes(self) -> None:
-        """FailureMode should have exactly 8 failure modes."""
-        assert len(FailureMode) == 8
+    def test_has_fourteen_modes(self) -> None:
+        """FailureMode has 8 RAG modes and 6 agent trajectory modes."""
+        assert len(FailureMode) == 14
 
     def test_string_values(self) -> None:
         """FailureMode values should be descriptive strings."""
@@ -38,9 +38,9 @@ class TestFailureMode:
 class TestBlameTarget:
     """Tests for BlameTarget enum."""
 
-    def test_has_six_targets(self) -> None:
-        """BlameTarget should have exactly 6 targets."""
-        assert len(BlameTarget) == 6
+    def test_has_seven_targets(self) -> None:
+        """BlameTarget has 6 RAG targets plus tool_call for agent trajectories."""
+        assert len(BlameTarget) == 7
 
     def test_values(self) -> None:
         """BlameTarget values should be descriptive strings."""

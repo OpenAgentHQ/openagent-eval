@@ -18,6 +18,8 @@ class FailureMode(StrEnum):
     - Generation failures: hallucination, off_topic_answer
     - Chunking failures: chunking_split_info_lost
     - Context failures: missing_context
+    - Agent trajectory failures: wrong_tool_call, wrong_tool_arguments,
+      missing_tool_call, extra_tool_call, tool_error, step_limit_reached
     """
 
     EMPTY_RETRIEVAL = "empty_retrieval"
@@ -28,6 +30,12 @@ class FailureMode(StrEnum):
     CHUNKING_SPLIT_INFO_LOST = "chunking_split_info_lost"
     STALE_INDEX = "stale_index"
     EMBEDDING_MISMATCH = "embedding_mismatch"
+    WRONG_TOOL = "wrong_tool_call"
+    WRONG_TOOL_ARGUMENTS = "wrong_tool_arguments"
+    MISSING_TOOL_CALL = "missing_tool_call"
+    EXTRA_TOOL_CALL = "extra_tool_call"
+    TOOL_ERROR = "tool_error"
+    STEP_LIMIT_REACHED = "step_limit_reached"
 
 
 class BlameTarget(StrEnum):
@@ -40,6 +48,7 @@ class BlameTarget(StrEnum):
     RETRIEVAL = "retrieval"
     GENERATION = "generation"
     CHUNKING = "chunking"
+    TOOL_CALL = "tool_call"
     DATASET = "dataset"
     NONE = "none"
     UNKNOWN = "unknown"
@@ -56,6 +65,7 @@ class FailureInstance:
         reason: Human-readable explanation.
         question: The question that triggered the failure.
         evidence: Supporting data for the diagnosis (metric scores, etc.).
+        step: For agent trajectories, the 1-based step that failed.
     """
 
     mode: FailureMode
@@ -64,6 +74,7 @@ class FailureInstance:
     reason: str
     question: str = ""
     evidence: dict[str, float] = field(default_factory=dict)
+    step: int | None = None
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.confidence <= 1.0:
@@ -104,12 +115,14 @@ class BlameResult:
         confidence: Confidence in the blame (0.0–1.0).
         reason: Explanation of why this component was blamed.
         failure_modes: List of detected failure modes.
+        step: For agent trajectories, the 1-based step blamed as the cause.
     """
 
     target: BlameTarget
     confidence: float
     reason: str
     failure_modes: list[FailureInstance] = field(default_factory=list)
+    step: int | None = None
 
 
 @dataclass
@@ -165,6 +178,7 @@ class DiagnosisReport:
                     "reason": f.reason,
                     "question": f.question,
                     "evidence": f.evidence,
+                    **({"step": f.step} if f.step is not None else {}),
                 }
                 for f in self.failures
             ],
