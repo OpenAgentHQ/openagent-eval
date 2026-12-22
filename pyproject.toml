@@ -157,6 +157,8 @@ plugins = ["pydantic.mypy"]
 strict = true
 warn_return_any = true
 warn_unused_configs = true
+# Optional extras (ragas, deepeval, datasets, ...) ship without type stubs.
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

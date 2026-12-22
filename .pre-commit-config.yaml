@@ -45,6 +45,8 @@ repos:
     hooks:
       - id: mypy
         additional_dependencies: [
+            # pyproject.toml loads the pydantic mypy plugin.
+            "pydantic>=2.0",
             types-PyYAML,
             types-requests,
           ]
