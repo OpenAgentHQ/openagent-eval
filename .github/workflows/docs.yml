@@ -17,6 +17,9 @@ on:
       - "mkdocs.yml"
       - "README.md"
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -36,19 +39,12 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_DEFAULT }}
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v4
-        with:
-          enable-cache: true
-
-      - name: Install dependencies
-        run: uv sync --all-extras
+          cache: pip
 
       - name: Install MkDocs and dependencies
         run: |
-          uv pip install mkdocs mkdocs-material mkdocstrings mkdocstrings-python
-        continue-on-error: true
+          python -m pip install --upgrade pip
+          pip install "mkdocs>=1.6,<2" "mkdocs-material>=9.5,<10"
 
       - name: Check if mkdocs.yml exists
         id: check-mkdocs
@@ -62,8 +58,7 @@ jobs:
 
       - name: Build documentation
         if: steps.check-mkdocs.outputs.exists == 'true'
-        run: uv run mkdocs build --strict
-        continue-on-error: true
+        run: mkdocs build --strict
 
       - name: Upload documentation artifact
         if: steps.check-mkdocs.outputs.exists == 'true'

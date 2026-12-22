@@ -3,7 +3,7 @@
 OpenAgent Eval is evolving from a RAG evaluation tool into a full AI agent evaluation framework.
 The roadmap below reflects our current plans — priorities may shift based on community feedback.
 
-## v0.3.0 — Current
+## v0.4.11 — Current
 
 - [x] RAG evaluation pipeline
 - [x] CLI (`oaeval`) and Python SDK

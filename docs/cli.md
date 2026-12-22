@@ -276,4 +276,4 @@ OpenAgent Eval automatically finds your configuration file:
 ## Next steps
 
 - Embed evaluations in tests via the [API Reference](api.md).
-- See real commands in [Examples](examples.md).
+- See real commands in [Examples](examples/index.md).

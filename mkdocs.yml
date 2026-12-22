@@ -9,7 +9,7 @@ site_name: OpenAgent Eval
 site_description: Open-source AI Agent Evaluation Framework
 site_url: https://openagenthq.github.io/openagent-eval/
 site_author: OpenAgent Eval Contributors
-copyright: Copyright &copy; 2024 OpenAgent Eval Contributors &mdash; Apache 2.0 License
+copyright: Copyright &copy; 2024–2026 OpenAgent Eval Contributors &mdash; Apache 2.0 License
 
 # -----------------------------------------------------------------------------
 # Repository integration
@@ -58,7 +58,6 @@ theme:
     - navigation.tracking              # highlight current location
     - navigation.indexes               # section index pages
     - toc.follow                       # TOC follows scroll position
-    - toc.integrate                    # merge TOC into nav on mobile
     - content.code.copy                # copy button on code blocks
     - content.code.annotate            # code annotations (+)
     - content.code.select              # click to select code blocks
@@ -74,8 +73,6 @@ theme:
 plugins:
   - search:
       lang: en
-  - social:
-      enabled: false
   - tags:
       enabled: true
 
@@ -125,7 +122,7 @@ markdown_extensions:
 # Extra assets / metadata
 # -----------------------------------------------------------------------------
 extra:
-  version: 0.1.0
+  version: 0.4.11
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/OpenAgentHQ/openagent-eval
@@ -133,11 +130,16 @@ extra:
       link: https://x.com/openagenthq
     - icon: fontawesome/brands/discord
       link: https://discord.gg/openagenthq
+    - icon: fontawesome/brands/linkedin
+      link: https://www.linkedin.com/company/openagenthq
   analytics:
     provider: false
 
 extra_css:
   - stylesheets/extra.css
+
+extra_javascript:
+  - javascripts/ui.js
 
 # -----------------------------------------------------------------------------
 # Navigation
