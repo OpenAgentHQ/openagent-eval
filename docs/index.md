@@ -9,7 +9,7 @@ title: OpenAgent Eval — The pytest of AI evaluation
   <div class="oae-hero__copy">
     <a href="https://github.com/OpenAgentHQ/openagent-eval/releases" class="oae-badge">
       <span class="oae-badge__dot" aria-hidden="true"></span>
-      <span>v0.4.11 &middot; local-first &middot; apache-2.0</span>
+      <span>v1.0.0 &middot; local-first &middot; apache-2.0</span>
     </a>
     <h1>The pytest of AI <em>evaluation</em></h1>
     <p class="oae-lede">
