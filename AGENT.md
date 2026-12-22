@@ -38,6 +38,7 @@
 | `diagnosis/` | Blame attribution (retrieval vs generation vs chunking) |
 | `synthesis/` | Synthetic test data generation from knowledge base |
 | `plugins/` | Entry-point discovery + dynamic loading |
+| `benchmarks/` | Opt-in community benchmark payloads (allowlist, preview, submission form) |
 | `exceptions/` | `OpenAgentEvalError` hierarchy |
 
 ---
