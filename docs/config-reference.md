@@ -299,6 +299,14 @@ A tool that doesn't exist or raises doesn't fail the item: the error is recorded
 
 Each result's metadata adds `steps`, `stop_reason`, `trajectory` and `actual_tool_calls`.
 
+Sync tools run in a worker thread, so a slow tool doesn't hold up other items when `parallel` is on, and `timeout` still applies to it. An agent that runs a tool itself sets `tool_output` or `tool_error` on its step (even to `null`), and OpenAgent Eval doesn't run that tool again.
+
+`latency` counts the time spent in the agent's own steps (or the `latency_ms` each step reports), not the time its tools take. Token counts are what the agent reports on each step.
+
+An agent run retrieves no contexts, so metrics that score them (the configured `retrieval` metrics, `faithfulness` and `hallucination`) are skipped with `Not scored: agent run has no retrieved contexts` rather than scored 0.0. This includes the default retrieval and generation metrics when the config has no `metrics:` block.
+
+If the agent raises, the item fails as usual and its metadata keeps the steps recorded so far in `trajectory`.
+
 ### Example
 
 ```yaml

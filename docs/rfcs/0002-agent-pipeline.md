@@ -59,7 +59,7 @@ For each item, `AgentPipeline` (a `Pipeline` subclass in `openagent_eval/core/ag
 1. Calls `agent.step(task, trajectory)`.
 2. If the step is a tool call, runs the tool and records its output. An unknown tool or a tool that raises is recorded as the step's `tool_error`, so the agent can see and recover from it. It isn't an item failure.
 3. Stops on an answer, or after `max_steps` steps with `stop_reason: max_steps` and an empty answer.
-4. Scores the item with the configured metrics. The recorded tool calls are passed as `actual_tool_calls`, so `tool_call_correctness` compares them with the item's `expected_tool_calls`. Step latencies and token counts are summed for `latency`, `token_count` and `cost_estimate`.
+4. Scores the item with the configured metrics. The recorded tool calls are passed as `actual_tool_calls`, so `tool_call_correctness` compares them with the item's `expected_tool_calls`. Step latencies (the agent's own time, not tool time) and token counts are summed for `latency`, `token_count` and `cost_estimate`. Metrics that score retrieved contexts are skipped, since an agent run retrieves none.
 
 An exception from the agent itself fails the item through the same path as a failed RAG item: it goes in `result.errors`, quality metrics score 0.0 and call metrics are skipped.
 
