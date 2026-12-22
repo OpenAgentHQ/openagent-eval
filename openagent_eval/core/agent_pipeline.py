@@ -8,6 +8,7 @@ executor and summary as the single-turn RAG ``Pipeline``. See
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import json
 import time
@@ -36,6 +37,11 @@ DEFAULT_MAX_STEPS = 10
 
 STOP_ANSWER = "answer"
 STOP_MAX_STEPS = "max_steps"
+
+#: Metrics that score retrieved contexts besides the configured retrieval
+#: metrics. An agent run retrieves none, so these are skipped, not scored 0.0.
+_CONTEXT_METRICS = frozenset({"faithfulness", "hallucination"})
+_NO_CONTEXTS_SKIP_REASON = "Not scored: agent run has no retrieved contexts"
 
 
 class AgentPipeline(Pipeline):
@@ -78,15 +84,35 @@ class AgentPipeline(Pipeline):
     ) -> EvaluationResult:
         """Run the agent on one task and score its trajectory."""
         del cache_stats  # agent steps are never cached
+        trajectory: list[AgentStep] = []
         try:
             task = AgentTask(
                 question=item.get("question", ""),
                 metadata=dict(item.get("metadata") or {}),
             )
-            trajectory, stop_reason = await self.run_agent(task)
+            stop_reason = await self._run_steps(task, trajectory)
             return self._score_trajectory(item, trajectory, stop_reason)
-        except Exception as e:  # pragma: no cover - defensive boundary
-            return self._failed_result(item, result, e)
+        except Exception as e:
+            failed = self._failed_result(item, result, e)
+            # Keep what the agent did before it failed, for debugging.
+            failed.metadata.update(
+                {
+                    "pipeline": "agent",
+                    "steps": len(trajectory),
+                    "trajectory": [s.model_dump(mode="json") for s in trajectory],
+                }
+            )
+            return failed
+
+    def _failed_result(
+        self, item: dict[str, Any], result: PipelineResult, error: Exception
+    ) -> EvaluationResult:
+        """Record a failed item, skipping metrics that need contexts."""
+        failed = super()._failed_result(item, result, error)
+        for name in self._context_metric_names():
+            if failed.metrics.pop(name, None) is not None:
+                failed.metadata["metric_skipped"][name] = _NO_CONTEXTS_SKIP_REASON
+        return failed
 
     async def run_agent(self, task: AgentTask) -> tuple[list[AgentStep], str]:
         """Run the agent until it answers or reaches ``max_steps``.
@@ -95,6 +121,13 @@ class AgentPipeline(Pipeline):
             The trajectory and why it stopped (``answer`` or ``max_steps``).
         """
         trajectory: list[AgentStep] = []
+        return trajectory, await self._run_steps(task, trajectory)
+
+    async def _run_steps(self, task: AgentTask, trajectory: list[AgentStep]) -> str:
+        """Run steps, appending each to ``trajectory``, and return the stop reason.
+
+        Steps already taken stay in ``trajectory`` if a step raises.
+        """
         for _ in range(self.max_steps):
             start = time.perf_counter()
             step = await self._agent.step(task, tuple(trajectory))
@@ -109,13 +142,18 @@ class AgentPipeline(Pipeline):
                 )
             if step.is_answer:
                 trajectory.append(step)
-                return trajectory, STOP_ANSWER
+                return STOP_ANSWER
             trajectory.append(await self._run_tool(step))
-        return trajectory, STOP_MAX_STEPS
+        return STOP_MAX_STEPS
 
     async def _run_tool(self, step: AgentStep) -> AgentStep:
-        """Execute the step's tool call unless the agent already did."""
-        if step.tool_output is not None or step.tool_error is not None:
+        """Execute the step's tool call unless the agent already did.
+
+        An agent that sets ``tool_output`` or ``tool_error`` itself, even to
+        ``None``, ran the tool already. Sync tools run in a worker thread so
+        they don't block other items or the timeout.
+        """
+        if {"tool_output", "tool_error"} & step.model_fields_set:
             return step
         call = step.tool_call
         assert call is not None  # guaranteed by AgentStep validation
@@ -126,7 +164,10 @@ class AgentPipeline(Pipeline):
                 update={"tool_error": f"Unknown tool {call.name!r} (tools: {known})"}
             )
         try:
-            output = tool(**call.arguments)
+            if _is_async_callable(tool):
+                output = tool(**call.arguments)
+            else:
+                output = await asyncio.to_thread(tool, **call.arguments)
             if inspect.isawaitable(output):
                 output = await output
         except Exception as e:
@@ -151,6 +192,7 @@ class AgentPipeline(Pipeline):
             completion_tokens=completion_tokens,
             total_tokens=prompt_tokens + completion_tokens,
         )
+        context_metrics = self._context_metric_names()
         metrics, errors, methods, skipped = self._run_metrics(
             {**item, "actual_tool_calls": actual_calls},
             answer,
@@ -159,6 +201,14 @@ class AgentPipeline(Pipeline):
             usage,
             provider=self._provider,
             model=self._model,
+            metrics=[(n, m) for n, m in self._metrics if n not in context_metrics],
+        )
+        skipped.update(
+            {
+                name: _NO_CONTEXTS_SKIP_REASON
+                for name, _ in self._metrics
+                if name in context_metrics
+            }
         )
         return EvaluationResult(
             question=item.get("question", ""),
@@ -191,6 +241,19 @@ class AgentPipeline(Pipeline):
                 "metric_skipped": skipped,
             },
         )
+
+    def _context_metric_names(self) -> frozenset[str]:
+        """Configured metrics that score retrieved contexts."""
+        metrics_config = getattr(self.config, "metrics", None)
+        retrieval = getattr(metrics_config, "retrieval", None) or []
+        return _CONTEXT_METRICS | frozenset(retrieval)
+
+
+def _is_async_callable(tool: Callable[..., Any]) -> bool:
+    """Whether calling ``tool`` returns a coroutine without blocking."""
+    return inspect.iscoroutinefunction(tool) or inspect.iscoroutinefunction(
+        getattr(tool, "__call__", None)  # noqa: B004 - async callable objects
+    )
 
 
 def _jsonable(value: Any) -> Any:

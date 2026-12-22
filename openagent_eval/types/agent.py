@@ -22,7 +22,8 @@ class AgentStep(BaseModel):
     The agent returns either ``tool_call`` or ``answer``. After a tool call,
     the pipeline records the tool's result in ``tool_output``, or the reason
     it failed in ``tool_error``. An agent that runs its own tools can fill in
-    ``tool_output`` itself.
+    ``tool_output`` or ``tool_error`` itself; setting either one, even to
+    ``None``, tells the pipeline not to run the tool again.
     """
 
     model_config = ConfigDict(extra="forbid")

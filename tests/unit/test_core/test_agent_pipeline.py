@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import threading
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -19,7 +22,7 @@ from openagent_eval.config.models import (
 from openagent_eval.core.agent_pipeline import AgentPipeline
 from openagent_eval.core.engine import Engine
 from openagent_eval.core.pipeline import Pipeline
-from openagent_eval.exceptions import ConfigurationError
+from openagent_eval.exceptions import ConfigurationError, MetricExecutionError
 from openagent_eval.providers.base.agent import Agent
 from openagent_eval.types.agent import AgentStep, AgentTask
 from openagent_eval.types.tool_call import ToolCall
@@ -198,6 +201,112 @@ class TestAgentPipelineRun:
             "cached"
         )
 
+    @pytest.mark.parametrize("field", ["tool_output", "tool_error"])
+    async def test_agent_run_tools_returning_none_are_not_run_again(
+        self, field: str
+    ) -> None:
+        ran: list[str] = []
+        step = AgentStep(tool_call=ToolCall(name="weather"), **{field: None})
+        agent = ScriptedAgent([step, AgentStep(answer="Sunny")])
+        report = await _run(
+            agent, [WEATHER_ITEM], tools={"weather": lambda: ran.append("x")}
+        )
+        recorded = report.result.results[0].metadata["trajectory"][0]
+
+        assert ran == []
+        assert recorded["tool_output"] is None
+        assert recorded["tool_error"] is None
+
+    async def test_agent_run_unknown_tool_is_not_an_error(self) -> None:
+        step = AgentStep(tool_call=ToolCall(name="own_tool"), tool_output=None)
+        agent = ScriptedAgent([step, AgentStep(answer="Sunny")])
+        report = await _run(agent, [WEATHER_ITEM])
+
+        assert report.result.results[0].metadata["trajectory"][0]["tool_error"] is None
+
+    async def test_sync_tools_run_off_the_event_loop(self) -> None:
+        loop_thread = threading.get_ident()
+        tool_threads: list[int] = []
+
+        def slow() -> str:
+            tool_threads.append(threading.get_ident())
+            time.sleep(0.3)
+            return "done"
+
+        items = [{"question": f"q{i}", "ground_truth": "ok"} for i in range(4)]
+        start = time.perf_counter()
+        report = await _run(
+            ScriptedAgent([_call("slow"), AgentStep(answer="ok")]),
+            items,
+            tools={"slow": slow},
+            config={"parallel": True, "max_workers": 4},
+        )
+        elapsed = time.perf_counter() - start
+
+        assert report.summary["metrics_summary"]["exact_match"] == 1.0
+        assert loop_thread not in tool_threads
+        # Four 0.3s tools in parallel take about one sleep, not four.
+        assert elapsed < 0.9
+
+    async def test_timeout_covers_sync_tools(self) -> None:
+        release = threading.Event()
+
+        def hang() -> str:
+            release.wait(5)
+            return "late"
+
+        try:
+            with pytest.raises(MetricExecutionError, match="timed out"):
+                await asyncio.wait_for(
+                    _run(
+                        ScriptedAgent([_call("hang"), AgentStep(answer="ok")]),
+                        [WEATHER_ITEM, WEATHER_ITEM],
+                        tools={"hang": hang},
+                        config={"parallel": True, "timeout": 1.0},
+                    ),
+                    timeout=4,
+                )
+        finally:
+            release.set()
+
+    async def test_async_callable_objects_are_awaited(self) -> None:
+        class Weather:
+            async def __call__(self, city: str) -> str:
+                return f"sunny in {city}"
+
+        agent = ScriptedAgent([_call("weather", city="Paris"), AgentStep(answer="x")])
+        report = await _run(agent, [WEATHER_ITEM], tools={"weather": Weather()})
+
+        output = report.result.results[0].metadata["trajectory"][0]["tool_output"]
+        assert output == "sunny in Paris"
+
+    async def test_metrics_that_need_contexts_are_skipped(self) -> None:
+        agent = ScriptedAgent(
+            [_call("weather", city="Paris"), AgentStep(answer="Sunny")]
+        )
+        report = await _run(
+            agent,
+            [WEATHER_ITEM],
+            tools={"weather": lambda city: "sun"},
+            config={"metrics": MetricsConfig(agent=["tool_call_correctness"])},
+        )
+        item = report.result.results[0]
+        context_metrics = {
+            "context_precision",
+            "context_recall",
+            "mrr",
+            "faithfulness",
+        }
+        reason = "Not scored: agent run has no retrieved contexts"
+
+        assert context_metrics.isdisjoint(item.metrics)
+        assert {
+            name: item.metadata["metric_skipped"][name] for name in context_metrics
+        } == dict.fromkeys(context_metrics, reason)
+        assert item.metrics["tool_call_correctness"] == 1.0
+        assert {"answer_relevancy", "latency", "token_count"} <= set(item.metrics)
+        assert context_metrics.isdisjoint(report.summary["metrics_summary"])
+
     async def test_non_json_tool_output_is_kept_as_text(self) -> None:
         agent = ScriptedAgent([_call("now"), AgentStep(answer="done")])
         report = await _run(agent, [WEATHER_ITEM], tools={"now": object})
@@ -235,6 +344,38 @@ class TestAgentPipelineRun:
         assert item.metadata["error_type"] == error_type
         assert item.metrics == {"exact_match": 0.0, "tool_call_correctness": 0.0}
         assert set(item.metadata["metric_skipped"]) == {"latency", "token_count"}
+        assert item.metadata["pipeline"] == "agent"
+        assert item.metadata["trajectory"] == []
+
+    async def test_failed_item_keeps_the_trajectory_so_far(self) -> None:
+        class FailsLater(Agent):
+            name = "fails-later"
+            description = "Calls a tool, then raises"
+
+            async def step(
+                self, task: AgentTask, trajectory: Sequence[AgentStep]
+            ) -> AgentStep:
+                if not trajectory:
+                    return _call("weather", city="Paris")
+                raise RuntimeError("model unavailable")
+
+        report = await _run(
+            FailsLater(),
+            [WEATHER_ITEM],
+            tools={"weather": lambda city: f"sun in {city}"},
+            config={"metrics": MetricsConfig(generation=["exact_match"])},
+        )
+        item = report.result.results[0]
+
+        assert item.metadata["failed"] is True
+        assert item.metadata["pipeline"] == "agent"
+        assert item.metadata["steps"] == 1
+        assert item.metadata["trajectory"][0]["tool_output"] == "sun in Paris"
+        assert item.metrics == {"exact_match": 0.0}
+        assert item.metadata["metric_skipped"]["mrr"] == (
+            "Not scored: agent run has no retrieved contexts"
+        )
+        json.dumps(item.metadata)
 
     async def test_reported_tokens_and_latency_are_summed(self) -> None:
         agent = ScriptedAgent(

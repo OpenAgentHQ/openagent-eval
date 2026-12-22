@@ -425,8 +425,9 @@ class Pipeline:
         cached: bool = False,
         provider: str | None = None,
         model: str | None = None,
+        metrics: list[tuple[str, Any]] | None = None,
     ) -> tuple[dict[str, float], dict[str, str], dict[str, str], dict[str, str]]:
-        """Run every configured metric and collect scores.
+        """Run every configured metric (or only ``metrics``) and collect scores.
 
         A metric that returns ``metadata["skipped"] = True`` gives no score
         for the item: it is left out of ``scores`` (and so out of the run
@@ -453,7 +454,7 @@ class Pipeline:
             if field in item
         }
 
-        for name, metric in self._metrics:
+        for name, metric in self._metrics if metrics is None else metrics:
             try:
                 result = metric.evaluate(
                     question=item.get("question", ""),
