@@ -204,8 +204,8 @@ Features are prioritized based on:
 | v0.1.0 | 2026-07-08 | Foundation, Data, Metrics, Reports, Providers, Plugins |
 | v0.2.0 | 2026-07-10 | CLI Commands, Documentation |
 | v0.3.0 | 2026-07-11 | Corpus Health, Diagnosis, Synthesis, Advanced Providers, NLI |
-| v1.0 | Q3 2026 | RAG Evaluation Core (stable) |
-| v1.1 | Q4 2026 | CI/CD Integration, Generic LLM-as-Judge |
+| v1.0 | 2026-12-22 | RAG Evaluation Core (stable) |
+| v1.1 | Q4 2026 | CI/CD Integration |
 | v2.0 | Q2 2027 | Agent Evaluation |
 | v3.0 | Q4 2027 | Enterprise Features |
 | v4.0 | 2028 | AI-Native Evaluation |
