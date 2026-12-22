@@ -98,7 +98,7 @@ uv run ruff format .
 
 ### Type Checking
 
-This project uses [mypy](https://mypy.readthedocs.io/) for static type checking.
+This project uses [mypy](https://mypy.readthedocs.io/) for static type checking. CI fails a PR with a type error, so run it before you push.
 
 ```bash
 uv run mypy openagent_eval/

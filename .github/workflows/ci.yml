@@ -49,12 +49,7 @@ jobs:
         run: uv run ruff format --check .
 
       - name: Run MyPy type checker
-        run: |
-          # A missing target is a config error, not a finding: surface it
-          # instead of letting `|| true` report success.
-          test -d openagent_eval
-          uv run mypy openagent_eval --ignore-missing-imports || true
-        continue-on-error: true
+        run: uv run mypy openagent_eval/
 
   # ──────────────────────────────────────────────────────────────
   # Test Matrix
