@@ -114,11 +114,18 @@ def _retriever_class(key: str) -> type[Retriever]:
                 f"Cannot load retriever {entry.value}: {exc}", key
             ) from exc
         try:
+            # Retrievers named in config were only required to subclass
+            # Retriever before load-time validation existed, so a missing
+            # name or description is logged instead of rejected here.
             validated: type[Retriever] = validate_plugin_class(
-                "retrievers", entry.name, cls
+                "retrievers", entry.name, cls, require_attributes=False
             )
         except PluginValidationError as exc:
             raise ProviderError(str(exc), key) from exc
+        except Exception as exc:  # untrusted class code ran during the checks
+            raise ProviderError(
+                f"Cannot validate retriever {entry.value}: {exc}", key
+            ) from exc
         return validated
     if key in _RETRIEVER_PROVIDERS:
         return _resolve(_RETRIEVER_PROVIDERS[key])

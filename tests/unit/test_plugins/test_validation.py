@@ -52,6 +52,21 @@ class FutureMetric(GoodMetric):
     plugin_api_version = PLUGIN_API_VERSION + 1
 
 
+class _ExplodingMeta(type(BaseMetric)):  # type: ignore[misc]
+    @property
+    def description(cls) -> str:
+        raise RuntimeError("lazy description failed")
+
+
+class ExplodingMetric(BaseMetric, metaclass=_ExplodingMeta):
+    """Runs its own code, which raises, when the checks read ``description``."""
+
+    name = "exploding"
+
+    def evaluate(self, **kwargs: Any) -> MetricResult:
+        return MetricResult(score=1.0, reason="ok")
+
+
 def _entry_point(name: str, loaded: Any) -> MagicMock:
     ep = MagicMock()
     ep.name = name
@@ -93,6 +108,14 @@ class TestValidatePluginClass:
     def test_missing_name_and_description(self) -> None:
         with pytest.raises(PluginValidationError, match="name, description"):
             validate_plugin_class("metrics", "nameless", NamelessMetric)
+
+    def test_missing_attributes_can_be_allowed(self) -> None:
+        assert (
+            validate_plugin_class(
+                "metrics", "nameless", NamelessMetric, require_attributes=False
+            )
+            is NamelessMetric
+        )
 
     def test_newer_plugin_api_is_rejected(self) -> None:
         with pytest.raises(PluginValidationError, match="Upgrade openagent-eval"):
@@ -164,6 +187,48 @@ class TestDiscoveryValidation:
 
         with pytest.raises(PluginLoadError, match="Cannot import plugin 'broken'"):
             discover_plugins("metrics", strict=True)
+
+    @patch(ENTRY_POINTS)
+    def test_error_raised_during_validation_skips_only_that_plugin(
+        self, entry_points: MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        entry_points.return_value = {
+            "openagent_eval.metrics": [
+                _entry_point("exploding", ExplodingMetric),
+                _entry_point("good", GoodMetric),
+            ]
+        }
+        from loguru import logger
+
+        handler = logger.add(caplog.handler, format="{message}")
+        try:
+            plugins = discover_plugins("metrics")
+        finally:
+            logger.remove(handler)
+
+        assert plugins == {"good": GoodMetric}
+        assert "Skipping plugin exploding" in caplog.text
+        assert "lazy description failed" in caplog.text
+
+    @patch(ENTRY_POINTS)
+    def test_strict_mode_raises_errors_from_validation(
+        self, entry_points: MagicMock
+    ) -> None:
+        entry_points.return_value = {
+            "openagent_eval.metrics": [
+                _entry_point("good", GoodMetric),
+                _entry_point("exploding", ExplodingMetric),
+            ]
+        }
+
+        with pytest.raises(
+            PluginLoadError, match="Cannot validate plugin 'exploding'"
+        ) as err:
+            discover_plugins("metrics", strict=True)
+
+        assert not isinstance(err.value, PluginValidationError)
+        assert isinstance(err.value.original_error, RuntimeError)
+        assert err.value.plugin_name == "exploding"
 
 
 class TestLoaderAndManagerValidation:

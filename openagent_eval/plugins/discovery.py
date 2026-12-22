@@ -12,7 +12,7 @@ from typing import Any
 
 from loguru import logger
 
-from openagent_eval.exceptions import PluginLoadError
+from openagent_eval.exceptions import PluginLoadError, PluginValidationError
 from openagent_eval.plugins.validation import validate_plugin_class
 
 # Entry point group names for each plugin type
@@ -41,7 +41,8 @@ def discover_plugins(group_name: str, *, strict: bool = False) -> dict[str, type
         Dictionary mapping plugin names to their classes.
 
     Raises:
-        PluginLoadError: In strict mode, if a plugin can't be imported.
+        PluginLoadError: In strict mode, if a plugin can't be imported or
+            raises an error while it is being validated.
         PluginValidationError: In strict mode, if a plugin fails validation.
     """
     entry_point_group = ENTRY_POINT_GROUPS.get(group_name)
@@ -81,17 +82,32 @@ def _load_entry_point(group_name: str, ep: Any) -> type[Any]:
             plugin_name=ep.name,
             original_error=exc,
         ) from exc
-    return validate_plugin_class(group_name, ep.name, plugin_class)
+    try:
+        return validate_plugin_class(group_name, ep.name, plugin_class)
+    except PluginValidationError:
+        raise
+    except Exception as exc:  # untrusted class code ran during the checks
+        raise PluginLoadError(
+            f"Cannot validate plugin {ep.name!r} ({ep.value}): {exc}",
+            plugin_name=ep.name,
+            original_error=exc,
+        ) from exc
 
 
 def discover_all_plugins(*, strict: bool = False) -> dict[str, dict[str, type[Any]]]:
     """Discover all plugins across all groups.
 
     Args:
-        strict: Raise instead of skipping a plugin that fails validation.
+        strict: Raise instead of skipping a plugin that fails to load or
+            validate.
 
     Returns:
         Dictionary mapping group names to their discovered plugins.
+
+    Raises:
+        PluginLoadError: In strict mode, if a plugin can't be imported or
+            raises an error while it is being validated.
+        PluginValidationError: In strict mode, if a plugin fails validation.
     """
     all_plugins: dict[str, dict[str, type[Any]]] = {}
 

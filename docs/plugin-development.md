@@ -110,7 +110,7 @@ Every plugin is checked when it is loaded, before it is registered or used. A pl
 - It defines `name` and `description` class attributes.
 - Its `plugin_api_version`, if set, is not newer than the version this release supports (`openagent_eval.plugins.PLUGIN_API_VERSION`, currently `1`).
 
-A plugin that fails a check is logged with the reason and skipped, so one broken plugin doesn't stop the rest. A retriever named in `config.yaml` that fails a check stops the run with a `ProviderError` that gives the reason. To make any failure raise, load plugins in strict mode:
+A plugin that fails a check is logged with the reason and skipped, so one broken plugin doesn't stop the rest. A retriever named in `config.yaml` that fails a check stops the run with a `ProviderError` that gives the reason; such a retriever doesn't need `name` or `description`. To make any failure raise, load plugins in strict mode:
 
 ```python
 from openagent_eval.core.registry import Registry

@@ -4,6 +4,7 @@ import pytest
 
 from openagent_eval.config.models import EmbedderConfig, RetrieverConfig
 from openagent_eval.exceptions.provider import ProviderError, ProviderNotFoundError
+from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.factory import get_retriever
 from openagent_eval.providers.retrievers.mock import MockRetriever
 
@@ -14,6 +15,24 @@ class ArchiveRetriever(MockRetriever):
     def __init__(self, collection_name="archive", embedder=None):
         super().__init__(collection_name=collection_name)
         self.embedder = embedder
+
+
+class NamelessRetriever(Retriever):
+    """Subclasses Retriever but defines neither name nor description."""
+
+    async def retrieve(self, query, k=5, **kwargs):
+        return []
+
+
+class _ExplodingMeta(type(Retriever)):
+    @property
+    def name(cls):
+        raise RuntimeError("lazy name failed")
+
+
+class ExplodingRetriever(Retriever, metaclass=_ExplodingMeta):
+    async def retrieve(self, query, k=5, **kwargs):
+        return []
 
 
 @pytest.fixture
@@ -27,6 +46,8 @@ def installed_retrievers(tmp_path, monkeypatch):
         "[openagent_eval.retrievers]\n"
         f"archive = {__name__}:ArchiveRetriever\n"
         f"mock = {__name__}:ArchiveRetriever\n"
+        f"nameless = {__name__}:NamelessRetriever\n"
+        f"exploding = {__name__}:ExplodingRetriever\n"
         "unavailable = missing_retriever_package:Retriever\n"
         "invalid = builtins:str\n"
         "duplicate = builtins:int\n"
@@ -59,6 +80,7 @@ def test_plugin_precedes_builtin(installed_retrievers):
         ("unavailable", "Cannot load"),
         ("invalid", "must subclass .*Retriever"),
         ("duplicate", "Multiple installed"),
+        ("exploding", "Cannot validate retriever .*lazy name failed"),
     ],
 )
 def test_invalid_plugin_reports_reason(installed_retrievers, name, message):
@@ -71,3 +93,18 @@ def test_unknown_name_lists_plugins_and_builtins(installed_retrievers):
         get_retriever(RetrieverConfig(provider="absent"))
     choices = error.value.details["available_retrievers"].split(", ")
     assert {"archive", "memory"} <= set(choices)
+
+
+def test_config_named_retriever_needs_no_name_or_description(installed_retrievers):
+    retriever = get_retriever(RetrieverConfig(provider="nameless"))
+    assert isinstance(retriever, NamelessRetriever)
+
+
+def test_retriever_that_raises_during_checks_leaves_others_loadable(
+    installed_retrievers,
+):
+    with pytest.raises(ProviderError):
+        get_retriever(RetrieverConfig(provider="exploding"))
+    assert isinstance(
+        get_retriever(RetrieverConfig(provider="archive")), ArchiveRetriever
+    )

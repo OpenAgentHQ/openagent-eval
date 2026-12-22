@@ -11,6 +11,8 @@ import importlib
 import inspect
 from typing import Any
 
+from loguru import logger
+
 from openagent_eval.exceptions import PluginValidationError
 
 #: Plugin API version this release supports. A plugin may declare the
@@ -56,13 +58,25 @@ def _describe(obj: Any) -> str:
 
 
 def validate_plugin_class(
-    group_name: str, plugin_name: str, plugin_class: Any
+    group_name: str,
+    plugin_name: str,
+    plugin_class: Any,
+    *,
+    require_attributes: bool = True,
 ) -> type[Any]:
     """Check that *plugin_class* is a usable plugin for *group_name*.
 
     The plugin must be a class, subclass the group's base class, implement
     every abstract method, define ``name`` and ``description``, and not
     require a newer plugin API than this release supports.
+
+    Args:
+        group_name: The plugin group, such as ``metrics``.
+        plugin_name: The entry point name.
+        plugin_class: The object the entry point resolved to.
+        require_attributes: When false, a missing ``name`` or
+            ``description`` is only logged at debug level instead of
+            failing the check.
 
     Returns:
         The validated class.
@@ -88,7 +102,9 @@ def validate_plugin_class(
             **context,
         )
     _check_abstract_methods(plugin_name, plugin_class, base, context)
-    _check_required_attributes(plugin_name, plugin_class, context)
+    _check_required_attributes(
+        plugin_name, plugin_class, context, required=require_attributes
+    )
     _check_api_version(plugin_name, plugin_class, context)
     return plugin_class
 
@@ -106,15 +122,19 @@ def _check_abstract_methods(
 
 
 def _check_required_attributes(
-    plugin_name: str, plugin_class: type[Any], context: dict
+    plugin_name: str, plugin_class: type[Any], context: dict, *, required: bool
 ) -> None:
     missing = [attr for attr in REQUIRED_ATTRIBUTES if not hasattr(plugin_class, attr)]
-    if missing:
-        raise PluginValidationError(
-            f"Plugin {plugin_name!r} ({context['target']}) is missing required "
-            f"class attribute(s): {', '.join(missing)}.",
-            **context,
-        )
+    if not missing:
+        return
+    message = (
+        f"Plugin {plugin_name!r} ({context['target']}) is missing required "
+        f"class attribute(s): {', '.join(missing)}."
+    )
+    if not required:
+        logger.debug(message)
+        return
+    raise PluginValidationError(message, **context)
 
 
 def _check_api_version(
