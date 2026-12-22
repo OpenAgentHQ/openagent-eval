@@ -8,7 +8,11 @@ from typing import Any
 import pytest
 
 from openagent_eval.config.models import LLMConfig
-from openagent_eval.exceptions.provider import ProviderError, ProviderNotFoundError
+from openagent_eval.exceptions.provider import (
+    ProviderError,
+    ProviderExecutionError,
+    ProviderNotFoundError,
+)
 from openagent_eval.providers.base.llm import LLMProvider
 from openagent_eval.providers.factory import _LLM_PROVIDERS, get_llm_provider
 from openagent_eval.providers.llm.mock import MockLLMProvider
@@ -140,8 +144,30 @@ def test_default_generate_with_usage_counts_tokens(installed_providers):
     response = asyncio.run(provider.generate_with_usage("two words", ground_truth="x"))
     assert response.content == "echo: two words"
     assert response.provider == "echo"
-    assert response.model == "echo"
+    assert response.model == "echo-1"
     assert response.usage.prompt_tokens == 2
     assert response.usage.completion_tokens == 3
     assert response.usage.total_tokens == 5
     assert response.latency_ms >= 0.0
+
+
+class _NoConfigProvider(EchoProvider):
+    def __init__(self) -> None:
+        pass
+
+
+class _BrokenCountProvider(EchoProvider):
+    async def get_token_count(self, text: str) -> int:
+        raise RuntimeError("tokenizer missing")
+
+
+def test_default_generate_with_usage_falls_back_to_provider_name() -> None:
+    response = asyncio.run(_NoConfigProvider().generate_with_usage("hi"))
+    assert response.model == "echo"
+
+
+def test_default_generate_with_usage_reports_failed_token_count() -> None:
+    provider = _BrokenCountProvider(LLMConfig(provider="echo", model="echo-1"))
+    with pytest.raises(ProviderExecutionError, match="tokenizer missing") as error:
+        asyncio.run(provider.generate_with_usage("hi"))
+    assert isinstance(error.value.__cause__, RuntimeError)
