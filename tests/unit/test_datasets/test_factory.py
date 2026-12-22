@@ -91,3 +91,19 @@ def test_shuffle_keeps_all_items(tmp_path: Path) -> None:
     assert sorted(item["question"] for item in items) == [
         row["question"] for row in ROWS
     ]
+
+
+def test_shuffle_is_repeatable(tmp_path: Path) -> None:
+    path = write_json(tmp_path / "data.json")
+    config = DatasetConfig(path=str(path), shuffle=True)
+    first = [item["question"] for item in load_dataset(config)]
+    second = [item["question"] for item in load_dataset(config)]
+    assert first == second
+    # The factory shuffles with a fixed seed of 42.
+    assert first == ["q3", "q1", "q2", "q4", "q0"]
+
+
+def test_shuffle_applies_before_limit(tmp_path: Path) -> None:
+    path = write_json(tmp_path / "data.json")
+    items = load_dataset(DatasetConfig(path=str(path), shuffle=True, limit=2))
+    assert [item["question"] for item in items] == ["q3", "q1"]
