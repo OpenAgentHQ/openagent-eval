@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- The lockfile now pins `transformers` 5.25.0, which fixes GHSA-p9cj-vqc4-6qf6 (CVE-2026-145808). A uv override lifts `deepeval`'s `click<8.4` cap so the upgrade doesn't pull `deepeval`, `anthropic` and `google-genai` back several major versions. (@himanshu231204)
 - Exception constructors now accept string-keyed mappings for `details`, including `dict[str, str]`, and no longer modify the caller's dictionary. (#344) (@TraceAndTinker)
 - CI now fails a PR on Ruff lint or formatting errors, and the existing findings are fixed. MyPy stays non-blocking for now. (#344) (@himanshu231204)
 - `cost_estimate` no longer gives a model with no price on file, or a paid model that reported no usage, a perfect score. It skips those items with a warning, so a cost gate averages only items it could price. (@himanshu231204)
