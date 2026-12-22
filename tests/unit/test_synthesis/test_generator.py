@@ -30,6 +30,15 @@ def _make_mock_llm(response: str | None = None) -> MagicMock:
     return mock
 
 
+async def test_cancelled_chunk_propagates_cancellation():
+    generator = SyntheticDataGenerator(_make_mock_llm())
+    generator._question_gen.generate = AsyncMock(side_effect=asyncio.CancelledError)
+    with pytest.raises(asyncio.CancelledError):
+        await generator._generate_standard_cases(
+            [("doc", 0, "text")], 1, 0, asyncio.Semaphore(1)
+        )
+
+
 def _standard_response(count: int = 2) -> str:
     """Generate a standard LLM response."""
     items = [

@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from openagent_eval.reports._config import report_config
 from openagent_eval.reports.base import ReportGenerator
 
 if TYPE_CHECKING:
@@ -83,26 +84,28 @@ class JSONReport(ReportGenerator):
             "summary": summary_data,
             "results": [],
             "errors": result.errors,
-            "configuration": {
-                "dataset": {
-                    "path": config.dataset.path,
-                    "format": config.dataset.format,
-                    "limit": config.dataset.limit,
-                },
-                "llm": {
-                    "provider": config.llm.provider,
-                    "model": config.llm.model,
-                    "temperature": config.llm.temperature,
-                },
-                "retriever": {
-                    "provider": config.retriever.provider,
-                    "settings": config.retriever.settings,
-                },
-                "report": {
-                    "output": config.report.output.value,
-                    "output_dir": config.report.output_dir,
-                },
-            },
+            "configuration": report_config(
+                {
+                    "dataset": {
+                        "path": config.dataset.path,
+                        "format": config.dataset.format,
+                        "limit": config.dataset.limit,
+                    },
+                    "llm": {
+                        "provider": config.llm.provider,
+                        "model": config.llm.model,
+                        "temperature": config.llm.temperature,
+                    },
+                    "retriever": {
+                        "provider": config.retriever.provider,
+                        "settings": config.retriever.settings,
+                    },
+                    "report": {
+                        "output": config.report.output.value,
+                        "output_dir": config.report.output_dir,
+                    },
+                }
+            ),
         }
 
         # Format individual results, respecting the configured example limit
