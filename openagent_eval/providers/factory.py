@@ -59,6 +59,11 @@ def _resolve(entry: str) -> type[Any]:
 def get_llm_provider(config: LLMConfig) -> LLMProvider:
     """Construct an LLM provider from configuration.
 
+    A provider registered under the ``openagent_eval.providers`` entry-point
+    group is used first, so a third-party package can add or replace a
+    provider without editing this module. Otherwise the built-in providers
+    in ``_LLM_PROVIDERS`` are used.
+
     Args:
         config: The LLM configuration.
 
@@ -67,16 +72,73 @@ def get_llm_provider(config: LLMConfig) -> LLMProvider:
 
     Raises:
         ProviderNotFoundError: If the provider name is unknown.
+        ProviderError: If an installed provider plugin can't be loaded or
+            fails validation, or two installed plugins share the name.
     """
     key = (config.provider or "").lower().strip()
-    if key not in _LLM_PROVIDERS:
-        available = ", ".join(sorted(_LLM_PROVIDERS))
-        raise ProviderNotFoundError(
-            provider_name=key,
-            details={"available_llm_providers": available},
-        )
-    provider_cls = _resolve(_LLM_PROVIDERS[key])
+    provider_cls = _llm_provider_class(key)
     return provider_cls(config=config)
+
+
+def _llm_provider_class(key: str) -> type[LLMProvider]:
+    """Load only the selected LLM provider, preferring installed entry points."""
+    entries = entry_points(group=ENTRY_POINT_GROUPS["providers"])
+    plugin: type[LLMProvider] | None = _load_plugin_class(
+        "providers", "LLM provider", key, entries, require_attributes=True
+    )
+    if plugin is not None:
+        return plugin
+    if key in _LLM_PROVIDERS:
+        return _resolve(_LLM_PROVIDERS[key])
+    available = sorted(set(_LLM_PROVIDERS) | {entry.name.lower() for entry in entries})
+    raise ProviderNotFoundError(
+        provider_name=key,
+        details={"available_llm_providers": ", ".join(available)},
+    )
+
+
+def _load_plugin_class(
+    group: str,
+    label: str,
+    key: str,
+    entries: Any,
+    *,
+    require_attributes: bool,
+) -> Any:
+    """Load and validate the entry point named *key*, or return ``None``.
+
+    Args:
+        group: Plugin group used for validation, such as ``providers``.
+        label: Human-readable plugin kind used in error messages.
+        key: The normalised provider name from the config.
+        entries: Entry points installed for the group.
+        require_attributes: Whether a missing ``name`` or ``description``
+            fails validation.
+
+    Raises:
+        ProviderError: If several plugins share the name, or the plugin
+            can't be loaded or validated.
+    """
+    matches = [entry for entry in entries if entry.name.lower() == key]
+    if len(matches) > 1:
+        raise ProviderError(f"Multiple installed {label}s use this name", key)
+    if not matches:
+        return None
+    entry = matches[0]
+    try:
+        cls = entry.load()
+    except Exception as exc:
+        raise ProviderError(f"Cannot load {label} {entry.value}: {exc}", key) from exc
+    try:
+        return validate_plugin_class(
+            group, entry.name, cls, require_attributes=require_attributes
+        )
+    except PluginValidationError as exc:
+        raise ProviderError(str(exc), key) from exc
+    except Exception as exc:  # untrusted class code ran during the checks
+        raise ProviderError(
+            f"Cannot validate {label} {entry.value}: {exc}", key
+        ) from exc
 
 
 # --------------------------------------------------------------------------- #
@@ -102,31 +164,14 @@ _RETRIEVER_PROVIDERS: dict[str, str] = {
 def _retriever_class(key: str) -> type[Retriever]:
     """Load only the selected retriever, preferring installed entry points."""
     entries = entry_points(group=ENTRY_POINT_GROUPS["retrievers"])
-    matches = [entry for entry in entries if entry.name.lower() == key]
-    if len(matches) > 1:
-        raise ProviderError("Multiple installed retrievers use this name", key)
-    if matches:
-        entry = matches[0]
-        try:
-            cls = entry.load()
-        except Exception as exc:
-            raise ProviderError(
-                f"Cannot load retriever {entry.value}: {exc}", key
-            ) from exc
-        try:
-            # Retrievers named in config were only required to subclass
-            # Retriever before load-time validation existed, so a missing
-            # name or description is logged instead of rejected here.
-            validated: type[Retriever] = validate_plugin_class(
-                "retrievers", entry.name, cls, require_attributes=False
-            )
-        except PluginValidationError as exc:
-            raise ProviderError(str(exc), key) from exc
-        except Exception as exc:  # untrusted class code ran during the checks
-            raise ProviderError(
-                f"Cannot validate retriever {entry.value}: {exc}", key
-            ) from exc
-        return validated
+    # Retrievers named in config were only required to subclass Retriever
+    # before load-time validation existed, so a missing name or description
+    # is logged instead of rejected here.
+    plugin: type[Retriever] | None = _load_plugin_class(
+        "retrievers", "retriever", key, entries, require_attributes=False
+    )
+    if plugin is not None:
+        return plugin
     if key in _RETRIEVER_PROVIDERS:
         try:
             return _resolve(_RETRIEVER_PROVIDERS[key])
