@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Add load-time checks for third-party plugins: an entry point must resolve to a class that subclasses its group's base class, implements its abstract methods, defines `name` and `description`, and doesn't need a newer `plugin_api_version`. A failing plugin is skipped with the reason, or raises `PluginValidationError` with `PluginManager.initialize(strict=True)`. (#359) (@himanshu231204)
 - Add multi-variant runs: a config's `variants` list evaluates two or more configurations (for example different models or retrievers) on the same dataset in one `oaeval run`, saves a report per variant, and ranks them in an N-way comparison report. Unknown variant keys are rejected, every variant's engine is built before any runs, and the reports of variants that finished are kept if a later one fails. `ComparisonReport` now also renders a `MultiExperimentComparison`. (#356) (@himanshu231204)
 - Add a pluggable response cache backend: `cache_backend: redis` (with the new `redis` extra, `cache_url` or `OAEVAL_CACHE_URL`, and an optional `cache_ttl`) lets a team or CI fleet share one cache, while `disk` stays the default. An unreachable Redis counts as a cache miss instead of failing the run. (#357) (@himanshu231204)
+- Add `.github/CODEOWNERS`, which maps each package module, the tests, the docs and the CI files to a reviewer, so GitHub requests reviews automatically. A unit test fails if a new module has no owner. (#335) (@himanshu231204)
 
 ### Changed
 
