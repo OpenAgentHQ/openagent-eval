@@ -72,6 +72,8 @@ To create a custom LLM provider, inherit from the appropriate provider base clas
 
 Each provider should define a unique `name` and `description`. Once registered through Python entry points, the provider will be discovered automatically by OpenAgent Eval.
 
+The entry-point name is what `llm.provider` refers to in `config.yaml`, and an installed provider takes precedence over a built-in one with the same name. See [Adding an LLM provider](providers/adding-provider.md) for a full example.
+
 ## Configuring Entry Points
 
 OpenAgent Eval discovers plugins using Python entry points defined in the package configuration.
@@ -110,7 +112,7 @@ Every plugin is checked when it is loaded, before it is registered or used. A pl
 - It defines `name` and `description` class attributes.
 - Its `plugin_api_version`, if set, is not newer than the version this release supports (`openagent_eval.plugins.PLUGIN_API_VERSION`, currently `1`).
 
-A plugin that fails a check is logged with the reason and skipped, so one broken plugin doesn't stop the rest. A retriever named in `config.yaml` that fails a check stops the run with a `ProviderError` that gives the reason; such a retriever doesn't need `name` or `description`. To make any failure raise, load plugins in strict mode:
+A plugin that fails a check is logged with the reason and skipped, so one broken plugin doesn't stop the rest. A retriever or LLM provider named in `config.yaml` that fails a check stops the run with a `ProviderError` that gives the reason. Such a retriever doesn't need `name` or `description`; an LLM provider does. To make any failure raise, load plugins in strict mode:
 
 ```python
 from openagent_eval.core.registry import Registry
