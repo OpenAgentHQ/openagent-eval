@@ -1,0 +1,40 @@
+# Code owners for openagent-eval.
+#
+# GitHub requests a review from the owners of every path a pull request
+# touches. The last matching pattern wins, so the catch-all rule comes first.
+# Owners must have write access to the repository. To share ownership of a
+# module, add the reviewer's handle to its line.
+#
+# Module boundaries follow `ARCHITECTURE.md` and `AGENT.md`.
+
+# Default owner for anything not listed below
+*                                   @himanshu231204
+
+# Package modules
+/openagent_eval/cicd/               @himanshu231204
+/openagent_eval/cli/                @himanshu231204
+/openagent_eval/config/             @himanshu231204
+/openagent_eval/core/               @himanshu231204
+/openagent_eval/corpus/             @himanshu231204
+/openagent_eval/datasets/           @himanshu231204
+/openagent_eval/diagnosis/          @himanshu231204
+/openagent_eval/exceptions/         @himanshu231204
+/openagent_eval/integrations/       @himanshu231204
+/openagent_eval/metrics/            @himanshu231204
+/openagent_eval/plugins/            @himanshu231204
+/openagent_eval/providers/          @himanshu231204
+/openagent_eval/reports/            @himanshu231204
+/openagent_eval/synthesis/          @himanshu231204
+/openagent_eval/types/              @himanshu231204
+/openagent_eval/utils/              @himanshu231204
+
+# Tests, docs and examples
+/tests/                             @himanshu231204
+/docs/                              @himanshu231204
+/examples/                          @himanshu231204
+
+# Packaging, CI and release
+/pyproject.toml                     @himanshu231204
+/uv.lock                            @himanshu231204
+/Dockerfile                         @himanshu231204
+/.github/                           @himanshu231204

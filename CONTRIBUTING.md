@@ -240,7 +240,7 @@ Before submitting, run `uv run python scripts/changelog_validator.py` to ensure 
 2. Create a pull request on GitHub
 3. Fill out the PR template completely
 4. Add appropriate labels
-5. Request review from maintainers
+5. Request review from maintainers. GitHub adds the owners listed in `.github/CODEOWNERS` for the paths you changed.
 
 ### Review Process
 
