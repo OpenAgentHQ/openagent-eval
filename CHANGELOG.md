@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Add multi-variant runs: a config's `variants` list evaluates two or more configurations (for example different models or retrievers) on the same dataset in one `oaeval run`, saves a report per variant, and ranks them in an N-way comparison report. Unknown variant keys are rejected, every variant's engine is built before any runs, and the reports of variants that finished are kept if a later one fails. `ComparisonReport` now also renders a `MultiExperimentComparison`. (#356) (@himanshu231204)
 - Add a pluggable response cache backend: `cache_backend: redis` (with the new `redis` extra, `cache_url` or `OAEVAL_CACHE_URL`, and an optional `cache_ttl`) lets a team or CI fleet share one cache, while `disk` stays the default. An unreachable Redis counts as a cache miss instead of failing the run. (#357) (@himanshu231204)
 - Add `.github/CODEOWNERS`, which maps each package module, the tests, the docs and the CI files to a reviewer, so GitHub requests reviews automatically. A unit test fails if a new module has no owner. (#335) (@himanshu231204)
+- Add LLM provider plugins: a package can register an `LLMProvider` under the `openagent_eval.providers` entry point and select it with `llm.provider`, with no change to this repository. Installed plugins take precedence over built-ins, and a broken or duplicate plugin stops the run with the reason. `LLMProvider` now has a default `generate_with_usage` that counts tokens with `get_token_count`, so a provider that only implements the abstract methods works in evaluation runs. Guide in `docs/providers/adding-provider.md`. (#340) (@himanshu231204)
 
 ### Changed
 
@@ -33,6 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Fixed
 
 - The lockfile now pins `diskcache` 5.6.4, which fixes GHSA-w8v5-vhqr-4h9v (CVE-2025-69872). (@himanshu231204)
+- Keep complete evaluation history separate from limited JSON exports, respect example visibility, and fix JSON CLI output, history sorting and comparison filters. (@himanshu231204)
+- Count repeated retrieval hits only once in NDCG, preserve CSV and Hugging Face context arrays, accept Hub identifiers and report invalid dry runs. Empty FAISS corpora now return no matches. (@himanshu231204)
 - Honor configured CI gates and failed-item policy, and cancel timed-out evaluations when the caller already has an active event loop. (@himanshu231204)
 - The lockfile now pins `transformers` 5.25.0, which fixes GHSA-p9cj-vqc4-6qf6 (CVE-2026-145808). A uv override lifts `deepeval`'s `click<8.4` cap so the upgrade doesn't pull `deepeval`, `anthropic` and `google-genai` back several major versions. (@himanshu231204)
 - Exception constructors now accept string-keyed mappings for `details`, including `dict[str, str]`, and no longer modify the caller's dictionary. (#344) (@TraceAndTinker)
