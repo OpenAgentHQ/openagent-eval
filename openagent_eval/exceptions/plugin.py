@@ -126,7 +126,7 @@ class PluginValidationError(PluginLoadError):
             target: The ``module:Class`` the entry point resolved to.
             details: Additional context about the error.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if group is not None:
             error_details["group"] = group
         super().__init__(

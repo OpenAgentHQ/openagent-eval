@@ -10,9 +10,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import typer
+from rich.console import Console  # noqa: TC002 - For get_type_hints()
 from rich.markup import escape
 
 from openagent_eval.cli.utils.helpers import get_report_generator
+from openagent_eval.config.models import Config  # noqa: TC001 - For get_type_hints()
 from openagent_eval.core.variants import (
     VariantRunError,
     run_variants,
@@ -25,9 +27,6 @@ from openagent_eval.reports.manager import ReportManager
 _FORMAT_EXTENSIONS = {"markdown": ".md", "html": ".html"}
 
 if TYPE_CHECKING:
-    from rich.console import Console
-
-    from openagent_eval.config.models import Config
     from openagent_eval.core.variants import VariantRun
 
 

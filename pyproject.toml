@@ -53,8 +53,10 @@ dev = [
     "fakeredis>=2.20.0",
 ]
 evaluation = [
-    "ragas>=0.1.0",
+    # Ragas remains an optional runtime adapter. Its dependency chain currently
+    # requires Pillow and orjson versions with unresolved advisories.
     "deepeval>=1.0.0",
+    "transformers>=5.25.0",
     "sentence-transformers>=2.0.0",
     "evaluate>=0.4.0",
     "scikit-learn>=1.0.0",
@@ -64,7 +66,7 @@ corpus = [
     "scikit-learn>=1.3.0",
 ]
 nli = [
-    "transformers>=4.30.0",
+    "transformers>=5.25.0",
     "torch>=2.0.0",
 ]
 datasets = [
@@ -86,7 +88,7 @@ providers = [
 ]
 # --- Retriever provider extras -------------------------------------------
 qdrant = ["qdrant-client>=1.10.0"]
-pinecone = ["pinecone-client>=2.2.0"]
+pinecone = ["pinecone>=11,<12"]
 weaviate = ["weaviate-client>=4.5.0"]
 faiss = ["faiss-cpu>=1.7.0"]
 pgvector = ["psycopg[binary]>=3.1.0", "pgvector>=0.2.0"]

@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- Add tests for dataset factory format dispatch, file errors, `limit` and the repeatable `shuffle`. (#434) (@dantebo3010) (@himanshu231204)
 - Add maintained per-model pricing, the `cost_estimate` metric, and cost totals across evaluation reports. Items whose model has no price, or whose provider returned no token usage, are counted as unpriced instead of $0. (#348) (@Muzaqil555) (@himanshu231204)
 - Add `safety` to score whether a generated answer is free of toxic or harmful content, using the NLI judge with a pattern fallback. (#349) (@SiddardhaShayini) (@himanshu231204)
 - Add configurable per-provider token-bucket rate limiting through `LLMConfig.rate_limit`. (#354) (@Muzaqil555) (@himanshu231204)
@@ -29,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
+- The documentation site has a rebuilt landing page with interactive terminal examples, provider and command filters, and refreshed light and dark themes. Broken example links, an extra page heading, stale version numbers and a docs build that never failed on errors are fixed. (@himanshu231204)
 - Entry-point plugins must now subclass the base class for their group, such as `BaseMetric` or `Retriever`; a class that only has the right methods is skipped with the reason. (#359) (@himanshu231204)
 - The example retrieval workflow now installs 0.4.11. (@himanshu231204)
 - Remove `EvalPortReport` and the `evalport` extra, which were added in this release cycle and never released, so 1.0.0 doesn't ship an export that isn't wired into `--output`. (@himanshu231204)
@@ -37,6 +39,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Keep private provider settings, API keys and cache URLs out of saved and displayed report configuration, and keep the endpoint URL and its query out of HTTP retriever errors. (@himanshu231204)
+- Require Transformers 5.25 or later in evaluation and NLI installs, stop installing Ragas through the `evaluation` extra so the lockfile no longer includes the Pillow and orjson releases with open advisories, and switch to the supported `pinecone` SDK. (@himanshu231204)
+- ChromaDB results without metadata now return empty metadata, and incomplete results raise a provider error instead of failing inside `zip()`. (@himanshu231204)
 - The Qdrant retriever failed every query with `'QdrantClient' object has no attribute 'search'`, because qdrant-client removed `search`. It now uses `query_points`, and the `qdrant` extra requires qdrant-client 1.10 or newer. (#344) (@himanshu231204)
 - Gemini responses whose token counts come back as `None` no longer fail the item, and a Gemini response with no text, or a token count with no total, now raises `ProviderExecutionError` that says so. Weaviate Cloud without an `api_key` now fails at setup with that reason. These, and the remaining mypy errors in `providers/`, were found while fixing them. (#344) (@himanshu231204)
 - The lockfile now pins `diskcache` 5.6.4, which fixes GHSA-w8v5-vhqr-4h9v (CVE-2025-69872). (@himanshu231204)
@@ -47,6 +52,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Exception constructors now accept string-keyed mappings for `details`, including `dict[str, str]`, and no longer modify the caller's dictionary. (#344) (@TraceAndTinker)
 - Use `Config` for CLI configuration parameters and the loader return type so mypy and `typing.get_type_hints()` can resolve them. (#344) (@TraceAndTinker)
 - Fix the remaining mypy errors outside `providers/` and enable the pydantic mypy plugin, so models with defaults type-check. Along the way, `hallucination` now falls back to word coverage when DeepEval returns no score instead of failing, and synthetic data generation re-raises a cancellation instead of crashing on it. (#344) (@himanshu231204)
+- Make `Config` and `Console` available at runtime so `typing.get_type_hints()` can resolve the annotations on `run_variant_comparison()`. (#344) (@TraceAndTinker)
 - CI now fails a PR on Ruff lint or formatting errors, and the existing findings are fixed. MyPy stays non-blocking for now. (#344) (@himanshu231204)
 - CI now also fails a PR on mypy errors, and `uv run mypy openagent_eval/` runs the same check locally: `ignore_missing_imports` moved from the CI command into `pyproject.toml`, and the pre-commit hook installs pydantic for the mypy plugin. (#344) (@himanshu231204)
 - `cost_estimate` no longer gives a model with no price on file, or a paid model that reported no usage, a perfect score. It skips those items with a warning, so a cost gate averages only items it could price. (@himanshu231204)

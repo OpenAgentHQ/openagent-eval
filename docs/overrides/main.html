@@ -2,13 +2,17 @@
 
 {# Announcement bar shown at the top of every page. #}
 {% block announce %}
-  OpenAgent Eval v0.1.0 is here — the <strong>pytest</strong> of AI evaluation.
-  <a href="https://github.com/OpenAgentHQ/openagent-eval/releases" style="color: inherit; text-decoration: underline;">
-    Read the release notes
-  </a>
+  <span class="oae-announce-inner">
+    <span class="oae-announce-dot" aria-hidden="true"></span>
+    <span>OpenAgent Eval <strong>v0.4.11</strong> is here &mdash; the <strong>pytest</strong> of AI evaluation.</span>
+    <a href="https://github.com/OpenAgentHQ/openagent-eval/releases" class="oae-announce-link">
+      Release notes &rarr;
+    </a>
+  </span>
 {% endblock %}
 
 {% block extrahead %}
+  {{ super() }}
   {# Font loading: Inter + JetBrains Mono come from theme.font; add Space Grotesk display #}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

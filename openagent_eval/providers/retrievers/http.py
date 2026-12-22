@@ -152,12 +152,12 @@ class HttpRetriever(Retriever):
                 )
                 resp.raise_for_status()
                 payload = resp.json()
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
+            # URLs and SDK error text can include credentials or query data.
             raise ProviderExecutionError(
-                message=f"HTTP retriever request to {self._url} failed: {exc}",
+                message=f"HTTP retriever request failed ({type(exc).__name__})",
                 provider_name=self.name,
-                original_error=exc,
-            ) from exc
+            ) from None
 
         items = _dig(payload, self._results_path)
         if items is None:

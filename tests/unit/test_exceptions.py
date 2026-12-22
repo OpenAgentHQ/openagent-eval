@@ -215,6 +215,14 @@ class TestProviderError:
         assert str(error) == "Provider Error: Invalid provider"
         assert error.error_type == "Provider Error"
 
+    def test_cache_and_plugin_errors_copy_details(self) -> None:
+        from openagent_eval.exceptions import CacheError, PluginValidationError
+
+        details = {"path": "input"}
+        CacheError("missing", backend="disk", details=details)
+        PluginValidationError("invalid", group="metrics", details=details)
+        assert details == {"path": "input"}
+
     def test_provider_error_accepts_prebuilt_string_details(self) -> None:
         """Keep the dictionary separate so mypy checks a dict[str, str] argument."""
         details: dict[str, str] = {"path": "input"}

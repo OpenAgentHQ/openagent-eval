@@ -30,7 +30,7 @@ class CacheError(OpenAgentEvalError):
             original_error: The exception raised by the backend client.
             details: Additional context about the error.
         """
-        error_details = details or {}
+        error_details = dict(details) if details is not None else {}
         if backend is not None:
             error_details["backend"] = backend
         if original_error is not None:
