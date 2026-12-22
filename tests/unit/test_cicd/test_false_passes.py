@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from typing import TYPE_CHECKING, Any
@@ -20,6 +21,11 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 runner = CliRunner()
+
+
+def _plain(text: str) -> str:
+    """Drop colour codes, which CI forces on."""
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
 
 
 def _write_config(tmp_path: Path, **overrides: Any) -> Path:
@@ -178,7 +184,7 @@ class TestCrashedMetric:
         result = runner.invoke(app, ["run", str(_write_config(tmp_path))])
 
         assert result.exit_code == 0
-        assert "exact_match failed on 1 item" in " ".join(result.output.split())
+        assert "exact_match failed on 1 item" in " ".join(_plain(result.output).split())
 
 
 def _run_pytest(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -189,6 +195,7 @@ def _run_pytest(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
             "-m",
             "pytest",
             "-q",
+            "--color=no",
             "-p",
             "no:cacheprovider",
             "-p",

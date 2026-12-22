@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 
 import pytest
@@ -13,6 +14,13 @@ from openagent_eval.corpus.auditor import CorpusAuditor
 from openagent_eval.exceptions.corpus import CorpusAuditError
 
 runner = CliRunner()
+
+
+def _plain(text: str) -> str:
+    """Drop colour codes, which CI forces on."""
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
+
+
 TEXT = "The notice period for enterprise contracts is {} days in every region."
 
 
@@ -85,7 +93,7 @@ async def test_partly_failed_comparisons_add_a_warning(corpus):
 
 def test_cli_does_not_claim_a_clean_corpus(corpus, no_embeddings):
     result = runner.invoke(app, ["audit", str(corpus)])
-    output = " ".join(result.output.split())
+    output = " ".join(_plain(result.output).split())
 
     assert result.exit_code == 0
     assert "3 checks skipped" in output
@@ -142,7 +150,7 @@ def test_cli_reports_a_provider_that_cannot_be_created(corpus, monkeypatch):
     )
 
     assert result.exit_code == 2
-    assert "Error:" in result.output
+    assert "Error:" in _plain(result.output)
 
 
 @pytest.mark.parametrize("option", ["--llm-provider", "--llm-model"])
