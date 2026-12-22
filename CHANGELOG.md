@@ -45,6 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Exception constructors now accept string-keyed mappings for `details`, including `dict[str, str]`, and no longer modify the caller's dictionary. (#344) (@TraceAndTinker)
 - Use `Config` for CLI configuration parameters and the loader return type so mypy and `typing.get_type_hints()` can resolve them. (#344) (@TraceAndTinker)
 - Fix the remaining mypy errors outside `providers/` and enable the pydantic mypy plugin, so models with defaults type-check. Along the way, `hallucination` now falls back to word coverage when DeepEval returns no score instead of failing, and synthetic data generation re-raises a cancellation instead of crashing on it. (#344) (@himanshu231204)
+- Make `Config` and `Console` available at runtime so `typing.get_type_hints()` can resolve the annotations on `run_variant_comparison()`. (#344) (@TraceAndTinker)
 - CI now fails a PR on Ruff lint or formatting errors, and the existing findings are fixed. MyPy stays non-blocking for now. (#344) (@himanshu231204)
 - CI now also fails a PR on mypy errors, and `uv run mypy openagent_eval/` runs the same check locally: `ignore_missing_imports` moved from the CI command into `pyproject.toml`, and the pre-commit hook installs pydantic for the mypy plugin. (#344) (@himanshu231204)
 - `cost_estimate` no longer gives a model with no price on file, or a paid model that reported no usage, a perfect score. It skips those items with a warning, so a cost gate averages only items it could price. (@himanshu231204)
