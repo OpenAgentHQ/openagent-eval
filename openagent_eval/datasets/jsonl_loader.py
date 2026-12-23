@@ -52,7 +52,9 @@ class JSONLDatasetLoader(BaseDatasetLoader):
         """
         self._validate_path(path)
 
-        lines = path.read_text(encoding="utf-8-sig").splitlines()
+        # str.splitlines() also splits on characters such as U+2028, which JSON
+        # allows inside a string. read_text() already turns \r\n into \n.
+        lines = path.read_text(encoding="utf-8-sig").split("\n")
         return self._parse_lines(lines, path)
 
     def validate(self, data: Any) -> bool:

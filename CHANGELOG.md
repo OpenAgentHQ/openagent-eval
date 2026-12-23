@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- JSONL datasets now load when a text contains a Unicode line separator, such as U+2028. The loader used to split the record there and report invalid JSON. (#460) (@himanshu231204)
+
 ---
 
 ## [1.0.1] - 2026-12-23
