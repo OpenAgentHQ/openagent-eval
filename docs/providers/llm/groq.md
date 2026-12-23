@@ -1,7 +1,7 @@
 # Groq
 
 The Groq provider uses the `groq` SDK (async) to evaluate with fast open-weight
-models (Llama, Mixtral, Gemma) served by Groq's high-throughput infrastructure.
+models (GPT-OSS, Qwen) served by Groq's high-throughput infrastructure.
 
 ## When should you use this?
 
@@ -34,9 +34,15 @@ export GROQ_API_KEY=gsk_...
 ```yaml title="config.yaml"
 llm:
   provider: groq
-  model: llama-3.3-70b-versatile
+  model: openai/gpt-oss-120b
   temperature: 0.0
 ```
+
+!!! note "Model availability"
+    The Llama models are now limited to Groq enterprise accounts.
+
+GPT-OSS models reason before answering. A low `max_tokens` can be used up by
+the reasoning and leave the answer empty.
 
 ## Step 4 — Run
 
@@ -54,7 +60,7 @@ from openagent_eval.core.engine import Engine
 
 config = Config(
     dataset={"path": "data/questions.json"},
-    llm=LLMConfig(provider="groq", model="llama-3.3-70b-versatile", temperature=0.0),
+    llm=LLMConfig(provider="groq", model="openai/gpt-oss-120b", temperature=0.0),
     retriever={"provider": "mock"},
     metrics={"generation": ["faithfulness", "answer_relevancy"]},
 )
@@ -69,7 +75,7 @@ print(report.summary["metrics_summary"])
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `provider` | `str` | — | Must be `groq`. |
-| `model` | `str` | `llama-3.3-70b-versatile` | Any Groq-served model id. |
+| `model` | `str` | `openai/gpt-oss-120b` | Any Groq-served model id. |
 | `temperature` | `float` | `0.0` | `0.0`–`2.0`. |
 | `api_key` | `str \| null` | `null` | Falls back to `GROQ_API_KEY`. |
 | `max_tokens` | `int \| null` | `null` | Caps completion length. |

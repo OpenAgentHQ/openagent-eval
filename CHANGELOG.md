@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Every built-in retriever now warns about a misspelled or unknown setting, and `k` is always accepted. `bm25`, `memory` and `faiss` with no documents are now reported as retrieval failures instead of silently scoring 0. (#460) (@himanshu231204)
 - `timeout` now applies to every item, also with `parallel: false` or a single item, where it was ignored. It covers retrieval and generation (or the agent's steps and tools) but not scoring. An item that goes over it still stops the run. (#460) (@himanshu231204)
 - Slow metrics no longer inflate the reported latency of other items in parallel runs, or make them hit `timeout`. Scoring now runs in its own thread, still one item at a time. (#460) (@himanshu231204)
+- The Groq provider and `oaeval init` now use models that Groq still serves to all accounts. The default is `openai/gpt-oss-120b`, with prices for the new models. The Llama models are limited to Groq enterprise accounts. (#460) (@himanshu231204)
 
 ---
 
