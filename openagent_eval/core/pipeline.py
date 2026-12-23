@@ -623,9 +623,16 @@ class Pipeline:
                     run_metrics, stopped=scorer.stopped if scorer else None
                 )
 
-        return await asyncio.get_running_loop().run_in_executor(
-            scorer.pool if scorer else None, score
-        )
+        try:
+            return await asyncio.get_running_loop().run_in_executor(
+                scorer.pool if scorer else None, score
+            )
+        except asyncio.CancelledError:
+            # The run is ending. Stop now: it may still wait a while for other
+            # items to clean up before it closes the scorer.
+            if scorer is not None:
+                scorer.stopped.set()
+            raise
 
     def _run_metrics(
         self,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import contextvars
 import threading
 import time
@@ -391,6 +392,51 @@ async def test_remaining_metrics_do_not_start_after_a_cancel(
         assert await asyncio.to_thread(log.started.wait, HANG_SECONDS)
         run.cancel()
         with pytest.raises(asyncio.CancelledError):
+            await run
+    finally:
+        log.release.set()
+
+    log.join_threads()
+    assert log.calls == [("first", "q0")]
+
+
+@pytest.mark.parametrize("ended_by", ["timeout", "cancel"])
+async def test_scoring_stops_before_other_items_finish_cleaning_up(
+    ended_by: str,
+) -> None:
+    log = ScoringLog()
+
+    class SlowCleanupLLM(TimedLLM):
+        async def generate_with_usage(self, prompt: str, **kwargs: Any) -> Any:
+            try:
+                return await super().generate_with_usage(prompt, **kwargs)
+            except asyncio.CancelledError:
+                if "q2" in prompt:
+                    await self._clean_up()
+                raise
+
+        async def _clean_up(self) -> None:
+            # The metric in progress ends while this is cleaning up. After a
+            # timeout, q2 is cancelled again and still finishes its cleanup.
+            asyncio.get_running_loop().call_later(0.1, log.release.set)
+            end = time.perf_counter() + 0.4
+            while (left := end - time.perf_counter()) > 0:
+                with contextlib.suppress(asyncio.CancelledError):
+                    await asyncio.sleep(left)
+
+    pipeline = Pipeline(
+        _config(timeout=0.3 if ended_by == "timeout" else 60.0),
+        llm=SlowCleanupLLM({"q0": 0.0, "q1": HANG_SECONDS, "q2": HANG_SECONDS}),
+        metrics=_logged_metrics(log),
+        executor=Executor(max_workers=3),
+    )
+
+    run = asyncio.create_task(pipeline.execute(_items(3)))
+    try:
+        assert await asyncio.to_thread(log.started.wait, HANG_SECONDS)
+        if ended_by == "cancel":
+            run.cancel()
+        with pytest.raises((asyncio.CancelledError, MetricExecutionError)):
             await run
     finally:
         log.release.set()
