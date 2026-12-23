@@ -18,6 +18,7 @@ from openagent_eval.config.models import (
     MetricsConfig,
 )
 from openagent_eval.core.agent_pipeline import AgentPipeline
+from openagent_eval.core.engine import Engine
 from openagent_eval.core.executor import Executor
 from openagent_eval.core.pipeline import Pipeline
 from openagent_eval.exceptions import MetricExecutionError
@@ -286,3 +287,187 @@ async def test_abort_does_not_wait_for_scoring_and_drops_queued_items() -> None:
     threads[0].join(HANG_SECONDS)
     assert not threads[0].is_alive()
     assert scored == ["q0"]
+
+
+class ScoringLog:
+    """What a pipeline's metrics did, across every run."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str]] = []
+        self.threads: list[threading.Thread] = []
+        self.active = 0
+        self.max_active = 0
+        self.started = threading.Event()
+        self.release = threading.Event()
+        self._lock = threading.Lock()
+
+    def join_threads(self) -> None:
+        for thread in self.threads:
+            thread.join(HANG_SECONDS)
+            assert not thread.is_alive()
+
+
+class LoggedMetric(BaseMetric):
+    """Scores ``q3`` as 0.3 after waiting for the log's ``release``."""
+
+    description = "Logs each call"
+
+    def __init__(self, name: str, log: ScoringLog) -> None:
+        self.name = name
+        self.log = log
+
+    def evaluate(self, **kwargs: Any) -> MetricResult:
+        log = self.log
+        with log._lock:
+            log.active += 1
+            log.max_active = max(log.max_active, log.active)
+            log.calls.append((self.name, kwargs["question"]))
+            log.threads.append(threading.current_thread())
+        log.started.set()
+        log.release.wait(HANG_SECONDS)
+        time.sleep(0.005)
+        with log._lock:
+            log.active -= 1
+        return MetricResult(score=_score(kwargs["question"]))
+
+
+def _score(question: str) -> float:
+    return int(question.removeprefix("q")) / 10
+
+
+def _logged_metrics(log: ScoringLog) -> list[tuple[str, BaseMetric]]:
+    return [(name, LoggedMetric(name, log)) for name in ("first", "second")]
+
+
+class SlowTaskAgent(Agent):
+    """Answers at once, except that ``q1`` takes longer than the timeout."""
+
+    name = "slow-task-agent"
+    description = "Hangs on q1"
+
+    async def step(self, task: AgentTask, trajectory: Sequence[AgentStep]) -> AgentStep:
+        await asyncio.sleep(HANG_SECONDS if task.question == "q1" else 0)
+        return AgentStep(answer="done")
+
+
+def _hanging_pipeline(kind: str, log: ScoringLog, timeout: float) -> Pipeline:
+    """A pipeline that scores ``q0`` while ``q1`` hangs in its model call."""
+    config = _config(timeout=timeout)
+    executor = Executor(max_workers=2)
+    metrics = _logged_metrics(log)
+    if kind == "agent":
+        return AgentPipeline(
+            config, agent=SlowTaskAgent(), metrics=metrics, executor=executor
+        )
+    llm = TimedLLM({"q0": 0.0, "q1": HANG_SECONDS})
+    return Pipeline(config, llm=llm, metrics=metrics, executor=executor)
+
+
+@pytest.mark.parametrize("kind", ["rag", "agent"])
+async def test_remaining_metrics_do_not_start_after_a_timeout(kind: str) -> None:
+    log = ScoringLog()
+    pipeline = _hanging_pipeline(kind, log, timeout=0.3)
+
+    try:
+        with pytest.raises(MetricExecutionError, match="timed out"):
+            await pipeline.execute(_items(2))
+    finally:
+        log.release.set()
+
+    log.join_threads()
+    assert log.calls == [("first", "q0")]
+
+
+@pytest.mark.parametrize("count", [1, 2], ids=["sequential", "parallel"])
+@pytest.mark.parametrize("kind", ["rag", "agent"])
+async def test_remaining_metrics_do_not_start_after_a_cancel(
+    kind: str, count: int
+) -> None:
+    log = ScoringLog()
+    pipeline = _hanging_pipeline(kind, log, timeout=60.0)
+
+    run = asyncio.create_task(pipeline.execute(_items(count)))
+    try:
+        assert await asyncio.to_thread(log.started.wait, HANG_SECONDS)
+        run.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await run
+    finally:
+        log.release.set()
+
+    log.join_threads()
+    assert log.calls == [("first", "q0")]
+
+
+@pytest.mark.parametrize("overlapping", [False, True])
+async def test_run_on_the_same_engine_as_a_cancelled_one(overlapping: bool) -> None:
+    log = ScoringLog()
+    engine = Engine(
+        _config(), llm=TimedLLM({"q0": 0.0, "q3": 0.0}), metrics=_logged_metrics(log)
+    )
+
+    cancelled = asyncio.create_task(engine.run([{"question": "q0"}]))
+    try:
+        assert await asyncio.to_thread(log.started.wait, HANG_SECONDS)
+        if not overlapping:
+            cancelled.cancel()
+        second = asyncio.create_task(engine.run([{"question": "q3"}]))
+        # Long enough for the second run to be waiting to score.
+        await asyncio.sleep(0.2)
+        cancelled.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await cancelled
+        assert log.calls == [("first", "q0")]
+    finally:
+        log.release.set()
+    report = await asyncio.wait_for(second, HANG_SECONDS)
+
+    assert log.max_active == 1
+    assert log.calls == [("first", "q0"), ("first", "q3"), ("second", "q3")]
+    assert [r.metrics for r in report.result.results] == [{"first": 0.3, "second": 0.3}]
+
+
+async def test_overlapping_runs_score_one_metric_at_a_time() -> None:
+    log = ScoringLog()
+    log.release.set()
+    pipeline = Pipeline(
+        _config(),
+        llm=TimedLLM({f"q{i}": 0.0 for i in range(8)}),
+        metrics=_logged_metrics(log),
+        executor=Executor(max_workers=4),
+    )
+    items = _items(8)
+
+    results = await asyncio.gather(
+        pipeline.execute(items[:4]), pipeline.execute(items[4:])
+    )
+
+    assert log.max_active == 1
+    assert len(log.calls) == 16
+    for result, expected in zip(results, (items[:4], items[4:]), strict=True):
+        assert result.errors == []
+        assert [r.metrics for r in result.results] == [
+            dict.fromkeys(("first", "second"), _score(item["question"]))
+            for item in expected
+        ]
+
+
+async def test_raising_metric_does_not_block_other_runs() -> None:
+    pipeline = Pipeline(
+        _config(),
+        llm=TimedLLM({"q0": 0.0, "q1": 0.0}),
+        metrics=[("raising", RaisingMetric())],
+        executor=Executor(),
+    )
+
+    async with asyncio.timeout(HANG_SECONDS):
+        results = await asyncio.gather(
+            pipeline.execute(_items(2)), pipeline.execute(_items(2))
+        )
+        results.append(await pipeline.execute(_items(1)))
+
+    assert [r.summary["metric_errors"] for r in results] == [
+        {"raising": 2},
+        {"raising": 2},
+        {"raising": 1},
+    ]

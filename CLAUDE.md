@@ -49,7 +49,7 @@ Check logs and report metadata before trusting a zero:
 
 ### Extending
 
-- **Metric**: subclass `BaseMetric`. `evaluate(**kwargs)` is synchronous and must return a score in [0, 1]. The pipeline calls it in one worker thread per run, one item at a time, so it doesn't block the event loop. `Engine` instantiates it with no arguments. Register it in `METRIC_REGISTRY` (`metrics/__init__.py`) **and** in the hardcoded category lists in `config/loader.py` and `_apply_metrics_override` in `cli/commands/run.py`; otherwise legacy configs and `--metrics` drop it.
+- **Metric**: subclass `BaseMetric`. `evaluate(**kwargs)` is synchronous and must return a score in [0, 1]. The pipeline calls it in one worker thread per run, so it doesn't block the event loop, and never runs two metrics at once, even in overlapping runs. If a run ends early, its remaining metrics don't start. `Engine` instantiates it with no arguments. Register it in `METRIC_REGISTRY` (`metrics/__init__.py`) **and** in the hardcoded category lists in `config/loader.py` and `_apply_metrics_override` in `cli/commands/run.py`; otherwise legacy configs and `--metrics` drop it.
 - **LLM provider**: add it to `_LLM_PROVIDERS` in `providers/factory.py`, or register it under the `openagent_eval.providers` entry point (`docs/providers/adding-provider.md`). The pipeline calls `generate_with_usage`; the `LLMProvider` default derives usage from `get_token_count`, so override it when the API reports exact usage.
 - **Retriever**: add it to `_RETRIEVER_PROVIDERS`. Declare `SETTINGS_KEYS` to have unknown settings caught.
 - Add a contract test for each new provider (see `tests/contract/README.md`).

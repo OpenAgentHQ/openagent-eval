@@ -23,7 +23,8 @@ from openagent_eval.core.pipeline import (
     _estimate_item_cost_usd,
     _is_being_cancelled,
     _ItemTimeoutError,
-    _run_in_scorer,
+    _RunScorer,
+    _ScoringStoppedError,
 )
 from openagent_eval.exceptions import ConfigurationError
 from openagent_eval.providers.models import TokenUsage
@@ -31,7 +32,6 @@ from openagent_eval.types.agent import AgentStep, AgentTask
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-    from concurrent.futures import ThreadPoolExecutor
 
     from openagent_eval.config.models import Config
     from openagent_eval.metrics.base import BaseMetric
@@ -86,12 +86,13 @@ class AgentPipeline(Pipeline):
         item: dict[str, Any],
         result: PipelineResult,
         cache_stats: _CacheStats | None = None,
-        scorer: ThreadPoolExecutor | None = None,
+        scorer: _RunScorer | None = None,
     ) -> EvaluationResult:
         """Run the agent on one task and score its trajectory.
 
         ``config.timeout`` covers the agent's steps and tools, not scoring
-        or waiting to be scored. ``scorer`` is the run's scoring thread.
+        or waiting to be scored. ``scorer`` is the run's scoring thread
+        and stop flag.
         """
         del cache_stats  # agent steps are never cached
         trajectory: list[AgentStep] = []
@@ -104,7 +105,7 @@ class AgentPipeline(Pipeline):
                 self._run_steps(task, trajectory)
             )
             return await self._score_trajectory(item, trajectory, stop_reason, scorer)
-        except _ItemTimeoutError:
+        except (_ItemTimeoutError, _ScoringStoppedError):
             raise
         except Exception as e:
             failed = self._failed_result(item, result, e)
@@ -195,7 +196,7 @@ class AgentPipeline(Pipeline):
         item: dict[str, Any],
         trajectory: list[AgentStep],
         stop_reason: str,
-        scorer: ThreadPoolExecutor | None,
+        scorer: _RunScorer | None,
     ) -> EvaluationResult:
         answer = (trajectory[-1].answer or "") if trajectory else ""
         actual_calls = [
@@ -213,7 +214,7 @@ class AgentPipeline(Pipeline):
             total_tokens=prompt_tokens + completion_tokens,
         )
         context_metrics = self._context_metric_names()
-        metrics, errors, methods, skipped = await _run_in_scorer(
+        metrics, errors, methods, skipped = await self._run_in_scorer(
             scorer,
             functools.partial(
                 self._run_metrics,

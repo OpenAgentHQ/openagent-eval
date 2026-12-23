@@ -16,6 +16,7 @@ import contextvars
 import functools
 import inspect
 import logging
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -59,6 +60,10 @@ class _ItemTimeoutError(MetricExecutionError):
     """
 
 
+class _ScoringStoppedError(MetricExecutionError):
+    """The run ended while an item was being scored, so it has no result."""
+
+
 @dataclass
 class EvaluationResult:
     """Result of evaluating a single item."""
@@ -87,6 +92,23 @@ class _CacheStats:
     hits: int = 0
     misses: int = 0
     write_warned: bool = False
+
+
+class _RunScorer:
+    """The scoring thread and stop flag of one ``execute`` run."""
+
+    def __init__(self) -> None:
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="oaeval-score")
+        self.stopped = threading.Event()
+
+    def close(self) -> None:
+        """Drop queued items and let no further metric start.
+
+        Doesn't wait for a metric in progress, which can't be interrupted.
+        After a full run nothing is left to stop.
+        """
+        self.stopped.set()
+        self.pool.shutdown(wait=False, cancel_futures=True)
 
 
 class Pipeline:
@@ -126,6 +148,9 @@ class Pipeline:
             build_response_cache(config) if config.cache else None
         )
         self._rate_limiter = self._resolve_rate_limiter()
+        # Held while an item is scored, so runs that overlap on this pipeline
+        # never use its metrics at the same time.
+        self._scoring_lock = threading.Lock()
 
     # ------------------------------------------------------------------ #
     # Public API                                                          #
@@ -179,9 +204,10 @@ class Pipeline:
 
         Metrics are synchronous, so scoring on the event loop would hold up
         the model calls in flight and add to their latency. One thread for the
-        whole run also keeps metrics that aren't thread-safe working.
+        whole run also keeps metrics that aren't thread-safe working. If the
+        run ends early, the metrics that haven't started yet don't run.
         """
-        scorer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="oaeval-score")
+        scorer = _RunScorer()
         try:
             if self.config.parallel and self._executor is not None and len(items) > 1:
                 # Each item applies the timeout itself, so don't time it twice.
@@ -198,16 +224,14 @@ class Pipeline:
                 for item in items
             ]
         finally:
-            # Nothing is left to score after a full run. An aborted run drops
-            # the queued items and doesn't wait for the one being scored.
-            scorer.shutdown(wait=False, cancel_futures=True)
+            scorer.close()
 
     async def _evaluate_item(
         self,
         item: dict[str, Any],
         result: PipelineResult,
         cache_stats: _CacheStats | None = None,
-        scorer: ThreadPoolExecutor | None = None,
+        scorer: _RunScorer | None = None,
     ) -> EvaluationResult:
         """Evaluate a single dataset item end-to-end.
 
@@ -216,7 +240,7 @@ class Pipeline:
         failure is recorded in ``result.errors`` rather than aborting the run.
         Only going over ``config.timeout`` aborts it. The timeout covers
         retrieval and generation, not scoring or waiting to be scored.
-        ``scorer`` is the run's scoring thread.
+        ``scorer`` is the run's scoring thread and stop flag.
         """
         question = item.get("question", "")
         ground_truth = item.get("ground_truth")
@@ -241,7 +265,7 @@ class Pipeline:
                 metric_errors,
                 metric_methods,
                 metric_skipped,
-            ) = await _run_in_scorer(
+            ) = await self._run_in_scorer(
                 scorer,
                 functools.partial(
                     self._run_metrics,
@@ -299,7 +323,7 @@ class Pipeline:
                     "retrieval_error": retrieval_error,
                 },
             )
-        except _ItemTimeoutError:
+        except (_ItemTimeoutError, _ScoringStoppedError):
             raise
         except Exception as e:  # pragma: no cover - defensive boundary
             return self._failed_result(item, result, e)
@@ -581,6 +605,28 @@ class Pipeline:
             )
         return settings
 
+    async def _run_in_scorer(
+        self, scorer: _RunScorer | None, run_metrics: Callable[..., _T]
+    ) -> _T:
+        """Score one item in the scoring thread and return the outcome.
+
+        ``run_metrics`` sees the caller's context variables and is passed the
+        run's stop flag as ``stopped``. Without a ``scorer``, the event loop's
+        default thread pool is used and there is no flag.
+        """
+        context = contextvars.copy_context()
+
+        def score() -> _T:
+            # Waiting for another run happens here, not on the event loop.
+            with self._scoring_lock:
+                return context.run(
+                    run_metrics, stopped=scorer.stopped if scorer else None
+                )
+
+        return await asyncio.get_running_loop().run_in_executor(
+            scorer.pool if scorer else None, score
+        )
+
     def _run_metrics(
         self,
         item: dict[str, Any],
@@ -593,6 +639,7 @@ class Pipeline:
         provider: str | None = None,
         model: str | None = None,
         metrics: list[tuple[str, Any]] | None = None,
+        stopped: threading.Event | None = None,
     ) -> tuple[dict[str, float], dict[str, str], dict[str, str], dict[str, str]]:
         """Run every configured metric (or only ``metrics``) and collect scores.
 
@@ -603,6 +650,10 @@ class Pipeline:
         Returns:
             Scores, errors, scoring methods and skip reasons keyed by metric
             name.
+
+        Raises:
+            _ScoringStoppedError: If ``stopped`` was set before a metric
+                started. The item's partial scores are dropped.
         """
         scores: dict[str, float] = {}
         errors: dict[str, str] = {}
@@ -622,6 +673,11 @@ class Pipeline:
         }
 
         for name, metric in self._metrics if metrics is None else metrics:
+            if stopped is not None and stopped.is_set():
+                raise _ScoringStoppedError(
+                    message="Scoring stopped because the run ended",
+                    metric_name=name,
+                )
             try:
                 result = metric.evaluate(
                     question=item.get("question", ""),
@@ -800,19 +856,6 @@ class Pipeline:
             str(provider_name) if provider_name else None,
             str(model_name) if model_name else None,
         )
-
-
-async def _run_in_scorer(
-    scorer: ThreadPoolExecutor | None, score: Callable[[], _T]
-) -> _T:
-    """Run ``score`` in the scoring thread with the caller's context variables.
-
-    Without a ``scorer``, the event loop's default thread pool is used.
-    """
-    context = contextvars.copy_context()
-    return await asyncio.get_running_loop().run_in_executor(
-        scorer, functools.partial(context.run, score)
-    )
 
 
 def _is_being_cancelled() -> bool:
