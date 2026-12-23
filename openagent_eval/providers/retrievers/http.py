@@ -71,6 +71,26 @@ class HttpRetriever(Retriever):
     name: str = "http"
     description: str = "Generic HTTP/REST search retriever (httpx)"
 
+    #: Setting keys accepted via ``retriever.settings``. Used by the provider
+    #: factory to catch typos/unknown keys early. Note the constructor swallows
+    #: unknown kwargs via ``**_``, so without this a typo would pass silently.
+    SETTINGS_KEYS: frozenset[str] = frozenset(
+        {
+            "url",
+            "method",
+            "headers",
+            "query_field",
+            "k_field",
+            "content_path",
+            "id_path",
+            "score_path",
+            "metadata_path",
+            "results_path",
+            "score_mode",
+            "timeout",
+        }
+    )
+
     def __init__(
         self,
         url: str,

@@ -60,7 +60,7 @@ class JSONDatasetLoader(BaseDatasetLoader):
         self._validate_path(path)
 
         try:
-            raw_data = json.loads(path.read_text(encoding="utf-8"))
+            raw_data = json.loads(path.read_text(encoding="utf-8-sig"))
         except json.JSONDecodeError as e:
             raise InvalidDatasetError(
                 message=f"Invalid JSON in file: {e}",

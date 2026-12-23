@@ -22,6 +22,11 @@ class MockRetriever(Retriever):
     name: str = "mock"
     description: str = "Deterministic offline retriever for dry-run and testing"
 
+    #: Setting keys accepted via ``retriever.settings``. Used by the provider
+    #: factory to catch typos/unknown keys early. Note the constructor swallows
+    #: unknown kwargs via ``**_``, so without this a typo would pass silently.
+    SETTINGS_KEYS: frozenset[str] = frozenset({"collection_name"})
+
     def __init__(self, collection_name: str = "mock", **_: Any) -> None:
         """Initialize the mock retriever.
 

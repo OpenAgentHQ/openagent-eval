@@ -29,6 +29,21 @@ class ElasticsearchRetriever(Retriever):
     name: str = "elasticsearch"
     description: str = "Elasticsearch lexical/kNN retriever"
 
+    #: Setting keys accepted via ``retriever.settings``. Used by the provider
+    #: factory to catch typos/unknown keys early. Note the constructor swallows
+    #: unknown kwargs via ``**_``, so without this a typo would pass silently.
+    SETTINGS_KEYS: frozenset[str] = frozenset(
+        {
+            "index",
+            "embedder",
+            "hosts",
+            "api_key",
+            "vector_field",
+            "content_field",
+            "mode",
+        }
+    )
+
     def __init__(
         self,
         index: str,

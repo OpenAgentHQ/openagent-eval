@@ -155,7 +155,8 @@ def synth_command(
         to the console, or outputs JSON to standard output.
         Raises typer.Exit(code=2) if arguments are contradictory or invalid, or if LLM
         provider creation fails.
-        Raises typer.Exit(code=1) if the synthesis generation process fails.
+        Raises typer.Exit(code=1) if the synthesis generation process fails or
+        generates no test cases.
 
     Example:
         $ oaeval synth --corpus ./kb/ --count 20 --adversarial --output dataset.json
@@ -217,6 +218,13 @@ def synth_command(
             for key, value in e.details.items():
                 console.print(f"  [dim]{key}:[/dim] {value}")
         raise typer.Exit(code=1) from e
+
+    if not dataset.test_cases:
+        console.print(
+            "[red]Error:[/red] No test cases were generated. "
+            "See the warnings above for the cause."
+        )
+        raise typer.Exit(code=1)
 
     # Output results
     if output:

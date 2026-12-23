@@ -283,6 +283,57 @@ class TestSyntheticDataGenerator:
         assert TestCaseType.UNANSWERABLE in types
         assert TestCaseType.MISLEADING not in types
 
+    @pytest.mark.parametrize("from_corpus", [False, True])
+    async def test_only_requested_adversarial_types_are_generated(
+        self, tmp_path: Path, from_corpus: bool
+    ) -> None:
+        """The LLM is called once per chunk per requested adversarial type."""
+        mock_llm = _make_mock_llm(_standard_response(1))
+        gen = SyntheticDataGenerator(mock_llm, chunk_size=100, chunk_overlap=0)
+        text = "A" * 200  # two chunks
+        types = [
+            TestCaseType.UNANSWERABLE,
+            TestCaseType.STANDARD,
+            TestCaseType.UNANSWERABLE,
+            TestCaseType.MISLEADING,
+        ]
+
+        if from_corpus:
+            (tmp_path / "doc.txt").write_text(text, encoding="utf-8")
+            await gen.generate(
+                tmp_path, count=2, adversarial=True, adversarial_types=types
+            )
+        else:
+            await gen.generate_from_text(
+                text, count=2, adversarial=True, adversarial_types=types
+            )
+
+        prompts = [call.args[0] for call in mock_llm.generate.await_args_list]
+        assert len(prompts) == 6  # 2 standard + 2 chunks x 2 types
+        for name in ("UNANSWERABLE", "MISLEADING"):
+            assert sum(f" {name} questions" in p for p in prompts) == 2
+        for name in ("AMBIGUOUS", "MULTI-HOP", "COUNTERFACTUAL"):
+            assert not any(f" {name} questions" in p for p in prompts)
+
+    @pytest.mark.parametrize("from_corpus", [False, True])
+    async def test_empty_adversarial_types_generates_all_types(
+        self, tmp_path: Path, from_corpus: bool
+    ) -> None:
+        """An empty list means every type, like None."""
+        gen = SyntheticDataGenerator(_make_mock_llm(_standard_response(1)))
+
+        if from_corpus:
+            (tmp_path / "doc.txt").write_text("Some text.", encoding="utf-8")
+            result = await gen.generate(
+                tmp_path, count=1, adversarial=True, adversarial_types=[]
+            )
+        else:
+            result = await gen.generate_from_text(
+                "Some text.", count=1, adversarial=True, adversarial_types=[]
+            )
+
+        assert {case.test_type for case in result.test_cases} == set(TestCaseType)
+
     @pytest.mark.asyncio
     async def test_generate_from_corpus(self, tmp_path: Path) -> None:
         """Test generation from a corpus directory."""

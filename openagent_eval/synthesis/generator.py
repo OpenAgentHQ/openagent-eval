@@ -228,6 +228,7 @@ class SyntheticDataGenerator:
         chunks: list[tuple[str, int, str]],
         count_per_type: int,
         semaphore: asyncio.Semaphore,
+        test_types: list[TestCaseType] | None = None,
     ) -> list[TestCase]:
         """Generate adversarial test cases for a list of chunks.
 
@@ -235,6 +236,7 @@ class SyntheticDataGenerator:
             chunks: List of (source_document, chunk_index, chunk_text) tuples.
             count_per_type: Number of adversarial cases per type per chunk.
             semaphore: Bounds concurrent LLM calls.
+            test_types: Adversarial types to generate (None = all).
 
         Returns:
             List of generated adversarial TestCase instances.
@@ -251,6 +253,7 @@ class SyntheticDataGenerator:
                     count_per_type=count_per_type,
                     source_document=filename,
                     chunk_index=chunk_idx,
+                    test_types=test_types,
                 )
 
         tasks: list[asyncio.Task[list[TestCase]]] = []
@@ -286,7 +289,7 @@ class SyntheticDataGenerator:
             count: Total number of standard test cases to generate.
             adversarial: Whether to also generate adversarial test cases.
             adversarial_count_per_chunk: Number of adversarial cases per chunk per type.
-            adversarial_types: Specific adversarial types to generate (None = all types).
+            adversarial_types: Specific adversarial types to generate (None or empty = all types).
 
         Returns:
             SyntheticDataset with all generated test cases.
@@ -324,19 +327,12 @@ class SyntheticDataGenerator:
         # Generate adversarial test cases if requested
         if adversarial:
             adv_cases = await self._generate_adversarial_cases(
-                all_chunks, adversarial_count_per_chunk, semaphore
+                all_chunks,
+                adversarial_count_per_chunk,
+                semaphore,
+                adversarial_types or None,
             )
             all_test_cases.extend(adv_cases)
-
-        # Filter adversarial types if specified
-        if adversarial_types and adversarial:
-            type_values = {t.value for t in adversarial_types}
-            all_test_cases = [
-                tc
-                for tc in all_test_cases
-                if tc.test_type == TestCaseType.STANDARD
-                or tc.test_type.value in type_values
-            ]
 
         return SyntheticDataset(
             test_cases=all_test_cases,
@@ -368,7 +364,7 @@ class SyntheticDataGenerator:
             count: Number of standard test cases to generate.
             adversarial: Whether to also generate adversarial test cases.
             adversarial_count_per_type: Number of adversarial cases per type.
-            adversarial_types: Specific adversarial types to generate (None = all).
+            adversarial_types: Specific adversarial types to generate (None or empty = all types).
             source_name: Identifier for the source text.
 
         Returns:
@@ -396,18 +392,12 @@ class SyntheticDataGenerator:
 
         if adversarial:
             adv_cases = await self._generate_adversarial_cases(
-                chunk_tuples, adversarial_count_per_type, semaphore
+                chunk_tuples,
+                adversarial_count_per_type,
+                semaphore,
+                adversarial_types or None,
             )
             all_test_cases.extend(adv_cases)
-
-        if adversarial_types and adversarial:
-            type_values = {t.value for t in adversarial_types}
-            all_test_cases = [
-                tc
-                for tc in all_test_cases
-                if tc.test_type == TestCaseType.STANDARD
-                or tc.test_type.value in type_values
-            ]
 
         return SyntheticDataset(
             test_cases=all_test_cases,

@@ -38,7 +38,7 @@ class WordCountMetric(BaseMetric):
 
 ### Step 2: Implement the `evaluate()` Method
 
-The `evaluate()` method contains the logic used to calculate the metric score.
+The `evaluate()` method contains the logic used to calculate the metric score. It is called in a worker thread, so it can be slow. One engine (or pipeline) never calls two metrics at the same time, even when its runs overlap, so a metric doesn't need to be thread-safe. This doesn't cover an instance that you share between engines: make that one thread-safe or give each engine its own. If a run ends early, the metric in progress finishes in the background and the remaining metrics don't start.
 
 ```python
 def evaluate(self, **kwargs) -> MetricResult:

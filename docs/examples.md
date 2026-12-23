@@ -229,6 +229,8 @@ Memory/BM25/FAISS retrievers embed locally via an embedder:
 ```yaml title="config.yaml"
 retriever:
   provider: memory
+  settings:
+    documents_path: data/corpus.json
   embedder:
     provider: sentence_transformers
     model: all-MiniLM-L6-v2

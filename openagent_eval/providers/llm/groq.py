@@ -38,8 +38,8 @@ class Groq(LLMProvider):
     """Groq LLM provider adapter.
 
     Provides access to high-performance LLM inference through Groq's API.
-    Groq offers fast inference for various models including Llama, Mixtral,
-    and Gemma models.
+    Groq offers fast inference for open-weight models such as GPT-OSS
+    and Qwen.
 
     This adapter implements the LLMProvider interface and handles:
     - API key authentication via constructor or environment variable
@@ -64,7 +64,7 @@ class Groq(LLMProvider):
         async def main():
             provider = Groq(
                 api_key="your-api-key",
-                model="llama-3.3-70b-versatile",
+                model="openai/gpt-oss-120b",
                 temperature=0.7,
                 max_tokens=1000,
             )
@@ -86,7 +86,7 @@ class Groq(LLMProvider):
         self,
         config: Any | None = None,
         api_key: str | None = None,
-        model: str = "llama-3.3-70b-versatile",
+        model: str = "openai/gpt-oss-120b",
         temperature: float = 0.0,
         max_tokens: int | None = None,
         **_: Any,
@@ -98,7 +98,7 @@ class Groq(LLMProvider):
             api_key: Groq API key. If not provided, falls back to
                 GROQ_API_KEY environment variable.
             model: Model identifier for generation. Defaults to
-                "llama-3.3-70b-versatile".
+                "openai/gpt-oss-120b".
             temperature: Temperature for generation (0.0-2.0). Defaults to 0.0.
             max_tokens: Maximum tokens to generate. Defaults to None (model default).
 

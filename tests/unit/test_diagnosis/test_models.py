@@ -18,12 +18,13 @@ from openagent_eval.diagnosis.models import (
 class TestFailureMode:
     """Tests for FailureMode enum."""
 
-    def test_has_fourteen_modes(self) -> None:
-        """FailureMode has 8 RAG modes and 6 agent trajectory modes."""
-        assert len(FailureMode) == 14
+    def test_has_fifteen_modes(self) -> None:
+        """FailureMode has 9 RAG modes and 6 agent trajectory modes."""
+        assert len(FailureMode) == 15
 
     def test_string_values(self) -> None:
         """FailureMode values should be descriptive strings."""
+        assert FailureMode.RETRIEVAL_ERROR.value == "retrieval_error"
         assert FailureMode.EMPTY_RETRIEVAL.value == "empty_retrieval"
         assert FailureMode.HALLUCINATION.value == "hallucination"
         assert FailureMode.CHUNKING_SPLIT_INFO_LOST.value == "chunking_split_info_lost"

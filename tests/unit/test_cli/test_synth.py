@@ -300,3 +300,78 @@ def test_synth_output_writes_dataset_file(fake_generator: dict, tmp_path: Path) 
     payload = json.loads(out_path.read_text(encoding="utf-8"))
     assert payload["total_count"] == 1
     assert payload["test_cases"][0]["question"] == "What is RAG?"
+
+
+@pytest.mark.parametrize("output_format", ["huggingface", "json", "jsonl"])
+def test_synth_with_no_test_cases_fails_and_keeps_the_output_file(
+    fake_generator: dict, tmp_path: Path, output_format: str
+) -> None:
+    """Generating nothing is exit 1 and leaves the output file as it was."""
+    fake_generator["dataset"] = SyntheticDataset(test_cases=[])
+    existing = tmp_path / "existing.json"
+    existing.write_text("keep me", encoding="utf-8")
+    missing = tmp_path / "nested" / "dataset.json"
+
+    for out_path in (existing, missing):
+        result = runner.invoke(
+            app,
+            [
+                "synth",
+                "--llm-provider",
+                "mock",
+                "--corpus",
+                "kb/",
+                "--output",
+                str(out_path),
+                "--format",
+                output_format,
+            ],
+        )
+        assert result.exit_code == 1, result.output
+        output = " ".join(strip_ansi(result.output).split())
+        assert "No test cases were generated" in output
+        assert "warnings above" in output
+
+    assert existing.read_text(encoding="utf-8") == "keep me"
+    assert not missing.parent.exists()
+
+
+@pytest.mark.parametrize("global_flags", [[], ["--json"]])
+def test_synth_with_no_test_cases_prints_no_dataset(
+    fake_generator: dict, global_flags: list[str]
+) -> None:
+    """Neither the summary nor the JSON dataset is printed when nothing is made."""
+    fake_generator["dataset"] = SyntheticDataset(test_cases=[])
+
+    result = runner.invoke(
+        app, [*global_flags, "synth", "--llm-provider", "mock", "--corpus", "kb/"]
+    )
+
+    assert result.exit_code == 1
+    assert "test_cases" not in result.output
+    assert "Synthesis Complete" not in result.output
+
+
+def test_synth_with_partial_results_saves_them(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Failed LLM calls don't fail the command when some cases were generated."""
+
+    async def generate(prompt: str) -> str:
+        if " UNANSWERABLE questions" not in prompt:
+            raise RuntimeError("model unavailable")
+        return json.dumps([{"question": "Who is the CTO?", "answer": ""}])
+
+    monkeypatch.setattr(
+        "openagent_eval.cli.commands.synth._create_provider",
+        lambda *_: SimpleNamespace(generate=generate),
+    )
+    out_path = tmp_path / "dataset.json"
+
+    result = runner.invoke(
+        app,
+        ["synth", "--text", "Some text.", "--adversarial", "--output", str(out_path)],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert len(json.loads(out_path.read_text(encoding="utf-8"))["data"]) == 1

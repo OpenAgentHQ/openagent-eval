@@ -52,9 +52,9 @@ MODEL_OPTIONS = {
         ("gemini-2.0-flash", "Gemini 2.0 Flash (latest)"),
     ],
     "groq": [
-        ("llama-3.1-70b-versatile", "Llama 3.1 70B (recommended)"),
-        ("llama-3.1-8b-instant", "Llama 3.1 8B (fast)"),
-        ("mixtral-8x7b-32768", "Mixtral 8x7B"),
+        ("openai/gpt-oss-120b", "GPT-OSS 120B (recommended)"),
+        ("openai/gpt-oss-20b", "GPT-OSS 20B (fast)"),
+        ("qwen/qwen3.8-27b", "Qwen 3.8 27B (preview)"),
     ],
     "openrouter": [
         ("openai/gpt-4o", "GPT-4o via OpenRouter"),

@@ -36,7 +36,7 @@ def _run_coroutine_blocking(coro: Any) -> Any:
     Works whether or not an asyncio event loop is already running. This mirrors
     the pattern in ``openagent_eval.cicd.plugin``: if there is no running loop
     we drive the coroutine directly with ``asyncio.run``; if we are already
-    inside a running loop (e.g. the async evaluation pipeline), running the
+    inside a running loop (e.g. ``evaluate`` called from async code), running the
     coroutine on that same loop would raise ``RuntimeError`` (or deadlock via
     ``run_coroutine_threadsafe``), so we execute it in a separate thread that
     owns its own fresh event loop.
@@ -185,7 +185,7 @@ class LLMJudgeMetric(BaseMetric):
             raw_response: Any = self._provider.generate(prompt)
             # Handle both sync and async providers. When ``generate`` is a
             # coroutine we must drive it to completion even if we are already
-            # inside a running event loop (the async evaluation pipeline).
+            # inside a running event loop (``evaluate`` called from async code).
             if inspect.iscoroutine(raw_response):
                 raw_response = _run_coroutine_blocking(raw_response)
             score = self._parse_score(raw_response)

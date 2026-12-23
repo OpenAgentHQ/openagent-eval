@@ -9,6 +9,7 @@ executor and summary as the single-turn RAG ``Pipeline``. See
 from __future__ import annotations
 
 import asyncio
+import functools
 import inspect
 import json
 import time
@@ -19,7 +20,13 @@ from openagent_eval.core.pipeline import (
     Pipeline,
     PipelineResult,
     _CacheStats,
+    _cancel_requests,
     _estimate_item_cost_usd,
+    _is_being_cancelled,
+    _ItemTimeoutError,
+    _raise_if_cancelled,
+    _RunScorer,
+    _ScoringStoppedError,
 )
 from openagent_eval.exceptions import ConfigurationError
 from openagent_eval.providers.models import TokenUsage
@@ -81,8 +88,14 @@ class AgentPipeline(Pipeline):
         item: dict[str, Any],
         result: PipelineResult,
         cache_stats: _CacheStats | None = None,
+        scorer: _RunScorer | None = None,
     ) -> EvaluationResult:
-        """Run the agent on one task and score its trajectory."""
+        """Run the agent on one task and score its trajectory.
+
+        ``config.timeout`` covers the agent's steps and tools, not scoring
+        or waiting to be scored. ``scorer`` is the run's scoring thread
+        and stop flag.
+        """
         del cache_stats  # agent steps are never cached
         trajectory: list[AgentStep] = []
         try:
@@ -90,8 +103,12 @@ class AgentPipeline(Pipeline):
                 question=item.get("question", ""),
                 metadata=dict(item.get("metadata") or {}),
             )
-            stop_reason = await self._run_steps(task, trajectory)
-            return self._score_trajectory(item, trajectory, stop_reason)
+            stop_reason = await self._with_item_timeout(
+                self._run_steps(task, trajectory)
+            )
+            return await self._score_trajectory(item, trajectory, stop_reason, scorer)
+        except (_ItemTimeoutError, _ScoringStoppedError):
+            raise
         except Exception as e:
             failed = self._failed_result(item, result, e)
             # Keep what the agent did before it failed, for debugging.
@@ -128,9 +145,11 @@ class AgentPipeline(Pipeline):
 
         Steps already taken stay in ``trajectory`` if a step raises.
         """
+        cancels = _cancel_requests()
         for _ in range(self.max_steps):
             start = time.perf_counter()
             step = await self._agent.step(task, tuple(trajectory))
+            _raise_if_cancelled(since=cancels)
             if not isinstance(step, AgentStep):
                 raise TypeError(
                     f"Agent {getattr(self._agent, 'name', '?')!r} returned "
@@ -144,6 +163,7 @@ class AgentPipeline(Pipeline):
                 trajectory.append(step)
                 return STOP_ANSWER
             trajectory.append(await self._run_tool(step))
+            _raise_if_cancelled(since=cancels)
         return STOP_MAX_STEPS
 
     async def _run_tool(self, step: AgentStep) -> AgentStep:
@@ -171,11 +191,17 @@ class AgentPipeline(Pipeline):
             if inspect.isawaitable(output):
                 output = await output
         except Exception as e:
+            if _is_being_cancelled():
+                raise
             return step.model_copy(update={"tool_error": f"{type(e).__name__}: {e}"})
         return step.model_copy(update={"tool_output": _jsonable(output)})
 
-    def _score_trajectory(
-        self, item: dict[str, Any], trajectory: list[AgentStep], stop_reason: str
+    async def _score_trajectory(
+        self,
+        item: dict[str, Any],
+        trajectory: list[AgentStep],
+        stop_reason: str,
+        scorer: _RunScorer | None,
     ) -> EvaluationResult:
         answer = (trajectory[-1].answer or "") if trajectory else ""
         actual_calls = [
@@ -193,15 +219,19 @@ class AgentPipeline(Pipeline):
             total_tokens=prompt_tokens + completion_tokens,
         )
         context_metrics = self._context_metric_names()
-        metrics, errors, methods, skipped = self._run_metrics(
-            {**item, "actual_tool_calls": actual_calls},
-            answer,
-            [],
-            latency_ms,
-            usage,
-            provider=self._provider,
-            model=self._model,
-            metrics=[(n, m) for n, m in self._metrics if n not in context_metrics],
+        metrics, errors, methods, skipped = await self._run_in_scorer(
+            scorer,
+            functools.partial(
+                self._run_metrics,
+                {**item, "actual_tool_calls": actual_calls},
+                answer,
+                [],
+                latency_ms,
+                usage,
+                provider=self._provider,
+                model=self._model,
+                metrics=[(n, m) for n, m in self._metrics if n not in context_metrics],
+            ),
         )
         skipped.update(
             {

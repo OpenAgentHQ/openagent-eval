@@ -19,6 +19,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _QUESTION_FIELDS = ("question", "query", "input", "prompt")
+# How the `datasets` library words a split that doesn't exist.
+_MISSING_SPLIT_ERRORS = ("Unknown split", "Bad split")
 
 
 class HFDatasetLoader(BaseDatasetLoader):
@@ -42,6 +44,14 @@ class HFDatasetLoader(BaseDatasetLoader):
     The `load()` method prefers existing local paths and otherwise uses the Hub.
     """
 
+    def __init__(self, split: str | None = None) -> None:
+        """Initialize the loader.
+
+        Args:
+            split: Split that `load()` reads. None means "train".
+        """
+        self.split = split
+
     def load(self, path: Path) -> Dataset:
         """Load a dataset from a local HuggingFace dataset directory or hub.
 
@@ -57,36 +67,73 @@ class HFDatasetLoader(BaseDatasetLoader):
         Raises:
             DatasetNotFoundError: If the local directory does not exist and the
                 path is not a valid hub identifier.
-            InvalidDatasetError: If the dataset format is invalid.
+            InvalidDatasetError: If the dataset format is invalid or the split
+                doesn't exist.
             DatasetValidationError: If the data fails validation.
         """
         # A path that exists locally is a dataset directory on disk.
         if path.exists():
-            try:
-                from datasets import load_from_disk
-            except ImportError as e:
-                raise InvalidDatasetError(
-                    message=(
-                        "The 'datasets' package is required for HuggingFace dataset loading. "
-                        "Install it with: pip install openagent-eval[datasets]"
-                    ),
-                    dataset_path=str(path),
-                    data_format="hf",
-                ) from e
-
-            try:
-                hf_dataset = load_from_disk(str(path))
-            except Exception as e:
-                raise InvalidDatasetError(
-                    message=f"Failed to load HuggingFace dataset: {e}",
-                    dataset_path=str(path),
-                    data_format="hf",
-                ) from e
-
-            return self._parse_hf_dataset(hf_dataset, path)
+            return self._load_local(path)
 
         # Otherwise treat the path as a HuggingFace Hub dataset name.
-        return self.load_from_hub(path.as_posix())
+        return self.load_from_hub(path.as_posix(), split=self.split or "train")
+
+    def _load_local(self, path: Path) -> Dataset:
+        """Load a dataset directory written by `save_to_disk`."""
+        try:
+            from datasets import load_from_disk
+        except ImportError as e:
+            raise InvalidDatasetError(
+                message=(
+                    "The 'datasets' package is required for HuggingFace dataset loading. "
+                    "Install it with: pip install openagent-eval[datasets]"
+                ),
+                dataset_path=str(path),
+                data_format="hf",
+            ) from e
+
+        try:
+            hf_dataset = load_from_disk(str(path))
+        except Exception as e:
+            raise InvalidDatasetError(
+                message=f"Failed to load HuggingFace dataset: {e}",
+                dataset_path=str(path),
+                data_format="hf",
+            ) from e
+
+        return self._parse_hf_dataset(self._select_split(hf_dataset, path), path)
+
+    def _select_split(self, hf_dataset: Any, path: Path) -> Any:
+        """Pick the configured split of a saved dataset.
+
+        Raises:
+            InvalidDatasetError: If the split doesn't exist, or a split is set
+                and the dataset was saved without splits.
+        """
+        # A DatasetDict (saved with splits) subclasses dict.
+        if not isinstance(hf_dataset, dict):
+            if self.split is None:
+                return hf_dataset
+            raise InvalidDatasetError(
+                message=(
+                    f"Cannot load split '{self.split}': the saved dataset has no "
+                    "splits. Remove dataset.split from the config."
+                ),
+                dataset_path=str(path),
+                data_format="hf",
+            )
+
+        split = self.split or "train"
+        if split not in hf_dataset:
+            raise InvalidDatasetError(
+                message=(
+                    f"Split '{split}' not found. Available splits: "
+                    f"{', '.join(hf_dataset)}. Set dataset.split to one of them."
+                ),
+                dataset_path=str(path),
+                data_format="hf",
+            )
+        return hf_dataset[split]
 
     def validate(self, data: Any) -> bool:
         """Validate that the data conforms to the expected schema.
@@ -168,10 +215,10 @@ class HFDatasetLoader(BaseDatasetLoader):
         try:
             hf_dataset = load_dataset(dataset_name, split=split, **kwargs)
         except Exception as e:
-            raise InvalidDatasetError(
-                message=f"Failed to load dataset '{dataset_name}': {e}",
-                data_format="hf",
-            ) from e
+            message = f"Failed to load dataset '{dataset_name}': {e}"
+            if any(marker in str(e) for marker in _MISSING_SPLIT_ERRORS):
+                message += " Set dataset.split to one of the available splits."
+            raise InvalidDatasetError(message=message, data_format="hf") from e
 
         # Convert to list and apply limit
         data = [dict(item) for item in hf_dataset]

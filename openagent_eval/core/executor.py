@@ -92,11 +92,15 @@ class Executor:
         """Return the configured rate limiter for ``provider``, if any."""
         return self._rate_limiters.get(provider)
 
-    async def gather(self, coroutines: list[Any]) -> list[Any]:
+    async def gather(
+        self, coroutines: list[Any], *, apply_timeout: bool = True
+    ) -> list[Any]:
         """Run coroutines concurrently with the configured concurrency limit.
 
         Args:
             coroutines: List of coroutine objects to execute.
+            apply_timeout: Whether to limit each coroutine to ``timeout``.
+                Pass ``False`` when the coroutines time themselves.
 
         Returns:
             List of results in the same order as ``coroutines``.
@@ -108,6 +112,8 @@ class Executor:
 
         async def _run(coro: Any) -> Any:
             async with self._semaphore:
+                if not apply_timeout:
+                    return await coro
                 try:
                     return await asyncio.wait_for(coro, timeout=self.timeout)
                 except TimeoutError:

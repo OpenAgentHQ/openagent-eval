@@ -168,6 +168,8 @@ oaeval benchmark submit latest --task general_qa    # confirm, then open the iss
 
 Attribute each failed item in a saved report to the component that caused it: retrieval, generation or chunking for RAG items. For items with tool-call traces (`expected_tool_calls` and `actual_tool_calls`, or the trajectory saved by `pipeline: agent`), it compares the calls step by step and names the first step that went wrong: a wrong tool, wrong arguments, a missing or extra call, a tool error, or the step limit. Those failures are blamed on `tool_call`.
 
+If the retriever failed on an item, it gets a `retrieval_error` failure and retrieval is the primary blame. The contexts in that item come from the dataset, so the other retrieval checks and the chunking checks are skipped. The answer is still checked. The report shows the reason of the first `retrieval_error`; `--verbose` shows it for each failure. A wrong tool call stays the primary blame.
+
 ```bash
 oaeval diagnose reports/<report-id>.json
 oaeval diagnose reports/<report-id>.json --verbose     # each failure with its step
@@ -179,6 +181,17 @@ oaeval diagnose reports/<report-id>.json --threshold 0.5
 | `--output`, `-o` | `terminal` (default) or `json` |
 | `--threshold`, `-t` | Minimum confidence for a failure to be reported (default `0.3`) |
 | `--verbose`, `-v` | Show each failure, its step and its reason |
+
+## `oaeval synth`
+
+Generate test cases from a corpus (`--corpus`) or from inline text (`--text`). `--adversarial` adds adversarial cases. By default it generates all five types: `unanswerable`, `ambiguous`, `misleading`, `multi_hop` and `counterfactual`. `--types` limits them, and the LLM is only called for the types you list.
+
+```bash
+oaeval synth --corpus ./docs --count 20 --output dataset.json
+oaeval synth --corpus ./docs --adversarial --types unanswerable,misleading
+```
+
+If no test case is generated, for example because every LLM call failed, the command exits with code 1 and writes nothing. An existing output file is left as it is. The warnings logged above the error give the cause. If only some calls fail, the cases that were generated are saved and the command exits with code 0. The SDK returns an empty dataset instead of raising. The `mock` LLM provider doesn't return questions, so with it this command generates nothing.
 
 ## `oaeval list`
 

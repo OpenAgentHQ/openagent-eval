@@ -17,6 +17,7 @@ from openagent_eval.diagnosis.models import (
     ComponentScores,
     DiagnosisReport,
     FailureInstance,
+    FailureMode,
 )
 from openagent_eval.diagnosis.trajectory import (
     TrajectoryBlame,
@@ -67,6 +68,14 @@ _RECOMMENDATIONS: dict[BlameTarget, list[str]] = {
         "Check individual metric scores for anomalies.",
         "Review the full evaluation report for patterns.",
     ],
+}
+
+
+# Advice for one failure mode, listed before the advice for its component.
+_MODE_RECOMMENDATIONS: dict[FailureMode, str] = {
+    FailureMode.RETRIEVAL_ERROR: (
+        "Check that the retriever is configured correctly and reachable."
+    ),
 }
 
 
@@ -145,7 +154,7 @@ class DiagnosisAnalyzer:
                 metadata = None
 
             # Run chunking analysis
-            if scores.context_count > 0:
+            if scores.context_count > 0 and scores.retrieval_error is None:
                 chunking_issues = self._chunking_analyzer.analyze(
                     question,
                     contexts,
@@ -260,6 +269,7 @@ class DiagnosisAnalyzer:
             context_lengths=[len(c) for c in contexts],
             answer_length=len(str(item.get("answer", ""))),
             latency_ms=_finite_number(metadata.get("latency_ms")),
+            retrieval_error=_message(metadata.get("retrieval_error")),
         )
 
     def _extract_validated_contexts(
@@ -284,7 +294,12 @@ class DiagnosisAnalyzer:
         if not blame_counts:
             return ["No significant failures detected. System appears healthy."]
 
-        recommendations: list[str] = []
+        recommendations = [
+            f"[{BlameTarget.RETRIEVAL.value.upper()}] "
+            f"({failure_counts[mode.value]} failures) {advice}"
+            for mode, advice in _MODE_RECOMMENDATIONS.items()
+            if mode.value in failure_counts
+        ][: self._max_recommendations]
 
         # Sort blame targets by frequency
         sorted_blame = sorted(blame_counts.items(), key=lambda x: x[1], reverse=True)
@@ -306,6 +321,11 @@ class DiagnosisAnalyzer:
                 break
 
         return recommendations
+
+
+def _message(value: object) -> str | None:
+    """A saved error message, or None if there isn't one."""
+    return value if isinstance(value, str) and value else None
 
 
 def _finite_number(value: object) -> float | None:

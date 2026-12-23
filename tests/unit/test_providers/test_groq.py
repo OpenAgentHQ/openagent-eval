@@ -10,11 +10,13 @@ import pytest
 # Check groq before provider imports so SDK-free installs skip at collection.
 groq = pytest.importorskip("groq", reason="groq not installed")
 
+from openagent_eval.cli.commands.init import MODEL_OPTIONS  # noqa: E402
 from openagent_eval.exceptions.provider import (  # noqa: E402
     ProviderConnectionError,
     ProviderExecutionError,
 )
 from openagent_eval.providers.llm.groq import Groq  # noqa: E402
+from openagent_eval.providers.pricing import get_model_pricing  # noqa: E402
 
 
 def _make_httpx_response(status_code: int = 200, text: str = "") -> httpx.Response:
@@ -62,7 +64,7 @@ class TestGroqInit:
         """Provider initializes with explicit API key."""
         provider = Groq(api_key="gsk_test-key-12345")
         assert provider.name == "groq"
-        assert provider.model == "llama-3.3-70b-versatile"
+        assert provider.model == "openai/gpt-oss-120b"
         assert provider.temperature == 0.0
 
     def test_init_from_env_var(self, mock_groq_env, mock_groq_client):
@@ -269,7 +271,7 @@ class TestGroqGenerateWithUsage:
         result = await provider_with_key.generate_with_usage("Test prompt")
 
         assert result.content == "Groq response"
-        assert result.model == "llama-3.3-70b-versatile"
+        assert result.model == "openai/gpt-oss-120b"
         assert result.provider == "groq"
         assert result.usage.total_tokens == 30
         assert result.latency_ms >= 0.0
@@ -340,3 +342,28 @@ class TestGroqTokenCount:
         with patch.dict(sys.modules, {"tiktoken": None}):
             count = await provider_with_key.get_token_count("Hello world test")
         assert count == 3  # Three words
+
+
+# ---------------------------------------------------------------------------
+# Current models: init choices and prices
+# ---------------------------------------------------------------------------
+GROQ_PRICES_PER_1M = {
+    "openai/gpt-oss-120b": (0.33, 0.71),
+    "openai/gpt-oss-20b": (0.17, 0.36),
+    "qwen/qwen3.8-27b": (0.80, 4.00),
+}
+
+
+def test_init_offers_current_models_in_order():
+    """`oaeval init` offers only models Groq still serves to all accounts."""
+    assert [model for model, _ in MODEL_OPTIONS["groq"]] == list(GROQ_PRICES_PER_1M)
+
+
+@pytest.mark.parametrize(("model", "prices"), GROQ_PRICES_PER_1M.items())
+def test_current_models_are_priced(model: str, prices: tuple[float, float]):
+    """Each offered model has a price, so cost estimates are not skipped."""
+    pricing = get_model_pricing("groq", model)
+    assert pricing is not None
+    assert pricing.to_per_1m() == pytest.approx(
+        {"input": prices[0], "output": prices[1]}
+    )

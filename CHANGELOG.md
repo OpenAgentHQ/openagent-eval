@@ -12,6 +12,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Add a legal benchmark in `examples/legal-benchmark/`: 124 questions over 756 passages from 25 real contracts, built from the expert-labelled CUAD dataset (CC BY 4.0). It comes with the script that rebuilds it, an offline `oaeval run` config, and a script that compares random, BM25 and embedding retrieval. (@himanshu231204)
 
+### Fixed
+
+- The FAISS retriever now loads `documents_path` and accepts `metric: cosine`, and an unknown metric is an error. With `index_path` it returns document text instead of empty content; it now requires `documents` or `documents_path`, and their count must match the index. (#460) (@himanshu231204)
+- Every built-in retriever now warns about a misspelled or unknown setting, and `k` is always accepted. `bm25`, `memory` and `faiss` with no documents are now reported as retrieval failures instead of silently scoring 0. (#460) (@himanshu231204)
+- `timeout` now applies to every item, also with `parallel: false` or a single item, where it was ignored. It covers retrieval and generation (or the agent's steps and tools) but not scoring. An item that goes over it still stops the run. The separate `oaeval test --timeout` covers evaluating all items, including scoring, but not loading the dataset or creating the providers and metrics. After it expires, the process exits only once a metric that is already running finishes. (#460) (@himanshu231204)
+- Slow metrics no longer inflate the reported latency of other items in parallel runs, or make them hit `timeout`. Scoring now runs in its own thread, still one item at a time. (#460) (@himanshu231204)
+- The Groq provider and `oaeval init` now use models that Groq still serves to all accounts. The default is `openai/gpt-oss-120b`, with prices for the new models. The Llama models are limited to Groq enterprise accounts. (#460) (@himanshu231204)
+- CSV, JSON and JSONL datasets that start with a byte-order mark, as Excel and some Windows editors save them, now load instead of failing. (#460) (@himanshu231204)
+- Hugging Face datasets can now load a split other than `train` with the new `dataset.split` setting. A local dataset saved with splits now loads instead of failing. (#460) (@himanshu231204)
+- `oaeval diagnose` now blames retrieval when the retriever failed, with a new `retrieval_error` failure mode and the reason it failed, instead of reporting the run as healthy. (#460) (@himanshu231204)
+- `oaeval synth --types` now calls the LLM only for the adversarial types you list. Before, it generated all five and threw the others away. (#460) (@himanshu231204)
+- `oaeval synth` now exits with code 1 when it generates no test cases, for example when every LLM call fails. It no longer reports success or overwrites an existing output file with an empty dataset. (#460) (@himanshu231204)
+
 ---
 
 ## [1.0.0] - 2026-12-23

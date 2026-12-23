@@ -120,6 +120,16 @@ MODEL_PRICING: dict[tuple[str, str], ModelPricing] = {
         prompt_per_1k=0.000075, completion_per_1k=0.0003
     ),
     # Groq (USD per 1K tokens)
+    ("groq", "openai/gpt-oss-120b"): ModelPricing(
+        prompt_per_1k=0.00033, completion_per_1k=0.00071
+    ),
+    ("groq", "openai/gpt-oss-20b"): ModelPricing(
+        prompt_per_1k=0.00017, completion_per_1k=0.00036
+    ),
+    ("groq", "qwen/qwen3.8-27b"): ModelPricing(
+        prompt_per_1k=0.0008, completion_per_1k=0.004
+    ),
+    # Retired or enterprise-only models, kept so old reports still price
     ("groq", "llama-3.3-70b-versatile"): ModelPricing(
         prompt_per_1k=0.00059, completion_per_1k=0.00079
     ),

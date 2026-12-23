@@ -22,7 +22,7 @@ minimal `config.yaml` snippet you can use.
 | [OpenAI](#openai) | `OPENAI_API_KEY` | Yes | `gpt-4o` | `openagent_eval/providers/llm/openai.py:114`, `:120` |
 | [Anthropic](#anthropic) | `ANTHROPIC_API_KEY` | Yes | `claude-sonnet-5-5` | `openagent_eval/providers/llm/anthropic.py:121` |
 | [Gemini](#gemini) | `GEMINI_API_KEY` | Yes | `gemini-2.5-flash` | `openagent_eval/providers/llm/gemini.py:128` |
-| [Groq](#groq) | `GROQ_API_KEY` | Yes | `llama-3.3-70b-versatile` | `openagent_eval/providers/llm/groq.py:113`, `:120` |
+| [Groq](#groq) | `GROQ_API_KEY` | Yes | `openai/gpt-oss-120b` | `openagent_eval/providers/llm/groq.py:119`, `:134` |
 | [OpenRouter](#openrouter) | `OPENROUTER_API_KEY` | Yes | `openai/gpt-4o-mini` | `openagent_eval/providers/llm/openrouter.py:117` |
 | [Ollama](#ollama) | — | No | `llama3.2` | No key is read |
 | [Mock](#mock) | — | No | `mock-model` | No key is read |
@@ -92,15 +92,15 @@ llm:
 ### Groq
 
 - **Environment variable:** `GROQ_API_KEY`
-- **Read in code:** `openagent_eval/providers/llm/groq.py:113` and `:120`
-- **Default model:** `llama-3.3-70b-versatile` (`openagent_eval/providers/llm/groq.py:83`)
+- **Read in code:** `openagent_eval/providers/llm/groq.py:119` and `:134`
+- **Default model:** `openai/gpt-oss-120b` (`openagent_eval/providers/llm/groq.py:89`)
 - **Get a key:** [Groq Console](https://console.groq.com/keys)
 - **Install:** `pip install "openagent-eval[providers]"`
 
 ```yaml title="config.yaml"
 llm:
   provider: groq
-  model: llama-3.3-70b-versatile
+  model: openai/gpt-oss-120b
   temperature: 0.0
 ```
 
