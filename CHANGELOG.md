@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The retry tests now pass with current Anthropic SDK releases, which use `httpx2`. The provider itself already worked with them. (#460) (@himanshu231204)
 - The `elasticsearch` extra now installs `aiohttp`, which the retriever needs. Every query used to fail without it. (#460) (@himanshu231204)
 - The `pgvector` retriever now works on Windows, where every query used to fail because of the default event loop. (#460) (@himanshu231204)
+- The `elasticsearch`, `pgvector` and `weaviate` retrievers now read the environment variables their docs describe: `ELASTICSEARCH_HOSTS`, `ELASTICSEARCH_API_KEY`, `DATABASE_URL`, `WEAVIATE_URL` and `WEAVIATE_API_KEY`. Settings in the config still win. The Qdrant docs now say that `url: null` connects to `http://localhost:6333`. (#460) (@himanshu231204)
 
 ---
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import os
 import threading
 from typing import TYPE_CHECKING, Any
 
@@ -63,7 +64,7 @@ class PGVectorRetriever(Retriever):
             )
         self._table = table
         self._embedder = embedder
-        self._dsn = dsn
+        self._dsn = dsn or os.environ.get("DATABASE_URL")
         self._content_column = content_column
         self._embedding_column = embedding_column
         self._metric = metric

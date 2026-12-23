@@ -9,6 +9,7 @@ query locally instead. Scores come from Weaviate ``certainty`` (already in
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
@@ -54,6 +55,8 @@ class WeaviateRetriever(Retriever):
             url: Weaviate REST URL (omit to read ``WEAVIATE_URL`` env).
             api_key: Weaviate API key (omit to read ``WEAVIATE_API_KEY`` env).
         """
+        url = url or os.environ.get("WEAVIATE_URL")
+        api_key = api_key or os.environ.get("WEAVIATE_API_KEY")
         self._collection = collection
         self._embedder = embedder
 
@@ -99,7 +102,10 @@ class WeaviateRetriever(Retriever):
         """Return the API key that Weaviate Cloud requires, or raise."""
         if not api_key:
             raise ProviderConnectionError(
-                message="Weaviate Cloud requires an api_key in retriever.settings",
+                message=(
+                    "Weaviate Cloud requires an api_key in retriever.settings "
+                    "or the WEAVIATE_API_KEY environment variable"
+                ),
                 provider_name=self.name,
             )
         return api_key

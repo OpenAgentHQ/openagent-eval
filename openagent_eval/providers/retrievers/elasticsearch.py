@@ -9,6 +9,7 @@ vector.
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING, Any
 
 from openagent_eval.exceptions.provider import (
@@ -21,6 +22,12 @@ from openagent_eval.providers.retrievers._scoring import minmax_normalize
 
 if TYPE_CHECKING:
     from openagent_eval.providers.embedders.base import Embedder
+
+
+def _hosts_from_env() -> list[str] | None:
+    """Return the comma-separated ``ELASTICSEARCH_HOSTS``, or None if unset."""
+    value = os.environ.get("ELASTICSEARCH_HOSTS", "")
+    return [host.strip() for host in value.split(",") if host.strip()] or None
 
 
 class ElasticsearchRetriever(Retriever):
@@ -86,7 +93,10 @@ class ElasticsearchRetriever(Retriever):
             ) from exc
 
         try:
-            self._client = AsyncElasticsearch(hosts=hosts, api_key=api_key)
+            self._client = AsyncElasticsearch(
+                hosts=hosts or _hosts_from_env(),
+                api_key=api_key or os.environ.get("ELASTICSEARCH_API_KEY"),
+            )
         except Exception as exc:
             raise ProviderConnectionError(
                 message=f"Failed to connect to Elasticsearch: {exc}",

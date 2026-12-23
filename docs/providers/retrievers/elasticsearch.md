@@ -14,13 +14,13 @@ baseline; kNN mode adds semantic search with an embedder.
 - A running Elasticsearch cluster
 - Install the client:
   ```bash
-  pip install elasticsearch
+  pip install "openagent-eval[elasticsearch]"
   ```
 
 ## Step 1 — Install
 
 ```bash
-pip install elasticsearch
+pip install "openagent-eval[elasticsearch]"
 ```
 
 ## Step 2 — Configure
@@ -109,7 +109,7 @@ print(report.summary["metrics_summary"])
   the `hosts` URL is correct.
 - **Missing embedder in kNN mode** — Add a `retriever.embedder` block.
 - **`ImportError: elasticsearch`** — Install with
-  `pip install elasticsearch`.
+  `pip install "openagent-eval[elasticsearch]"`.
 - **Scores seem odd** — Lexical scores are min-max normalized; kNN scores
   come from the embedder cosine similarity.
 
