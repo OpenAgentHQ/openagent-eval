@@ -32,6 +32,7 @@ OpenAgent Eval is designed to evolve over time. This roadmap outlines planned fe
 - ✅ Embedder abstraction (Sentence Transformers, Mock)
 - ✅ PDF dataset loader
 - ✅ Generic LLM-as-Judge for custom criteria
+- ✅ Agent pipeline (`pipeline: agent`) with tool-call correctness scoring
 - ✅ Pytest plugin for RAG evaluation
 - ✅ Threshold-based test gating
 - ✅ GitHub Actions workflow example
@@ -54,8 +55,7 @@ OpenAgent Eval is designed to evolve over time. This roadmap outlines planned fe
 
 ### Agent Capabilities
 
-- [ ] Tool-call evaluation
-  - Measure tool selection accuracy
+- [ ] Deeper tool-call evaluation
   - Track tool usage patterns
   - Evaluate tool output quality
 
@@ -81,7 +81,6 @@ OpenAgent Eval is designed to evolve over time. This roadmap outlines planned fe
 
 ### Advanced Metrics
 
-- [ ] LLM-as-judge metrics
 - [ ] Custom metric builder
 - [ ] Metric composition
 - [ ] A/B testing support
@@ -204,7 +203,7 @@ Features are prioritized based on:
 | v0.1.0 | 2026-07-08 | Foundation, Data, Metrics, Reports, Providers, Plugins |
 | v0.2.0 | 2026-07-10 | CLI Commands, Documentation |
 | v0.3.0 | 2026-07-11 | Corpus Health, Diagnosis, Synthesis, Advanced Providers, NLI |
-| v1.0 | 2026-12-22 | RAG Evaluation Core (stable) |
+| v1.0 | 2026-12-23 | RAG Evaluation Core (stable) |
 | v1.1 | Q4 2026 | CI/CD Integration |
 | v2.0 | Q2 2027 | Agent Evaluation |
 | v3.0 | Q4 2027 | Enterprise Features |

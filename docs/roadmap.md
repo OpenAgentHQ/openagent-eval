@@ -17,6 +17,7 @@ The roadmap below reflects our current plans — priorities may shift based on c
 - [x] NLI-based metrics (DeBERTa faithfulness, relevancy scoring)
 - [x] Comprehensive documentation
 - [x] Generic LLM-as-Judge for custom criteria
+- [x] Agent pipeline (`pipeline: agent`) with tool-call correctness scoring
 - [x] Pytest plugin for RAG evaluation
 - [x] Threshold-based test gating
 - [x] GitHub Actions workflow example
@@ -24,7 +25,6 @@ The roadmap below reflects our current plans — priorities may shift based on c
 
 ## v2.0 — AI Agent Evaluation (planned)
 
-- [ ] Tool-call evaluation
 - [ ] Planning / reasoning evaluation
 - [ ] Memory evaluation
 - [ ] Multi-agent evaluation
