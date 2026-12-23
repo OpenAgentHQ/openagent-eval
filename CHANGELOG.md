@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Add a legal benchmark in `examples/legal-benchmark/`: 124 questions over 756 passages from 25 real contracts, built from the expert-labelled CUAD dataset (CC BY 4.0). It comes with the script that rebuilds it, an offline `oaeval run` config, and a script that compares random, BM25 and embedding retrieval. (@himanshu231204)
+
 ---
 
 ## [1.0.0] - 2026-12-23
