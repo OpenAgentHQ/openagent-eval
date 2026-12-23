@@ -10,6 +10,7 @@ external services are available.
 
 from __future__ import annotations
 
+import inspect
 from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Any
 
@@ -239,6 +240,8 @@ def _known_settings(
     """
     allowed_keys = _declared_settings_keys(retriever_cls)
     if allowed_keys is None:
+        if "k" in settings and not _constructor_accepts_k(retriever_cls):
+            settings.pop("k")
         return settings
     # The pipeline reads ``k`` from the settings, so it is valid for every
     # retriever, even one whose constructor doesn't take it.
@@ -261,6 +264,25 @@ def _declared_settings_keys(retriever_cls: type[Retriever]) -> Any:
         if "__init__" in vars(cls):
             return None
     return None
+
+
+def _constructor_accepts_k(retriever_cls: type[Retriever]) -> bool:
+    """Whether ``k`` can be passed to the class's constructor.
+
+    A constructor with ``**kwargs`` usually forwards them, so its parents are
+    checked too. Reads the code objects because ``inspect.signature`` also
+    evaluates annotations, which can fail for names imported for typing only.
+    """
+    for cls in retriever_cls.__mro__:
+        init = vars(cls).get("__init__")
+        code = getattr(inspect.unwrap(init), "__code__", None) if init else None
+        if code is None:
+            continue
+        if "k" in code.co_varnames[: code.co_argcount + code.co_kwonlyargcount]:
+            return True
+        if not code.co_flags & inspect.CO_VARKEYWORDS:
+            return False
+    return True
 
 
 def _require_documents(key: str, retriever: Retriever) -> None:

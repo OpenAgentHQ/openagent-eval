@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+from typing import Any
 
 import pytest
 
@@ -154,6 +155,67 @@ class TestKSetting:
 
         assert retriever._k == 3
         assert "Unknown setting" not in caplog.text
+
+
+class _ForwardingRetriever(_NoKRetriever):
+    """Adds a setting and forwards the rest to a parent that rejects ``k``."""
+
+    def __init__(self, tenant: str = "DEFAULT", **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.tenant = tenant
+
+
+class _FixedSettingsRetriever(_NoKRetriever):
+    def __init__(self, tenant: str = "DEFAULT") -> None:
+        super().__init__()
+        self.tenant = tenant
+
+
+class _OwnKRetriever(_NoKRetriever):
+    def __init__(self, tenant: str = "DEFAULT", k: int = 5) -> None:
+        super().__init__()
+        self.tenant = tenant
+        self.k = k
+
+
+class _ForwardingToKRetriever(_OwnKRetriever):
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+
+
+class _StandaloneRetriever:
+    """A plugin not built on a built-in that reads ``k`` from its kwargs."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        self.tenant = kwargs["tenant"]
+        self.k = kwargs["k"]
+
+
+class TestKSettingForPluginsWithoutKeys:
+    """Plugins whose own constructor turns the settings check off."""
+
+    def _build(self, monkeypatch, retriever_cls):
+        monkeypatch.setattr(factory, "_retriever_class", lambda key: retriever_cls)
+        return get_retriever(
+            RetrieverConfig(provider="plugin", settings={"tenant": "acme", "k": 3})
+        )
+
+    @pytest.mark.parametrize(
+        "retriever_cls", [_ForwardingRetriever, _FixedSettingsRetriever]
+    )
+    def test_k_is_dropped_when_no_constructor_takes_it(
+        self, monkeypatch, retriever_cls
+    ):
+        assert self._build(monkeypatch, retriever_cls).tenant == "acme"
+
+    @pytest.mark.parametrize(
+        "retriever_cls",
+        [_OwnKRetriever, _ForwardingToKRetriever, _StandaloneRetriever],
+    )
+    def test_k_reaches_a_constructor_that_takes_it(self, monkeypatch, retriever_cls):
+        retriever = self._build(monkeypatch, retriever_cls)
+
+        assert (retriever.tenant, retriever.k) == ("acme", 3)
 
 
 class TestEmptyCorpus:
