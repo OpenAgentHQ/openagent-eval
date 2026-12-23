@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -24,6 +25,11 @@ if TYPE_CHECKING:
 ERROR = "ConnectionError: [/db] unreachable"
 LOOKUP = {"name": "lookup_order", "arguments": {"order_id": "A100"}}
 REFUND = {"name": "refund", "arguments": {"order_id": "A100"}}
+
+
+def _strip_ansi(text: str) -> str:
+    """Remove colour codes, which CI forces on."""
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
 
 
 def _item(**overrides: Any) -> dict[str, Any]:
@@ -170,8 +176,9 @@ class TestEndToEnd:
         result = CliRunner().invoke(app, ["diagnose", str(path), "--verbose"])
 
         assert result.exit_code == 0, result.output
-        assert "Retrieval Error" in result.output
-        assert "[/db]" in result.output
+        output = _strip_ansi(result.output)
+        assert "Retrieval Error" in output
+        assert "[/db]" in output
 
     @pytest.mark.parametrize("flags", [[], ["--verbose"]])
     def test_cli_shows_the_first_reason_once(
@@ -184,8 +191,9 @@ class TestEndToEnd:
         result = CliRunner().invoke(app, ["diagnose", str(path), *flags])
 
         assert result.exit_code == 0, result.output
-        assert result.output.count("[/db]") == 1
-        assert result.output.count("too slow") == len(flags)
+        output = _strip_ansi(result.output)
+        assert output.count("[/db]") == 1
+        assert output.count("too slow") == len(flags)
 
     def test_cli_verbose_shows_a_reason_past_the_detailed_failures(
         self, tmp_path: Path
@@ -200,4 +208,5 @@ class TestEndToEnd:
         result = CliRunner().invoke(app, ["diagnose", str(path), "--verbose"])
 
         assert result.exit_code == 0, result.output
-        assert result.output.count("[/db]") == 1
+        output = _strip_ansi(result.output)
+        assert output.count("[/db]") == 1
