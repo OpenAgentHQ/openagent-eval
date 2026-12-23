@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The embedding fallback of `bertscore` now stays between 0 and 1, so identical or unrelated texts no longer switch it to word overlap. The `evaluation` extra now installs `rouge-score`, which `rouge` needs. `bert-score` stays a separate install because it downloads a 1.4 GB model. (#460) (@himanshu231204)
+
 ---
 
 ## [1.0.1] - 2026-12-23
