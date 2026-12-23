@@ -15,6 +15,7 @@ from openagent_eval.cicd.models import CICDConfig, EvaluationGate, ThresholdConf
 from openagent_eval.cicd.plugin import OAEvalPlugin
 from openagent_eval.cicd.thresholds import EvaluationResult, ThresholdEvaluator
 from openagent_eval.cli.context import get_context
+from openagent_eval.cli.utils.logs import configure_logging
 from openagent_eval.exceptions import ConfigurationError
 
 console = Console()
@@ -85,6 +86,8 @@ def test_command(
     from openagent_eval.cli.utils.discovery import get_config_path
 
     json_output = json_output or get_context().json_output
+    if verbose:
+        configure_logging(verbose=True)
 
     # Resolve config path
     try:

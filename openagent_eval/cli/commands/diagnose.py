@@ -22,6 +22,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from openagent_eval.cli.context import get_context
+from openagent_eval.cli.utils.logs import configure_logging
 from openagent_eval.diagnosis import DiagnosisAnalyzer
 from openagent_eval.diagnosis.models import BlameTarget, DiagnosisReport, FailureMode
 
@@ -113,6 +114,8 @@ def diagnose_command(
         $ oaeval diagnose reports/eval_report.json --threshold 0.5 --verbose
     """
     ctx = get_context()
+    if verbose:
+        configure_logging(verbose=True)
     path = Path(report_path)
 
     if not path.exists():
