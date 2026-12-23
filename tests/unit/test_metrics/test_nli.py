@@ -5,6 +5,7 @@ Tests NLIJudge, ClaimExtractor, EvidenceFinder, and LLMJudgeMetric.
 
 from __future__ import annotations
 
+import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -498,3 +499,16 @@ class TestMetricResultNLI:
         )
         with pytest.raises(AttributeError):
             match.evidence = "changed"  # type: ignore[misc]
+
+
+def test_model_loads_in_full_precision_with_a_token_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Half precision and uncut premises made long texts take minutes."""
+    pipe = MagicMock()
+    pipe.tokenizer.model_max_length = 10**30
+    load = MagicMock(return_value=pipe)
+    monkeypatch.setitem(sys.modules, "transformers", MagicMock(pipeline=load))
+
+    assert NLIJudge().pipeline.tokenizer.model_max_length == 512
+    assert load.call_args.kwargs["dtype"] == "float32"

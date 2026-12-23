@@ -66,6 +66,7 @@ class NLIJudge:
     """
 
     DEFAULT_MODEL = "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli"
+    MAX_TOKENS = 512
 
     def __init__(self, model_name: str | None = None) -> None:
         """Initialize the NLI judge.
@@ -93,6 +94,14 @@ class NLIJudge:
                 model=self._model_name,
                 top_k=None,
                 device=-1,  # CPU; use 0 for GPU if available
+                # The model is stored in half precision, which CPUs run about
+                # nine times slower.
+                dtype="float32",
+            )
+            # Some tokenizers set no limit, so long texts would never be cut.
+            tokenizer = self._pipeline.tokenizer
+            tokenizer.model_max_length = min(
+                tokenizer.model_max_length, self.MAX_TOKENS
             )
             logger.debug("NLI model loaded successfully")
         return self._pipeline
