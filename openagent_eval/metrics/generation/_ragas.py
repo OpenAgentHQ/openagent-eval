@@ -17,6 +17,16 @@ def ragas_score(
     """
     from datasets import Dataset
     from ragas import evaluate
+    from ragas.metrics.base import MetricWithEmbeddings
+
+    # Ragas 0.4 builds an OpenAI embeddings client with no embed_query when
+    # none is passed, so answer_relevancy fails on every item. Pass the
+    # factory's client for metrics that need one; faithfulness needs none.
+    embeddings = None
+    if isinstance(metric, MetricWithEmbeddings):
+        from ragas.embeddings.base import embedding_factory
+
+        embeddings = embedding_factory()
 
     dataset = Dataset.from_dict(
         {"question": [question], "answer": [answer], "contexts": [contexts or [""]]}
@@ -24,6 +34,7 @@ def ragas_score(
     result: Any = evaluate(
         dataset,
         metrics=[metric],
+        embeddings=embeddings,
         raise_exceptions=True,
         show_progress=False,
         allow_nest_asyncio=False,
