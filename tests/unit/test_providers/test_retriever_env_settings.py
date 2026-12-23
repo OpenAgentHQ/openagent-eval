@@ -37,6 +37,27 @@ def test_elasticsearch(client: MagicMock, monkeypatch: pytest.MonkeyPatch) -> No
     )
 
 
+@pytest.mark.parametrize(
+    ("hosts", "api_key"),
+    [
+        ("http://user:pass@c:9200", None),
+        (["http://c:9200", "http://user:pass@d:9200"], None),
+        ("http://c:9200", "env-key"),
+    ],
+)
+def test_elasticsearch_key_does_not_replace_credentials_in_the_config(
+    client: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    hosts: str | list[str],
+    api_key: str | None,
+) -> None:
+    monkeypatch.setenv("ELASTICSEARCH_API_KEY", "env-key")
+
+    ElasticsearchRetriever(index="docs", hosts=hosts)
+
+    client.AsyncElasticsearch.assert_called_once_with(hosts=hosts, api_key=api_key)
+
+
 async def test_pgvector(client: MagicMock, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", "postgresql://env/db")
 

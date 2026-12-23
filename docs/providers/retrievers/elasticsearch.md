@@ -98,7 +98,7 @@ print(report.summary["metrics_summary"])
 |--------|------|---------|-------------|
 | `index` | `str` | — | **Required.** Elasticsearch index name. |
 | `hosts` | `str \| list[str] \| null` | `null` | ES host(s); falls back to `ELASTICSEARCH_HOSTS` env. |
-| `api_key` | `str \| null` | `null` | API key; falls back to `ELASTICSEARCH_API_KEY` env. |
+| `api_key` | `str \| null` | `null` | API key; falls back to `ELASTICSEARCH_API_KEY` env, unless `hosts` contains credentials. |
 | `vector_field` | `str \| null` | `null` | Field holding the dense vector (kNN mode). |
 | `content_field` | `str` | `content` | Field holding document text. |
 | `mode` | `str` | `lexical` | `lexical` (BM25) or `knn`. |

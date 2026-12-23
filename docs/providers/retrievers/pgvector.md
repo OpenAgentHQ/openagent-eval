@@ -83,7 +83,7 @@ print(report.summary["metrics_summary"])
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `table` | `str` | — | **Required.** Table or view containing embeddings. |
-| `dsn` | `str \| null` | `null` | Postgres DSN; falls back to `DATABASE_URL` env. |
+| `dsn` | `str \| null` | `null` | Postgres DSN; falls back to `DATABASE_URL` env, then to the `PG*` variables such as `PGHOST`. |
 | `content_column` | `str` | `content` | Column holding document text. |
 | `embedding_column` | `str` | `embedding` | Column holding the `vector`. |
 | `metric` | `str` | `cosine` | `cosine` or `l2`. |

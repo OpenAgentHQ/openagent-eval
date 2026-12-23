@@ -31,6 +31,12 @@ def _hosts_from_env() -> list[str] | None:
     return [host.strip() for host in value.split(",") if host.strip()] or None
 
 
+def _host_urls(hosts: str | list[str] | None) -> list[str]:
+    """Return the hosts given as URLs. The client also accepts dictionaries."""
+    listed = [hosts] if isinstance(hosts, str) else hosts or []
+    return [host for host in listed if isinstance(host, str)]
+
+
 class ElasticsearchRetriever(Retriever):
     """Elasticsearch retriever (lexical or kNN)."""
 
@@ -69,7 +75,8 @@ class ElasticsearchRetriever(Retriever):
             index: Elasticsearch index name.
             embedder: Required only for ``mode="knn"``.
             hosts: ES host(s) (or ``ELASTICSEARCH_HOSTS`` env).
-            api_key: ES API key (or ``ELASTICSEARCH_API_KEY`` env).
+            api_key: ES API key (or ``ELASTICSEARCH_API_KEY`` env, unless
+                ``hosts`` contains credentials).
             vector_field: Field holding the dense vector (knn mode).
             content_field: Field holding document text.
             mode: ``"lexical"`` (default, BM25) or ``"knn"``.
@@ -93,17 +100,19 @@ class ElasticsearchRetriever(Retriever):
                 "Install it with: pip install openagent-eval[elasticsearch]"
             ) from exc
 
+        # The client prefers a key over credentials in a URL, so the environment
+        # key would override the ones in the config.
+        if not api_key and not any("@" in url for url in _host_urls(hosts)):
+            api_key = os.environ.get("ELASTICSEARCH_API_KEY")
         hosts = hosts or _hosts_from_env()
-        # The client also accepts hosts given as dictionaries.
-        listed = [hosts] if isinstance(hosts, str) else hosts or []
-        urls = [host for host in listed if isinstance(host, str)]
+        urls = _host_urls(hosts)
         for url in urls:
             split_url(url, self.name)
 
         try:
             self._client = AsyncElasticsearch(
                 hosts=hosts,
-                api_key=api_key or os.environ.get("ELASTICSEARCH_API_KEY"),
+                api_key=api_key,
             )
         except Exception as exc:
             if any("@" in url for url in urls):

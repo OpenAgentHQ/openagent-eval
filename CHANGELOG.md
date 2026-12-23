@@ -10,11 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
-- The Groq provider now fails an item, and says to raise `max_tokens`, when a reasoning model runs out of tokens before writing an answer. It used to score an empty answer. (#460) (@himanshu231204)
+- The Groq provider now fails an item, and says to raise `max_tokens`, when a reasoning model runs out of tokens before writing an answer. It used to score an empty answer. If you use `cache: true`, clear the cache: empty answers cached by earlier versions are still returned. (#460) (@himanshu231204)
 - The retry tests now pass with current Anthropic SDK releases, which use `httpx2`. The provider itself already worked with them. (#460) (@himanshu231204)
-- The `elasticsearch` extra now installs `aiohttp`, which the retriever needs. Every query used to fail without it. (#460) (@himanshu231204)
+- The `elasticsearch` extra now installs `aiohttp`, which the retriever needs. Every query used to fail without it, and `oaeval doctor` now reports when it is missing. (#460) (@himanshu231204)
 - The `pgvector` retriever now works on Windows, where every query used to fail because of the default event loop. (#460) (@himanshu231204)
-- The `elasticsearch`, `pgvector` and `weaviate` retrievers now read the environment variables their docs describe: `ELASTICSEARCH_HOSTS`, `ELASTICSEARCH_API_KEY`, `DATABASE_URL`, `WEAVIATE_URL` and `WEAVIATE_API_KEY`. Settings in the config still win. The Qdrant docs now say that `url: null` connects to `http://localhost:6333`. (#460) (@himanshu231204)
+- The `elasticsearch`, `pgvector` and `weaviate` retrievers now read the environment variables their docs describe: `ELASTICSEARCH_HOSTS`, `ELASTICSEARCH_API_KEY`, `DATABASE_URL`, `WEAVIATE_URL` and `WEAVIATE_API_KEY`. Settings in the config still win, including credentials in the `elasticsearch` `hosts` URL. When no `dsn` is set, `DATABASE_URL` now takes precedence over the `PG*` variables. The Qdrant docs now say that `url: null` connects to `http://localhost:6333`. (#460) (@himanshu231204)
 - A password in the `pgvector`, `elasticsearch` or `weaviate` connection URL no longer appears in error messages, logs or saved reports. `pgvector` also accepts SQLAlchemy URLs such as `postgresql+asyncpg://...`, in both `dsn` and `DATABASE_URL`. (#460) (@himanshu231204)
 
 ---
