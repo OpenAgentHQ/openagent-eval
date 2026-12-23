@@ -93,6 +93,9 @@ class LLMJudgeMetric(BaseMetric):
     Uses an LLM provider to evaluate any custom quality criteria.
     The LLM receives a scoring prompt and returns a numeric score.
 
+    The judge needs its own provider instance, separate from the pipeline's,
+    because a provider's connections belong to the event loop that opened them.
+
     Example:
         ```python
         from openagent_eval.metrics.generation.llm_judge import (
@@ -257,7 +260,11 @@ class LLMJudgeMetric(BaseMetric):
 
 
 class AsyncLLMJudgeMetric(LLMJudgeMetric):
-    """Async version of LLMJudgeMetric for use in async pipelines."""
+    """Async version of LLMJudgeMetric for use in async pipelines.
+
+    The judge needs its own provider instance, separate from the pipeline's,
+    because a provider's connections belong to the event loop that opened them.
+    """
 
     async def evaluate_async(self, **kwargs: Any) -> MetricResult:
         """Evaluate asynchronously.
