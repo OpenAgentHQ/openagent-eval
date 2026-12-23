@@ -14,7 +14,7 @@ Use it when you already run Qdrant in production or need a scalable vector store
   pip install "openagent-eval[qdrant]"
   ```
 - An embedder (e.g. `sentence_transformers`) — **required**.
-- A Qdrant instance (local `:memory:`, Docker, or Cloud).
+- A Qdrant instance (Docker or Cloud).
 
 ## Step 1 — Install
 
