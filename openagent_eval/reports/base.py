@@ -228,7 +228,7 @@ class ReportGenerator(ABC):
 
     @staticmethod
     def _format_metric_errors(summary: dict[str, Any]) -> str | None:
-        """Describe metrics that raised, whose 0.0 is a placeholder."""
+        """Describe metrics that raised, which count as the worst score."""
         errors = summary.get("metric_errors") or {}
         if not errors:
             return None

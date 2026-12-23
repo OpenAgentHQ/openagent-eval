@@ -110,7 +110,7 @@ class MarkdownReport(ReportGenerator):
             sections.append("")
         errors_str = self._format_metric_errors(summary)
         if errors_str is not None:
-            sections.append(f"Failed, counted as 0.0: {errors_str}.")
+            sections.append(f"Failed, counted as the worst score: {errors_str}.")
             sections.append("")
 
         # Error Analysis

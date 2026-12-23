@@ -22,6 +22,11 @@ def quality(name: str, score: float, lower_is_better: Collection[str]) -> float:
     return 1.0 - score if name in lower_is_better else score
 
 
+def worst_score(name: str, lower_is_better: Collection[str]) -> float:
+    """Return the score that counts as the worst result for a metric."""
+    return 1.0 if name in lower_is_better else 0.0
+
+
 def average_quality(
     scores: dict[str, float], lower_is_better: Collection[str]
 ) -> float | None:

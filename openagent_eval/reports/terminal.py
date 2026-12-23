@@ -92,7 +92,7 @@ class TerminalReport(ReportGenerator):
                 lines.append(f"  Not scored: {skipped_str}")
             errors_str = self._format_metric_errors(summary)
             if errors_str is not None:
-                lines.append(f"  Failed, counted as 0.0: {errors_str}")
+                lines.append(f"  Failed, counted as the worst score: {errors_str}")
             lines.append("")
 
         # Errors
@@ -207,7 +207,8 @@ class TerminalReport(ReportGenerator):
         errors_str = self._format_metric_errors(summary)
         if errors_str is not None:
             self.console.print(
-                f"[yellow]Failed, counted as 0.0: {escape(errors_str)}[/yellow]"
+                "[yellow]Failed, counted as the worst score: "
+                f"{escape(errors_str)}[/yellow]"
             )
 
         # Error breakdown
