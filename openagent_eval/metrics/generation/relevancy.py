@@ -27,7 +27,8 @@ class AnswerRelevancy(BaseMetric):
     1. Ragas (if available) — most accurate
     2. Embedding similarity (if sentence-transformers available). An answer that
        only repeats the question scores high, so pair this with a metric that
-       checks correctness.
+       checks correctness. A short correct answer can score low ("No." 0.11,
+       "366" 0.24, "Paris." 0.60), so choose thresholds to suit your answers.
     3. Simple word overlap — fast fallback
     """
 

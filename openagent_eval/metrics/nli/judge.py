@@ -1,6 +1,6 @@
 """NLI Judge using DeBERTa Natural Language Inference model.
 
-Provides NLI-based scoring for faithfulness and relevancy metrics.
+Provides NLI-based scoring for faithfulness, hallucination and safety metrics.
 Uses a pretrained DeBERTa model fine-tuned on NLI tasks to determine
 whether a hypothesis is entailed by a premise.
 """

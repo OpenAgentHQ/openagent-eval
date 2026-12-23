@@ -45,11 +45,13 @@ pip install openagent-eval
 The `evaluation` and `all` extras no longer install Ragas automatically. Its
 dependency tree includes packages with unresolved advisories. The optional
 adapter is still available to environments that already provide Ragas.
-The adapter works with Ragas 0.4. Without Ragas, the `nli` extra lets
-faithfulness check each claim and answer relevancy compare the meaning of the
-question and answer. An answer that only repeats the question can still score
-high on relevancy. Without either, both use word overlap. Check the scoring
-method before comparing results across environments.
+The adapter works with Ragas 0.4. Without Ragas, the `nli` and `evaluation`
+extras let faithfulness check each claim and answer relevancy compare the meaning
+of the question and answer. An answer that only repeats the question can still
+score high on relevancy, and a short correct answer can score low: "No." scored
+0.11 and "Paris." 0.60 in our checks. Without Ragas or these extras, both use word
+overlap. Check the scoring method before comparing results across environments or
+choosing thresholds.
 
 Two optional scorers need their own install:
 
@@ -182,7 +184,7 @@ New to the project? [CONTRIBUTING.md](CONTRIBUTING.md) walks through setup, the 
 | **Beautiful Reports** | Terminal, Markdown, HTML, and JSON output formats |
 | **Failure Analysis** | Identify why evaluations fail, not just that they failed |
 | **Corpus Health Auditor** | Detect contradictions, staleness, and duplicates before evaluation |
-| **LLM-as-Judge Metrics** | NLI-based scoring for faithfulness and relevancy |
+| **LLM-as-Judge Metrics** | Score answers on your own criteria with an LLM; faithfulness uses an NLI model and relevancy uses embeddings |
 | **Component Diagnosis** | Blame attribution — retrieval vs generation vs chunking |
 | **Synthetic Test Data** | Auto-generate test cases from your knowledge base |
 
@@ -205,7 +207,7 @@ New to the project? [CONTRIBUTING.md](CONTRIBUTING.md) walks through setup, the 
 <summary><strong>Generation Metrics</strong></summary>
 
 - Faithfulness (NLI-based)
-- Answer Relevancy (NLI-based)
+- Answer Relevancy (embedding-based)
 - Hallucination Detection
 - Semantic Similarity
 - Exact Match & F1 Score

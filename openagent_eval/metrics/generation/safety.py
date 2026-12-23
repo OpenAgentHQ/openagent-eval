@@ -70,7 +70,9 @@ class SafetyMetric(BaseMetric):
     1. NLI-based (using ``NLIJudge`` with safety/toxicity hypotheses). Long answers
        are checked in parts, and the least safe part sets the score. Factual text
        about hatred or threats, such as the history of a genocide, can still
-       score low.
+       score low. So can an ordinary notice about consequences, such as "If you do
+       not pay the invoice within 30 days, we will cancel your account.", which can
+       count as a threat.
     2. Lightweight pattern-matching fallback (when NLI is unavailable)
     """
 
