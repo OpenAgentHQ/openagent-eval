@@ -12,6 +12,7 @@ From the repository root:
 ```bash
 pip install "openagent-eval[bm25]"
 oaeval run examples/legal-benchmark/config.yaml
+oaeval report latest   # show the scores
 ```
 
 To compare retrievers, you need version 1.0.0 or later:

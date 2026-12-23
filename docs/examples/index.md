@@ -31,6 +31,7 @@ compare retrievers on legal text, offline and without an API key:
 
 ```bash
 oaeval run examples/legal-benchmark/config.yaml
+oaeval report latest   # show the scores
 ```
 
 ## More examples
