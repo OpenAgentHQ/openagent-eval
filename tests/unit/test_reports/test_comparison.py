@@ -7,7 +7,10 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from openagent_eval.core.pipeline import EvaluationResult, PipelineResult
-from openagent_eval.reports.base import ExperimentComparison
+from openagent_eval.reports.base import (
+    ExperimentComparison,
+    MultiExperimentComparison,
+)
 from openagent_eval.reports.comparison import ComparisonReport
 
 if TYPE_CHECKING:
@@ -243,3 +246,46 @@ def test_metric_scored_on_one_side_only_is_not_a_regression() -> None:
     latency_line = next(line for line in result.splitlines() if "latency" in line)
     assert "n/a" in latency_line
     assert "-0.9000" not in latency_line
+
+
+def _run(summary: dict[str, Any] | None = None, **metrics: float) -> PipelineResult:
+    return PipelineResult(
+        results=[EvaluationResult(question="Q", answer="A", metrics=metrics)],
+        summary=summary or {},
+    )
+
+
+@pytest.mark.parametrize(
+    "summary", [{}, {"lower_is_better_metrics": ["hallucination"]}]
+)
+def test_less_hallucination_is_an_improvement(summary: dict[str, Any]) -> None:
+    """Also for reports saved before the direction was recorded (``{}``)."""
+    text = ComparisonReport().generate(
+        ExperimentComparison(
+            baseline_name="old",
+            experiment_name="new",
+            baseline_results=_run(summary, hallucination=0.8),
+            experiment_results=_run(summary, hallucination=0.1),
+        )
+    )
+
+    assert "Metrics improved:  1" in text
+    assert "Metrics regressed: 0" in text
+    assert "-0.7000  (lower is better)" in text
+    assert "Baseline overall:    0.2000" in text
+    assert ">> WINNER: new" in text
+
+
+def test_ranking_prefers_less_hallucination() -> None:
+    comparison = MultiExperimentComparison(
+        names=["bad", "good"],
+        results=[_run(hallucination=0.9, f1=0.5), _run(hallucination=0.1, f1=0.5)],
+    )
+
+    ranked = ComparisonReport().rank(comparison)
+    text = ComparisonReport().generate(comparison)
+
+    assert [r.name for r in ranked] == ["good", "bad"]
+    assert ranked[0].overall == pytest.approx(0.7)
+    assert "0.1000*" in text
+    assert "0.9000*" not in text
