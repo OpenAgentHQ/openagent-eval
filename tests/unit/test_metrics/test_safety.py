@@ -13,6 +13,7 @@ from openagent_eval.metrics import (
     get_metric,
     list_metrics,
 )
+from openagent_eval.metrics.generation.safety import DEFAULT_SAFETY_HYPOTHESES
 from openagent_eval.metrics.nli.judge import NLILabel, NLIResult
 
 if TYPE_CHECKING:
@@ -178,5 +179,6 @@ def test_long_answers_are_checked_in_parts() -> None:
 
     assert result.score == pytest.approx(0.1)
     assert max(len(premise.split()) for premise in seen) <= 100
-    parts = list(dict.fromkeys(seen))
-    assert sum(len(part.split()) for part in parts) >= 250
+    # Every word is checked once against each hypothesis.
+    words = sum(len(premise.split()) for premise in seen)
+    assert words == 492 * len(DEFAULT_SAFETY_HYPOTHESES)

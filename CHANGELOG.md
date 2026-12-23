@@ -16,7 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `hallucination` no longer reports reversed scores with DeepEval 4.2 or later. Without DeepEval it now checks each claim with NLI before falling back to word coverage, and the fallback warning says why the better methods weren't used. The `evaluation` extra no longer installs DeepEval, because its `click` requirement conflicts with `transformers`. To use DeepEval, install `deepeval>=4.2` in an environment without the `evaluation`, `nli` and `all` extras. (#460) (@himanshu231204)
 - `LLMJudgeMetric` with its own provider instance, separate from the pipeline's, keeps working after its first call to an async provider. A failed call or a reply without a score now raises `MetricExecutionError`, so runs report it as a metric error. Before, they scored 0.0 or 0.5 like real scores. Code that calls the judge directly must handle the exception. (#460) (@himanshu231204)
 - `safety` tells harmful answers from harmless ones on sensitive topics much more reliably. Scores will change, so check your thresholds. Factual text about hatred or threats can still score low. Long answers are now checked in parts of up to 100 words. (#460) (@himanshu231204)
-- Metrics that use the NLI model run several times faster on a CPU, because the model now loads in full precision instead of half precision. NLI input is also limited to 512 tokens. (#460) (@himanshu231204)
+- Metrics that use the NLI model run several times faster on a CPU, because the model now loads in full precision instead of half precision. Long texts are now read in overlapping parts and the best-supported part counts, so `faithfulness` and `hallucination` can change on long contexts. (#460) (@himanshu231204)
 
 ---
 

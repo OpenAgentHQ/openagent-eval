@@ -5,6 +5,7 @@ Tests NLIJudge, ClaimExtractor, EvidenceFinder, and LLMJudgeMetric.
 
 from __future__ import annotations
 
+import re
 import sys
 from unittest.mock import MagicMock, patch
 
@@ -512,3 +513,106 @@ def test_model_loads_in_full_precision_with_a_token_limit(
 
     assert NLIJudge().pipeline.tokenizer.model_max_length == 512
     assert load.call_args.kwargs["dtype"] == "float32"
+
+
+class _WordTokenizer:
+    """One token per word, with character offsets like a fast tokenizer."""
+
+    is_fast = True
+    model_max_length = 512
+
+    def __call__(self, text: str, **kwargs: object) -> dict[str, list]:
+        spans = [match.span() for match in re.finditer(r"\S+", text)]
+        return {"input_ids": [0] * len(spans), "offset_mapping": spans}
+
+    def num_special_tokens_to_add(self, pair: bool = False) -> int:
+        return 3
+
+
+class _CuttingPipeline:
+    """Cuts long premises like the real pipeline, and finds the word EVIDENCE."""
+
+    def __init__(self) -> None:
+        self.tokenizer = _WordTokenizer()
+        self.calls: list[tuple[str, str, object]] = []
+
+    def __call__(
+        self, inputs: dict[str, str], truncation: object
+    ) -> list[dict[str, object]]:
+        premise, hypothesis = inputs["text"], inputs["text_pair"]
+        self.calls.append((premise, hypothesis, truncation))
+        room = self.tokenizer.model_max_length - len(hypothesis.split()) - 3
+        if truncation == "only_first":
+            if room <= 0:
+                raise ValueError("Sequence to truncate too short")
+            premise = " ".join(premise.split()[:room])
+        entailed = 0.9 if "EVIDENCE" in premise else 0.1
+        return [
+            {"label": "entailment", "score": entailed},
+            {"label": "neutral", "score": 1.0 - entailed},
+            {"label": "contradiction", "score": 0.0},
+        ]
+
+
+def _judge_with(pipe: _CuttingPipeline) -> NLIJudge:
+    judge = NLIJudge()
+    judge._pipeline = pipe
+    return judge
+
+
+@pytest.mark.parametrize("position", [0, 1000, 1999])
+def test_evidence_anywhere_in_a_long_premise_is_found(position: int) -> None:
+    words = [f"w{i}" for i in range(2000)]
+    words[position] = "EVIDENCE"
+
+    result = _judge_with(_CuttingPipeline()).evaluate(" ".join(words), "A claim.")
+
+    assert result.entailed_score == 0.9
+    assert result.label == NLILabel.ENTAILMENT
+
+
+def test_windows_cover_a_long_premise_with_overlap() -> None:
+    pipe = _CuttingPipeline()
+    premise = " ".join(f"w{i}" for i in range(2000))
+
+    _judge_with(pipe).evaluate(premise, "A claim.")
+
+    windows = [call[0] for call in pipe.calls]
+    assert all(window in premise for window in windows)
+    assert max(len(window.split()) for window in windows) <= 512 - 2 - 3
+    for start in range(2000 - 63):
+        sentence = " " + " ".join(f"w{i}" for i in range(start, start + 64)) + " "
+        assert any(sentence in f" {window} " for window in windows), start
+
+
+def test_premise_that_fits_takes_one_unchanged_call() -> None:
+    pipe = _CuttingPipeline()
+    premise = "  " + "word " * 507
+
+    _judge_with(pipe).evaluate(premise, "A claim.")
+
+    assert pipe.calls == [(premise, "A claim.", "only_first")]
+
+
+@pytest.mark.parametrize("premise_words", [5, 1000])
+def test_hypothesis_over_the_limit_is_not_cut(premise_words: int) -> None:
+    pipe = _CuttingPipeline()
+    premise = "word " * premise_words + "EVIDENCE"
+    hypothesis = "claim " * 600
+
+    result = _judge_with(pipe).evaluate(premise, hypothesis)
+
+    assert result.entailed_score == 0.9
+    assert {(call[1], call[2]) for call in pipe.calls} == {(hypothesis, False)}
+
+
+def test_slow_tokenizer_reads_the_whole_premise() -> None:
+    """Without character offsets the premise can't be split, so it isn't cut."""
+    pipe = _CuttingPipeline()
+    pipe.tokenizer.is_fast = False
+    premise = "word " * 1000 + "EVIDENCE"
+
+    result = _judge_with(pipe).evaluate(premise, "A claim.")
+
+    assert result.entailed_score == 0.9
+    assert pipe.calls == [(premise, "A claim.", False)]
