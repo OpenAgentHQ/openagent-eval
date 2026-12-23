@@ -8,6 +8,8 @@ cur.execute(...)`` and crashes on the first query. These tests mock the
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -26,22 +28,16 @@ class _FakeEmbedder(Embedder):
 
 
 def _make_psycopg_mock() -> MagicMock:
-    """Build a fake ``psycopg`` module exposing an async connection.
-
-    ``AsyncConnection.connect`` is a coroutine returning a connection whose
-    ``cursor()`` is a *synchronous* method that returns an async context
-    manager (matching real ``psycopg`` async behaviour).
-    """
-    cursor = AsyncMock()
-    cursor.__aenter__.return_value = cursor
+    """Build a fake ``psycopg`` whose async connection fails, as on Windows."""
+    conn = MagicMock()
+    cursor = conn.cursor.return_value.__enter__.return_value
     cursor.fetchall.return_value = [("doc text", 0.95)]
 
-    conn = AsyncMock()
-    conn.cursor = MagicMock(return_value=cursor)
-
     psycopg = MagicMock()
-    psycopg.AsyncConnection.connect = AsyncMock(return_value=conn)
-    # A sync connect must NOT exist on the fake; the retriever must not call it.
+    psycopg.connect.return_value = conn
+    psycopg.AsyncConnection.connect = AsyncMock(
+        side_effect=RuntimeError("cannot use the 'ProactorEventLoop'")
+    )
     return psycopg
 
 
@@ -53,48 +49,44 @@ def _build_retriever() -> PGVectorRetriever:
     )
 
 
-class TestPGVectorAsyncConnection:
-    async def test_retrieve_uses_async_connection(self):
+class TestPGVectorConnection:
+    async def test_retrieve_runs_off_the_event_loop(self):
+        psycopg = _make_psycopg_mock()
+        threads: list[int] = []
+        cursor = psycopg.connect.return_value.cursor.return_value.__enter__.return_value
+        cursor.execute.side_effect = lambda *_: threads.append(threading.get_ident())
+
+        with patch.dict("sys.modules", {"psycopg": psycopg}):
+            docs = await _build_retriever().retrieve("hello", k=3)
+
+        psycopg.connect.assert_called_once_with(
+            "postgresql://localhost/test", autocommit=True
+        )
+        assert threads and threads[0] != threading.get_ident()
+        assert [(d.content, d.score) for d in docs] == [("doc text", 0.95)]
+
+    async def test_concurrent_queries_share_one_connection(self):
         psycopg = _make_psycopg_mock()
 
         with patch.dict("sys.modules", {"psycopg": psycopg}):
             retriever = _build_retriever()
-            docs = await retriever.retrieve("hello", k=3)
-
-        # Async connection was opened (not the sync blocking connect).
-        psycopg.AsyncConnection.connect.assert_awaited_once()
-        # The async cursor API was driven via await.
-        cursor = psycopg.AsyncConnection.connect.return_value.cursor.return_value
-        cursor.execute.assert_awaited_once()
-        cursor.fetchall.assert_awaited_once()
-        assert len(docs) == 1
-        assert docs[0].content == "doc text"
-        assert docs[0].score == 0.95
-
-    async def test_connection_is_lazy_and_cached(self):
-        psycopg = _make_psycopg_mock()
-
-        with patch.dict("sys.modules", {"psycopg": psycopg}):
-            retriever = _build_retriever()
-            # No connection before first retrieve.
             assert retriever._conn is None
-            await retriever.retrieve("q1")
-            await retriever.retrieve("q2")
+            results = await asyncio.gather(
+                *(retriever.retrieve(f"q{i}") for i in range(5))
+            )
 
-        # Opened exactly once and reused across calls.
-        psycopg.AsyncConnection.connect.assert_awaited_once()
-        assert retriever._conn is not None
+        psycopg.connect.assert_called_once()
+        assert all(len(docs) == 1 for docs in results)
 
     async def test_connection_failure_raises_typed_error(self):
-        psycopg = MagicMock()
-        psycopg.AsyncConnection.connect = AsyncMock(
-            side_effect=RuntimeError("connection refused")
-        )
+        psycopg = _make_psycopg_mock()
+        psycopg.connect.side_effect = RuntimeError("connection refused")
 
-        with patch.dict("sys.modules", {"psycopg": psycopg}):
-            retriever = _build_retriever()
-            with pytest.raises(ProviderConnectionError, match="Failed to connect"):
-                await retriever.retrieve("q")
+        with (
+            patch.dict("sys.modules", {"psycopg": psycopg}),
+            pytest.raises(ProviderConnectionError, match="connection refused"),
+        ):
+            await _build_retriever().retrieve("q")
 
     async def test_close_terminates_connection(self):
         psycopg = _make_psycopg_mock()
@@ -102,7 +94,7 @@ class TestPGVectorAsyncConnection:
         with patch.dict("sys.modules", {"psycopg": psycopg}):
             retriever = _build_retriever()
             await retriever.retrieve("q")
-            assert retriever._conn is not None
             await retriever.close()
-            assert retriever._conn is None
-            psycopg.AsyncConnection.connect.return_value.close.assert_awaited_once()
+
+        assert retriever._conn is None
+        psycopg.connect.return_value.close.assert_called_once()

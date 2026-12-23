@@ -7,7 +7,9 @@ similarity. Documents/queries are embedded locally with the configured
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
+import threading
 from typing import TYPE_CHECKING, Any
 
 from openagent_eval.exceptions.provider import (
@@ -65,7 +67,10 @@ class PGVectorRetriever(Retriever):
         self._content_column = content_column
         self._embedding_column = embedding_column
         self._metric = metric
+        # psycopg's async connection can't run on Windows' default event loop, so
+        # a blocking connection is used from worker threads instead.
         self._conn: Any = None
+        self._lock = threading.Lock()
 
         try:
             if (
@@ -80,29 +85,28 @@ class PGVectorRetriever(Retriever):
             # (e.g., in tests where psycopg is patched into sys.modules)
             pass
 
-    async def _ensure_connection(self) -> None:
-        """Lazily open the async Postgres connection on first use.
+    def _ensure_connection(self) -> None:
+        """Open the Postgres connection on first use. Runs in a worker thread."""
+        with self._lock:
+            if self._conn is not None:
+                return
+            import psycopg
 
-        The async cursor API requires an :class:`psycopg.AsyncConnection`,
-        which can only be created with ``await``. We therefore defer
-        connection establishment out of ``__init__`` and into the async
-        ``retrieve`` path.
-        """
-        if self._conn is not None:
-            return
-        import psycopg
+            try:
+                # An empty conninfo lets libpq read the PG* environment variables.
+                self._conn = psycopg.connect(self._dsn or "", autocommit=True)
+            except Exception as exc:
+                raise ProviderConnectionError(
+                    message=f"Failed to connect to Postgres: {exc}",
+                    provider_name=self.name,
+                    original_error=exc,
+                ) from exc
 
-        try:
-            # An empty conninfo lets libpq read the PG* environment variables.
-            self._conn = await psycopg.AsyncConnection.connect(
-                self._dsn or "", autocommit=True
-            )
-        except Exception as exc:
-            raise ProviderConnectionError(
-                message=f"Failed to connect to Postgres: {exc}",
-                provider_name=self.name,
-                original_error=exc,
-            ) from exc
+    def _fetch_rows(self, sql: str, params: tuple[Any, ...]) -> list[Any]:
+        """Run one query. Runs in a worker thread, one query at a time."""
+        with self._lock, self._conn.cursor() as cur:
+            cur.execute(sql, params)
+            return list(cur.fetchall())
 
     async def retrieve(
         self,
@@ -116,7 +120,7 @@ class PGVectorRetriever(Retriever):
 
         # Connection failures must surface as ProviderConnectionError, not be
         # swallowed into the query-execution error below.
-        await self._ensure_connection()
+        await asyncio.to_thread(self._ensure_connection)
 
         try:
             vector = await self._embedder.embed_query(query)
@@ -139,9 +143,7 @@ class PGVectorRetriever(Retriever):
                 )
                 params = (vec_literal, vec_literal, k)
 
-            async with self._conn.cursor() as cur:
-                await cur.execute(sql, params)
-                rows = await cur.fetchall()
+            rows = await asyncio.to_thread(self._fetch_rows, sql, params)
         except Exception as exc:
             raise ProviderExecutionError(
                 message=f"pgvector query failed: {exc}",
@@ -167,7 +169,7 @@ class PGVectorRetriever(Retriever):
         return documents
 
     async def close(self) -> None:
-        """Close the underlying async connection if open."""
+        """Close the connection if open."""
         if self._conn is not None:
-            await self._conn.close()
+            await asyncio.to_thread(self._conn.close)
             self._conn = None

@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The Groq provider now fails an item, and says to raise `max_tokens`, when a reasoning model runs out of tokens before writing an answer. It used to score an empty answer. (#460) (@himanshu231204)
 - The retry tests now pass with current Anthropic SDK releases, which use `httpx2`. The provider itself already worked with them. (#460) (@himanshu231204)
 - The `elasticsearch` extra now installs `aiohttp`, which the retriever needs. Every query used to fail without it. (#460) (@himanshu231204)
+- The `pgvector` retriever now works on Windows, where every query used to fail because of the default event loop. (#460) (@himanshu231204)
 
 ---
 
