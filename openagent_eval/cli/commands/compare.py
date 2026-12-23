@@ -107,7 +107,8 @@ def compare_command(
     generator = ComparisonReport()
     comparison_output = generator.generate(comparison)
 
-    console.print(comparison_output)
+    # Rows can be wider than the terminal, and wrapping breaks the table
+    console.print(comparison_output, soft_wrap=True)
 
 
 def _output_json_comparison(

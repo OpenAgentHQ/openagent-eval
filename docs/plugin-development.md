@@ -53,6 +53,8 @@ def evaluate(self, **kwargs) -> MetricResult:
     )
 ```
 
+If a lower score is better, as for an error rate, set `higher_is_better = False` on the class. Reports then mark the metric, comparisons and overall scores count it as `1 - score`, and a failed item or a metric that raises scores 1.0 instead of 0.0. Threshold gates still compare the raw score.
+
 ### Step 3: Validate Inputs
 
 Optionally validate user inputs before evaluation.

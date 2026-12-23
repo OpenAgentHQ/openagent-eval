@@ -14,10 +14,14 @@ from openagent_eval.core.engine import EvaluationReport
 from openagent_eval.core.pipeline import EvaluationResult, PipelineResult
 from openagent_eval.reports.html import HTMLReport
 from openagent_eval.reports.json_report import JSONReport
+from openagent_eval.reports.manager import ReportManager
 from openagent_eval.reports.markdown import MarkdownReport
 from openagent_eval.reports.terminal import TerminalReport
+from openagent_eval.utils.metric_direction import lower_is_better_metrics
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from openagent_eval.config.models import Config
 
 
@@ -112,6 +116,19 @@ def test_json_report_keeps_the_first_retrieval_error(report: EvaluationReport) -
 
     assert summary["retrieval_failures"] == 2
     assert summary["retrieval_error"] == "connection\nrefused [db]"
+
+
+@pytest.mark.parametrize("lower", [[], ["error_rate"]])
+def test_json_report_keeps_the_direction(
+    report: EvaluationReport, lower: list[str], tmp_path: Path
+) -> None:
+    report.summary["lower_is_better_metrics"] = lower
+    JSONReport().generate_to_file(report, tmp_path / "saved.json")
+
+    saved = ReportManager().load_report("saved", tmp_path)["summary"]
+
+    assert saved["lower_is_better_metrics"] == lower
+    assert lower_is_better_metrics(saved) == set(lower)
 
 
 def test_nothing_is_shown_when_retrieval_worked(report: EvaluationReport) -> None:

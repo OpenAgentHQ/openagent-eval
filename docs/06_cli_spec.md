@@ -141,7 +141,7 @@ oaeval validate [CONFIG_PATH]
 - Validates YAML syntax
 - Checks configuration schema
 - Verifies API key availability
-- Validates dataset file existence
+- Loads the dataset and reports invalid items (Hugging Face Hub datasets are not downloaded or checked)
 - Shows warnings and recommendations
 
 **Example output:**

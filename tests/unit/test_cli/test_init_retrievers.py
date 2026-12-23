@@ -52,6 +52,8 @@ def test_settings_match_the_retriever(name: str) -> None:
 
     assert set(retriever.settings) <= cls.SETTINGS_KEYS
     assert required <= set(retriever.settings)
+    needs_embedder = name in {"faiss", "memory", "pinecone", "qdrant"}
+    assert (retriever.embedder is not None) == needs_embedder
 
 
 @pytest.mark.parametrize("name", ["bm25", "memory"])

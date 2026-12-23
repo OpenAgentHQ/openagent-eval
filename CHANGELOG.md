@@ -16,7 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Terminal, Markdown and HTML reports now show how many retrievals failed and why. They also mark metrics where lower is better, such as `hallucination`, and colour and average them correctly. (#460) (@himanshu231204)
 - `oaeval run` can now load the `json` and `huggingface` files that `oaeval synth` writes. Only `jsonl` worked before. (#460) (@himanshu231204)
 - `oaeval validate` now loads the dataset and reports what is wrong with it. Before, it only checked that the file exists. (#460) (@himanshu231204)
-- `oaeval init` now writes the settings each retriever needs, including an embedder where one is required, and asks for the documents file for `memory` and `faiss`. It used to write `collection_name` for all of them. (#460) (@himanshu231204)
+- `oaeval init --interactive` now writes the settings each retriever needs, including an embedder where one is required, and asks for the documents file for `memory` and `faiss`. It used to write `collection_name` for all of them. (#460) (@himanshu231204)
 - Commands no longer print debug log lines unless you pass `--verbose`. Warnings are still shown. (#460) (@himanshu231204)
 
 ---

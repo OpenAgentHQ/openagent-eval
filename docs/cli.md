@@ -61,7 +61,7 @@ The validate command checks:
 - YAML syntax validity
 - Configuration schema compliance
 - API key availability
-- Dataset file existence
+- That the dataset loads and its items are valid (Hugging Face Hub datasets are not downloaded or checked)
 - Output directory accessibility
 - Provider configuration
 - Metric configuration

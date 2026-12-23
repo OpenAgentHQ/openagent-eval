@@ -72,14 +72,12 @@ class JSONReport(ReportGenerator):
             summary_data["unpriced_items"] = summary["unpriced_items"]
         if summary.get("skipped_metrics"):
             summary_data["skipped_metrics"] = summary["skipped_metrics"]
-        for key in (
-            "metric_errors",
-            "retrieval_failures",
-            "retrieval_error",
-            "lower_is_better_metrics",
-        ):
+        for key in ("metric_errors", "retrieval_failures", "retrieval_error"):
             if summary.get(key):
                 summary_data[key] = summary[key]
+        # Kept when empty: a missing list means the report predates it
+        if summary.get("lower_is_better_metrics") is not None:
+            summary_data["lower_is_better_metrics"] = summary["lower_is_better_metrics"]
 
         # Build structured data
         report_data: dict[str, Any] = {

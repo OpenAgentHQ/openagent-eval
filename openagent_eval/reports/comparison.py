@@ -31,8 +31,9 @@ class RankedExperiment:
     Attributes:
         rank: 1 for the best run. Runs with equal overall scores share a rank.
         name: The run's label.
-        overall: Mean of the metrics every run scored, or ``None`` if there
-            are none.
+        overall: Mean quality over the metrics every run scored, from 0.0 to
+            1.0 (best). A lower-is-better metric counts as ``1 - score``.
+            ``None`` if no metric was scored by every run.
         metrics: Average score per metric for this run.
         errors: Number of failed items.
         items: Number of evaluated items.
