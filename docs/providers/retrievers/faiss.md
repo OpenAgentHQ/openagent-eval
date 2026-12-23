@@ -89,6 +89,10 @@ The index file stores vectors, not text. Give the documents too, in the same
 order you added them to the index. The number of documents must match the
 number of vectors in the index.
 
+Don't give the vectors your own ids (`IndexIDMap`, `add_with_ids`). An id that
+matches no document position is an error. An id that matches the wrong position
+isn't detected and returns the wrong document.
+
 ```yaml title="config.yaml"
 retriever:
   provider: faiss

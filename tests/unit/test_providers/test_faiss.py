@@ -140,3 +140,41 @@ async def test_index_document_count_mismatch_keeps_failing(tmp_path):
     for _ in range(2):
         with pytest.raises(ProviderExecutionError, match="3 vectors.*2 documents"):
             await retriever.retrieve("alpha")
+
+
+async def _write_id_index(path, ids):
+    vectors = np.asarray(await MockEmbedder().embed(["alpha", "beta"]), dtype="float32")
+    index = faiss.IndexIDMap(faiss.IndexFlatIP(vectors.shape[1]))
+    index.add_with_ids(vectors, np.asarray(ids, dtype="int64"))
+    faiss.write_index(index, str(path))
+    return str(path)
+
+
+@pytest.mark.parametrize("ids", [[10, 20], [-7, -8]])
+async def test_index_ids_without_a_document_are_a_provider_error(tmp_path, ids):
+    path = await _write_id_index(tmp_path / "ids.index", ids)
+    retriever = get_retriever(_config(index_path=path, documents=DOCS, metric="ip"))
+
+    with pytest.raises(ProviderExecutionError, match=f"id {ids[1]} .* 2 documents"):
+        await retriever.retrieve("beta", k=1)
+
+
+async def test_index_ids_that_match_document_positions_work(tmp_path):
+    path = await _write_id_index(tmp_path / "ids.index", [0, 1])
+    retriever = get_retriever(_config(index_path=path, documents=DOCS, metric="ip"))
+
+    assert [d.content for d in await retriever.retrieve("beta", k=1)] == ["beta"]
+
+
+async def test_missing_results_are_skipped():
+    class PartialIndex:
+        ntotal = 2
+
+        def search(self, vectors, k):
+            return np.asarray([[1.0, 0.0]]), np.asarray([[1, -1]])
+
+    retriever = FAISSRetriever(documents=DOCS, embedder=MockEmbedder(), metric="ip")
+    await retriever._ensure_index()
+    retriever._index = PartialIndex()
+
+    assert [d.content for d in await retriever.retrieve("beta", k=2)] == ["beta"]

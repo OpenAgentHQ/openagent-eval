@@ -167,6 +167,23 @@ class FAISSRetriever(Retriever):
             )
         self._index, self._docs = index, docs
 
+    def _document_at(self, idx: int) -> Document:
+        """Return the document for an index id.
+
+        Raises:
+            ProviderExecutionError: If a prebuilt index uses its own ids.
+        """
+        if not 0 <= idx < len(self._docs):
+            raise ProviderExecutionError(
+                message=(
+                    f"FAISS index returned id {idx} but there are "
+                    f"{len(self._docs)} documents. Ids must be document "
+                    "positions, starting at 0; build the index without custom ids"
+                ),
+                provider_name=self.name,
+            )
+        return self._docs[idx]
+
     async def retrieve(
         self,
         query: str,
@@ -193,11 +210,11 @@ class FAISSRetriever(Retriever):
 
         documents: list[Document] = []
         for score, idx in zip(scores[0], indices[0], strict=False):
-            if idx < 0:
+            if idx == -1:  # FAISS found fewer than k results
                 continue
             # FAISS returns distances; normalize to [0,1] (higher = better).
             norm = 1.0 / (1.0 + float(score)) if self._metric == "l2" else float(score)
-            doc = self._docs[idx]
+            doc = self._document_at(int(idx))
             documents.append(
                 Document(
                     content=doc.content,
