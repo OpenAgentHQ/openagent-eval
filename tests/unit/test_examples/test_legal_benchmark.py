@@ -222,6 +222,26 @@ class TestBenchmark:
         with pytest.raises(RuntimeError, match="index is down"):
             benchmark.score("broken", k=5)
 
+    def test_failed_metric_is_an_error_not_a_score(self, benchmark, monkeypatch):
+        from openagent_eval.metrics import METRIC_REGISTRY
+
+        def broken(self, **kwargs):
+            raise ValueError("metric is broken")
+
+        monkeypatch.setattr(METRIC_REGISTRY["mrr"], "evaluate", broken)
+
+        with pytest.raises(RuntimeError, match="could not be scored"):
+            benchmark.score("random", k=5)
+
+    @pytest.mark.parametrize("k", ["0", "-1", "five"])
+    def test_k_must_be_a_positive_number(self, benchmark, monkeypatch, capsys, k):
+        monkeypatch.setattr(sys, "argv", ["benchmark.py", "random", "--k", k])
+
+        with pytest.raises(SystemExit):
+            benchmark.main()
+
+        assert "--k" in capsys.readouterr().err
+
     def test_older_package_version_is_named_in_the_error(self, benchmark, monkeypatch):
         class OldEngine(benchmark.Engine):
             async def run(self, dataset):

@@ -121,6 +121,8 @@ def main() -> None:
     unknown = sorted(set(args.retrievers) - set(RETRIEVERS))
     if unknown:
         parser.error(f"unknown retriever: {', '.join(unknown)}")
+    if args.k < 1:
+        parser.error("--k must be at least 1")
 
     print(f"| Retriever (k={args.k}) | " + " | ".join(METRICS) + " |")
     print("|---|" + "---|" * len(METRICS))

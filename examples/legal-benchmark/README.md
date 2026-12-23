@@ -20,7 +20,8 @@ To compare retrievers, you need version 1.0.0 or later:
 python examples/legal-benchmark/benchmark.py
 ```
 
-To add a local embedding model, install `sentence-transformers` and run:
+To add a local embedding model, install `sentence-transformers` and run the command
+below. The first run downloads the model, so it needs a network connection:
 
 ```bash
 python examples/legal-benchmark/benchmark.py random bm25 embeddings
