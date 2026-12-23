@@ -11,6 +11,7 @@ external services are available.
 from __future__ import annotations
 
 import inspect
+import logging
 from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Any
 
@@ -32,6 +33,8 @@ if TYPE_CHECKING:
         RetrieverConfig,
     )
     from openagent_eval.providers.embedders.base import Embedder
+
+logger = logging.getLogger(__name__)
 
 # --------------------------------------------------------------------------- #
 # LLM provider registry                                                       #
@@ -241,7 +244,14 @@ def _known_settings(
     allowed_keys = _declared_settings_keys(retriever_cls)
     if allowed_keys is None:
         if "k" in settings and not _constructor_accepts_k(retriever_cls):
-            settings.pop("k")
+            logger.warning(
+                "Setting 'k' was not passed to the constructor of retriever "
+                "'%s', which doesn't seem to take it. Retrieval still uses "
+                "k=%s. To receive it, the plugin can name 'k' as a constructor "
+                "parameter or list it in SETTINGS_KEYS.",
+                key,
+                settings.pop("k"),
+            )
         return settings
     # The pipeline reads ``k`` from the settings, so it is valid for every
     # retriever, even one whose constructor doesn't take it.

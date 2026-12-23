@@ -22,8 +22,11 @@ declare `SETTINGS_KEYS` to warn about and drop unrecognized settings.
 A subclass of a built-in retriever inherits its `SETTINGS_KEYS`. If the subclass
 has its own `__init__`, the inherited keys are ignored and it gets every setting,
 unless it declares its own `SETTINGS_KEYS`.
-`k` is always accepted and never triggers this warning. It is passed to the
+`k` is always accepted and never counts as unrecognized. It is passed to the
 constructor only if the constructor can take it.
+If a plugin's constructor doesn't seem to take `k`, a warning says so and
+retrieval still uses the configured `k`; to receive it, name `k` as a constructor
+parameter or list it in `SETTINGS_KEYS` with the plugin's other settings.
 An installed entry point takes precedence over a built-in of the same name.
 Two installed entries with the same name produce an ambiguity error.
 

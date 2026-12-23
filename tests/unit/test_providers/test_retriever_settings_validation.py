@@ -183,6 +183,19 @@ class _ForwardingToKRetriever(_OwnKRetriever):
         super().__init__(**kwargs)
 
 
+class _ConsumesKRetriever(_NoKRetriever):
+    """Takes ``k`` out of its kwargs, which its signature doesn't show."""
+
+    def __init__(self, tenant: str = "DEFAULT", **kwargs: Any) -> None:
+        self.k = kwargs.pop("k", 5)
+        super().__init__(**kwargs)
+        self.tenant = tenant
+
+
+class _DeclaresKRetriever(_ConsumesKRetriever):
+    SETTINGS_KEYS = frozenset({"tenant", "k"})
+
+
 class _StandaloneRetriever:
     """A plugin not built on a built-in that reads ``k`` from its kwargs."""
 
@@ -201,21 +214,38 @@ class TestKSettingForPluginsWithoutKeys:
         )
 
     @pytest.mark.parametrize(
-        "retriever_cls", [_ForwardingRetriever, _FixedSettingsRetriever]
+        "retriever_cls",
+        [_ForwardingRetriever, _FixedSettingsRetriever, _ConsumesKRetriever],
     )
-    def test_k_is_dropped_when_no_constructor_takes_it(
-        self, monkeypatch, retriever_cls
+    def test_k_is_dropped_with_a_warning_when_no_constructor_names_it(
+        self, monkeypatch, caplog, retriever_cls
     ):
         assert self._build(monkeypatch, retriever_cls).tenant == "acme"
 
+        [record] = caplog.records
+        assert record.levelno == logging.WARNING
+        message = record.getMessage()
+        assert "'plugin'" in message
+        assert "Retrieval still uses k=3" in message
+        assert "constructor parameter" in message
+        assert "SETTINGS_KEYS" in message
+
     @pytest.mark.parametrize(
         "retriever_cls",
-        [_OwnKRetriever, _ForwardingToKRetriever, _StandaloneRetriever],
+        [
+            _OwnKRetriever,
+            _ForwardingToKRetriever,
+            _DeclaresKRetriever,
+            _StandaloneRetriever,
+        ],
     )
-    def test_k_reaches_a_constructor_that_takes_it(self, monkeypatch, retriever_cls):
+    def test_k_reaches_a_constructor_that_takes_it(
+        self, monkeypatch, caplog, retriever_cls
+    ):
         retriever = self._build(monkeypatch, retriever_cls)
 
         assert (retriever.tenant, retriever.k) == ("acme", 3)
+        assert caplog.records == []
 
 
 class TestEmptyCorpus:
