@@ -31,7 +31,7 @@ retriever:
   provider: faiss
   settings:
     documents_path: data/corpus.json
-    metric: cosine            # cosine | l2
+    metric: cosine            # l2 (default) | ip | cosine
     k: 5
   embedder:
     provider: sentence_transformers
@@ -79,9 +79,30 @@ print(report.summary["metrics_summary"])
 | `documents` | `list[dict] \| null` | `null` | Inline corpus items. |
 | `documents_path` | `str \| null` | `null` | JSON/JSONL corpus file (used if `documents` absent). |
 | `embedder` | `Embedder` | — | **Required.** |
-| `index_path` | `str \| null` | `null` | Load a prebuilt `.index` file. |
-| `metric` | `str` | `l2` | `l2` or `ip` (inner product). |
+| `index_path` | `str \| null` | `null` | Load a prebuilt `.index` file. Needs the documents too. |
+| `metric` | `str` | `l2` | `l2`, `ip` (inner product) or `cosine`. Case does not matter. |
 | `k` | `int` | `5` | Default number of results. |
+
+## Use a prebuilt index
+
+The index file stores vectors, not text. Give the documents too, in the same
+order you added them to the index. The number of documents must match the
+number of vectors in the index.
+
+```yaml title="config.yaml"
+retriever:
+  provider: faiss
+  settings:
+    index_path: data/corpus.index
+    documents_path: data/corpus.json
+    metric: cosine
+  embedder:
+    provider: sentence_transformers
+    model: all-MiniLM-L6-v2
+```
+
+With `metric: cosine`, only the query is normalized. Build the index as an inner
+product index (`IndexFlatIP`) from normalized vectors.
 
 ## Troubleshooting
 

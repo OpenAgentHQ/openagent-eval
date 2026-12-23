@@ -217,11 +217,15 @@ retriever:
   provider: faiss
   settings:
     documents_path: data/corpus.json
-    metric: cosine        # or "l2"
+    metric: cosine        # or "l2" (default) or "ip"
   embedder:
     provider: sentence_transformers
     model: all-MiniLM-L6-v2
 ```
+
+To load a prebuilt index, add `index_path`. Keep `documents_path`, with the
+documents in the order they were added to the index. See
+[FAISS](providers/retrievers/faiss.md).
 
 ### `pgvector` — PostgreSQL + pgvector
 - **Install:** `pip install openagent-eval[pgvector]`

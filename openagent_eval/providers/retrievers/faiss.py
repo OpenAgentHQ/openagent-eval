@@ -13,13 +13,17 @@ import numpy as np
 
 from openagent_eval.exceptions.provider import (
     ProviderConnectionError,
+    ProviderError,
     ProviderExecutionError,
 )
 from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document
+from openagent_eval.providers.retrievers._documents import load_documents
 
 if TYPE_CHECKING:
     from openagent_eval.providers.embedders.base import Embedder
+
+_METRICS = ("l2", "ip", "cosine")
 
 
 class FAISSRetriever(Retriever):
@@ -35,6 +39,7 @@ class FAISSRetriever(Retriever):
         index_path: str | None = None,
         metric: str = "l2",
         k: int = 5,
+        documents_path: str | None = None,
         **_: Any,
     ) -> None:
         """Initialize the FAISS retriever.
@@ -43,26 +48,74 @@ class FAISSRetriever(Retriever):
             documents: Documents to index (``{"content", "metadata"?, "id"?}``).
             embedder: Required embedder for query/document vectors.
             index_path: Optional path to a prebuilt ``.index`` file to load
-                instead of building from ``documents``.
-            metric: ``"l2"`` or ``"ip"`` (inner product / cosine when normalized).
+                instead of embedding the documents. The documents are still
+                required, in the order they were added to the index.
+            metric: ``"l2"``, ``"ip"`` (inner product) or ``"cosine"``, in any
+                case. ``"cosine"`` L2-normalizes the vectors.
             k: Default number of results.
+            documents_path: Optional path to a JSON list or JSONL file of
+                documents (used when ``documents`` is not supplied).
+
+        Raises:
+            ProviderConnectionError: If no embedder is supplied.
+            ProviderError: If ``metric`` is unknown, or ``index_path`` is
+                given without documents.
         """
         if embedder is None:
             raise ProviderConnectionError(
                 message="FAISSRetriever requires an embedder (set retriever.embedder)",
                 provider_name=self.name,
             )
+        self._metric = str(metric).lower()
+        if self._metric not in _METRICS:
+            raise ProviderError(
+                message=(
+                    f"Unknown FAISS metric {metric!r}. "
+                    f"Accepted values: {', '.join(_METRICS)}"
+                ),
+                provider_name=self.name,
+            )
         self._embedder = embedder
-        self._raw_docs = documents or []
+        self._raw_docs = documents or load_documents(documents_path)
+        if index_path and not self._raw_docs:
+            raise ProviderError(
+                message=(
+                    "FAISS index_path needs the indexed text: add documents or "
+                    "documents_path (the index file stores no text)"
+                ),
+                provider_name=self.name,
+            )
         self._index_path = index_path
-        self._metric = metric
         self._k = k
         self._index: Any = None
         self._docs: list[Document] = []
 
+    def _to_matrix(self, vectors: list[list[float]]) -> np.ndarray:
+        """Convert vectors to float32, L2-normalizing them for cosine."""
+        matrix = np.asarray(vectors, dtype="float32")
+        if self._metric != "cosine":
+            return matrix
+        norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+        normalized: np.ndarray = matrix / np.where(norms == 0, 1.0, norms)
+        return normalized
+
+    async def _build_index(self, faiss: Any) -> Any:
+        """Embed the documents into a new flat index."""
+        texts = [d.get("content", "") for d in self._raw_docs]
+        vectors = self._to_matrix(await self._embedder.embed(texts))
+        flat = faiss.IndexFlatL2 if self._metric == "l2" else faiss.IndexFlatIP
+        index = flat(vectors.shape[1])
+        index.add(vectors)
+        return index
+
     async def _ensure_index(self) -> None:
-        """Build or load the FAISS index."""
-        if self._index is not None or (not self._index_path and not self._raw_docs):
+        """Build or load the FAISS index.
+
+        Raises:
+            ProviderExecutionError: If the index can't be built or loaded, or
+                a loaded index doesn't match the number of documents.
+        """
+        if self._index is not None or not self._raw_docs:
             return
         try:
             import faiss
@@ -74,33 +127,33 @@ class FAISSRetriever(Retriever):
 
         try:
             if self._index_path:
-                self._index = faiss.read_index(self._index_path)
-                self._docs = []  # metadata not stored in the index file
+                index = faiss.read_index(self._index_path)
             else:
-                texts = [d.get("content", "") for d in self._raw_docs]
-                vectors = np.asarray(await self._embedder.embed(texts), dtype="float32")
-                dim = vectors.shape[1]
-                self._index = (
-                    faiss.IndexFlatL2(dim)
-                    if self._metric == "l2"
-                    else faiss.IndexFlatIP(dim)
+                index = await self._build_index(faiss)
+            docs = [
+                Document(
+                    content=d.get("content", ""),
+                    metadata=d.get("metadata", {}) or {},
+                    id=d.get("id"),
                 )
-                if vectors.shape[0]:
-                    self._index.add(vectors)
-                self._docs = [
-                    Document(
-                        content=d.get("content", ""),
-                        metadata=d.get("metadata", {}) or {},
-                        id=d.get("id"),
-                    )
-                    for d in self._raw_docs
-                ]
+                for d in self._raw_docs
+            ]
         except Exception as exc:
             raise ProviderExecutionError(
                 message=f"Failed to build/load FAISS index: {exc}",
                 provider_name=self.name,
                 original_error=exc,
             ) from exc
+
+        if index.ntotal != len(docs):
+            raise ProviderExecutionError(
+                message=(
+                    f"FAISS index holds {index.ntotal} vectors but there are "
+                    f"{len(docs)} documents"
+                ),
+                provider_name=self.name,
+            )
+        self._index, self._docs = index, docs
 
     async def retrieve(
         self,
@@ -117,9 +170,7 @@ class FAISSRetriever(Retriever):
             return []
 
         try:
-            qvec = np.asarray(
-                [await self._embedder.embed_query(query)], dtype="float32"
-            )
+            qvec = self._to_matrix([await self._embedder.embed_query(query)])
             scores, indices = self._index.search(qvec, min(k, self._index.ntotal))
         except Exception as exc:
             raise ProviderExecutionError(
@@ -134,13 +185,13 @@ class FAISSRetriever(Retriever):
                 continue
             # FAISS returns distances; normalize to [0,1] (higher = better).
             norm = 1.0 / (1.0 + float(score)) if self._metric == "l2" else float(score)
-            doc = self._docs[idx] if idx < len(self._docs) else None
+            doc = self._docs[idx]
             documents.append(
                 Document(
-                    content=doc.content if doc else "",
-                    metadata=doc.metadata if doc else {},
+                    content=doc.content,
+                    metadata=doc.metadata,
                     score=max(0.0, min(1.0, norm)),
-                    id=doc.id if doc else str(idx),
+                    id=doc.id,
                 )
             )
         return documents

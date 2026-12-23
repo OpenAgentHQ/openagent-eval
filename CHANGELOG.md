@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The FAISS retriever now loads `documents_path` and accepts `metric: cosine`, and an unknown metric is an error. With `index_path` it returns document text instead of empty content; it now requires `documents` or `documents_path`, and their count must match the index. (#460) (@himanshu231204)
+
 ---
 
 ## [1.0.0] - 2026-12-23

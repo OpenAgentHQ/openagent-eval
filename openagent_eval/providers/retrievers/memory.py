@@ -19,22 +19,10 @@ from openagent_eval.exceptions.provider import (
 )
 from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document
+from openagent_eval.providers.retrievers._documents import load_documents
 
 if TYPE_CHECKING:
     from openagent_eval.providers.embedders.base import Embedder
-
-
-def _load_documents(path: str | None) -> list[dict[str, Any]]:
-    """Load documents from a JSON list or JSONL file."""
-    if not path:
-        return []
-    import json
-
-    with open(path, encoding="utf-8") as fh:
-        if path.endswith(".jsonl"):
-            return [json.loads(line) for line in fh if line.strip()]
-        data = json.load(fh)
-    return data if isinstance(data, list) else []
 
 
 class MemoryRetriever(Retriever):
@@ -89,7 +77,7 @@ class MemoryRetriever(Retriever):
             )
         self._embedder = embedder
         self._k = k
-        self._raw_docs = documents or _load_documents(documents_path)
+        self._raw_docs = documents or load_documents(documents_path)
         self._indexed = False
         self._matrix: np.ndarray | None = None
         self._docs: list[Document] = []
