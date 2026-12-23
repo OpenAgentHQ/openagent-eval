@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+---
+
+## [1.0.1] - 2026-12-23
+
 ### Added
 
 - Add a legal benchmark in `examples/legal-benchmark/`: 124 questions over 756 passages from 25 real contracts, built from the expert-labelled CUAD dataset (CC BY 4.0). It comes with the script that rebuilds it, an offline `oaeval run` config, and a script that compares random, BM25 and embedding retrieval. (@himanshu231204)
@@ -685,7 +689,8 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ## Links
 
-[Unreleased]: https://github.com/openagenthq/openagent-eval/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/openagenthq/openagent-eval/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/openagenthq/openagent-eval/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/openagenthq/openagent-eval/compare/v0.4.11...v1.0.0
 [0.4.11]: https://github.com/openagenthq/openagent-eval/compare/v0.4.10...v0.4.11
 [0.4.10]: https://github.com/openagenthq/openagent-eval/compare/v0.4.9...v0.4.10
