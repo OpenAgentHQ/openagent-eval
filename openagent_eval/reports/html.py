@@ -14,6 +14,7 @@ from openagent_eval.reports.base import ReportGenerator
 from openagent_eval.utils.metric_direction import (
     average_quality,
     lower_is_better_metrics,
+    quality,
 )
 
 if TYPE_CHECKING:
@@ -147,6 +148,7 @@ class HTMLReport(ReportGenerator):
             "overall_score": overall_score,
             "metrics": metrics,
             "lower_is_better": lower_is_better,
+            "quality": quality,
             "retrieval_failures": self._format_retrieval_failures(summary),
             "errors": error_types,
             "results": results_data,

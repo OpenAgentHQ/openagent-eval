@@ -187,7 +187,7 @@
                 </thead>
                 <tbody>
                     {% for name, score in metrics|dictsort %}
-                    {% set goodness = 1 - score if name in lower_is_better else score %}
+                    {% set goodness = quality(name, score, lower_is_better) %}
                     <tr>
                         <td>{{ name }}{% if name in lower_is_better %} (lower is better){% endif %}</td>
                         <td style="text-align: right;">
@@ -243,7 +243,8 @@
                 {% if item.metrics %}
                 <div class="scores">
                     {% for metric_name, score in item.metrics|dictsort %}
-                    <span class="score {% if score >= 0.8 %}score-high{% elif score >= 0.5 %}score-mid{% else %}score-low{% endif %}">
+                    {% set goodness = quality(metric_name, score, lower_is_better) %}
+                    <span class="score {% if goodness >= 0.8 %}score-high{% elif goodness >= 0.5 %}score-mid{% else %}score-low{% endif %}">
                         {{ metric_name }}: {{ "%.4f"|format(score) }}
                     </span>
                     {% endfor %}

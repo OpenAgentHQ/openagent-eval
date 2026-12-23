@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import io
 import json
+import re
 from typing import TYPE_CHECKING
 
 import pytest
 from rich.console import Console
 
 from openagent_eval.core.engine import EvaluationReport
-from openagent_eval.core.pipeline import PipelineResult
+from openagent_eval.core.pipeline import EvaluationResult, PipelineResult
 from openagent_eval.reports.html import HTMLReport
 from openagent_eval.reports.json_report import JSONReport
 from openagent_eval.reports.markdown import MarkdownReport
@@ -68,8 +69,42 @@ def test_colours_and_overall_follow_the_direction(report: EvaluationReport) -> N
     assert "| hallucination (lower is better) | 🟢 0.1000 |" in markdown
     assert "**Overall Average Score: 0.7000**" in markdown
     assert '<span class="score score-high">0.1000</span>' in html
-    assert "0.7000" in html
+    assert re.search(r'value">0\.7000</div>\s*<div class="label">Overall Score', html)
     assert "\x1b[32m0.1000" in _printed(report, color=True)
+
+
+def _html_with_one_item(config: Config, hallucination: float) -> str:
+    item = EvaluationResult(
+        question="What is RAG?",
+        answer="Retrieval-augmented generation.",
+        ground_truth="RAG combines retrieval with generation.",
+        contexts=["RAG combines retrieval with generation."],
+        metrics={"hallucination": hallucination},
+        metadata={"id": 1},
+    )
+    summary = {
+        "total_items": 1,
+        "metrics_summary": {"hallucination": hallucination},
+    }
+    result = PipelineResult(results=[item], summary=summary)
+    return HTMLReport().generate(
+        EvaluationReport(config=config, result=result, summary=summary)
+    )
+
+
+@pytest.mark.parametrize(
+    ("score", "css_class"), [(0.0, "score-high"), (1.0, "score-low")]
+)
+def test_sample_result_colours_follow_the_direction(
+    sample_config: Config, score: float, css_class: str
+) -> None:
+    html = _html_with_one_item(sample_config, score)
+    pattern = rf'<span class="score (score-\w+)">\s*hallucination: {score:.4f}'
+
+    match = re.search(pattern, html)
+
+    assert match is not None
+    assert match.group(1) == css_class
 
 
 def test_json_report_keeps_the_first_retrieval_error(report: EvaluationReport) -> None:
