@@ -172,3 +172,32 @@ class TestEndToEnd:
         assert result.exit_code == 0, result.output
         assert "Retrieval Error" in result.output
         assert "[/db]" in result.output
+
+    @pytest.mark.parametrize("flags", [[], ["--verbose"]])
+    def test_cli_shows_the_first_reason_once(
+        self, tmp_path: Path, flags: list[str]
+    ) -> None:
+        later = _item(metadata={"retrieval_error": "TimeoutError: too slow"})
+        path = tmp_path / "report.json"
+        path.write_text(json.dumps({"results": [_item(), later]}), encoding="utf-8")
+
+        result = CliRunner().invoke(app, ["diagnose", str(path), *flags])
+
+        assert result.exit_code == 0, result.output
+        assert result.output.count("[/db]") == 1
+        assert result.output.count("too slow") == len(flags)
+
+    def test_cli_verbose_shows_a_reason_past_the_detailed_failures(
+        self, tmp_path: Path
+    ) -> None:
+        healthy_retriever = _item(contexts=[], metadata={})
+        path = tmp_path / "report.json"
+        path.write_text(
+            json.dumps({"results": [healthy_retriever] * 25 + [_item()]}),
+            encoding="utf-8",
+        )
+
+        result = CliRunner().invoke(app, ["diagnose", str(path), "--verbose"])
+
+        assert result.exit_code == 0, result.output
+        assert result.output.count("[/db]") == 1
