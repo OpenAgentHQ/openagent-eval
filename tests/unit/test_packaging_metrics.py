@@ -16,3 +16,8 @@ def _requirements(extra: str) -> str:
 def test_evaluation_extra_installs_rouge_score() -> None:
     """``evaluate`` loads its ROUGE module only if rouge-score is installed."""
     assert "rouge-score" in _requirements("evaluation")
+
+
+def test_nli_extra_installs_sentence_transformers() -> None:
+    """``answer_relevancy`` scores with sentence embeddings."""
+    assert "sentence-transformers" in _requirements("nli")

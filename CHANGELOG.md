@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - The embedding fallback of `bertscore` now stays between 0 and 1, so identical or unrelated texts no longer switch it to word overlap. The `evaluation` extra now installs `rouge-score`, which `rouge` needs. `bert-score` stays a separate install because it downloads a 1.4 GB model. (#460) (@himanshu231204)
 - `faithfulness` and `answer_relevancy` work with Ragas 0.4 again. They called a method that Ragas removed, so an installed Ragas was never used. (#460) (@himanshu231204)
+- `answer_relevancy` without Ragas now compares the meaning of the question and answer with sentence embeddings. The old NLI check gave almost every good answer a score near 0. Scores will change, so check your thresholds. An answer that only repeats the question can still score high. The `nli` extra now installs `sentence-transformers` for this. (#460) (@himanshu231204)
 
 ---
 

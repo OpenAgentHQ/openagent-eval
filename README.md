@@ -45,9 +45,11 @@ pip install openagent-eval
 The `evaluation` and `all` extras no longer install Ragas automatically. Its
 dependency tree includes packages with unresolved advisories. The optional
 adapter is still available to environments that already provide Ragas.
-Without it, faithfulness and answer relevancy use the NLI backend when
-available and fall back to word overlap. Check the scoring method before
-comparing results across environments.
+The adapter works with Ragas 0.4. Without Ragas, the `nli` extra lets
+faithfulness check each claim and answer relevancy compare the meaning of the
+question and answer. An answer that only repeats the question can still score
+high on relevancy. Without either, both use word overlap. Check the scoring
+method before comparing results across environments.
 
 Reports keep questions and answers in local history. Rendered exports honor
 `report.include_examples`. Configuration snapshots omit API keys, cache URLs

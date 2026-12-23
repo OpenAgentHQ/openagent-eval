@@ -2713,6 +2713,7 @@ faiss = [
     { name = "faiss-cpu" },
 ]
 nli = [
+    { name = "sentence-transformers" },
     { name = "torch" },
     { name = "transformers" },
 ]
@@ -2796,6 +2797,7 @@ requires-dist = [
     { name = "scikit-learn", marker = "extra == 'evaluation'", specifier = ">=1.0.0" },
     { name = "sentence-transformers", marker = "extra == 'corpus'", specifier = ">=2.0.0" },
     { name = "sentence-transformers", marker = "extra == 'evaluation'", specifier = ">=2.0.0" },
+    { name = "sentence-transformers", marker = "extra == 'nli'", specifier = ">=2.0.0" },
     { name = "tiktoken", marker = "extra == 'dev'", specifier = ">=0.5.0" },
     { name = "tiktoken", marker = "extra == 'providers'", specifier = ">=0.5.0" },
     { name = "torch", marker = "extra == 'nli'", specifier = ">=2.0.0" },

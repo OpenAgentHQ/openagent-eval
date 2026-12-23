@@ -69,6 +69,7 @@ corpus = [
     "sentence-transformers>=2.0.0",
 ]
 nli = [
+    "sentence-transformers>=2.0.0",
     "transformers>=5.25.0",
     "torch>=2.0.0",
 ]

@@ -227,7 +227,7 @@ class TestFaithfulnessNLIIntegration:
 
 
 class TestAnswerRelevancyNLIIntegration:
-    """Integration tests for AnswerRelevancy metric with NLI fallback."""
+    """Integration tests for AnswerRelevancy metric with embedding fallback."""
 
     def test_relevancy_empty_question(self):
         metric = AnswerRelevancy()
@@ -245,13 +245,13 @@ class TestAnswerRelevancyNLIIntegration:
         "openagent_eval.metrics.generation.relevancy.AnswerRelevancy._evaluate_with_ragas"
     )
     def test_relevancy_fallback_to_simple(self, mock_ragas):
-        """When Ragas and NLI unavailable, should use simple overlap."""
+        """When Ragas and embeddings unavailable, should use simple overlap."""
         mock_ragas.side_effect = ImportError("No ragas")
 
         metric = AnswerRelevancy()
         with patch(
-            "openagent_eval.metrics.generation.relevancy.AnswerRelevancy._evaluate_with_nli",
-            side_effect=ImportError("No nli"),
+            "openagent_eval.metrics.generation.relevancy.cosine",
+            side_effect=ImportError("No sentence-transformers"),
         ):
             result = metric.evaluate(
                 question="What is Python?",
@@ -263,29 +263,22 @@ class TestAnswerRelevancyNLIIntegration:
     @patch(
         "openagent_eval.metrics.generation.relevancy.AnswerRelevancy._evaluate_with_ragas"
     )
-    def test_relevancy_with_mocked_nli(self, mock_ragas):
-        """Test NLI fallback path when Ragas unavailable."""
+    def test_relevancy_with_mocked_embeddings(self, mock_ragas):
+        """Embedding similarity is used when Ragas is unavailable."""
         mock_ragas.side_effect = ImportError("No ragas")
 
-        with patch("openagent_eval.metrics.nli.judge.get_default_judge") as mock_judge:
-            mock_judge_instance = MagicMock()
-            mock_judge_instance._model_name = "test-model"
-            mock_judge_instance.evaluate.return_value = NLIResult(
-                label=NLILabel.ENTAILMENT,
-                score=0.9,
-                entailed_score=0.88,
-            )
-            mock_judge.return_value = mock_judge_instance
-
-            metric = AnswerRelevancy()
-            result = metric.evaluate(
-                question="What is Python?",
-                answer="Python is a programming language created by Guido van Rossum.",
+        with patch(
+            "openagent_eval.metrics.generation.relevancy.cosine", return_value=0.88
+        ) as mock_cosine:
+            result = AnswerRelevancy().evaluate(
+                question="What is Python?", answer="A programming language."
             )
 
-            assert result.score == 0.88
-            assert result.metadata["method"] == "nli"
-            assert result.metadata["label"] == "entailment"
+        mock_cosine.assert_called_once_with(
+            "What is Python?", "A programming language."
+        )
+        assert result.score == 0.88
+        assert result.metadata["method"] == "embedding"
 
 
 # ============================================================

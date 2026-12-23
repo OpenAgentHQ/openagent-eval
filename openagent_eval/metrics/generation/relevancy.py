@@ -1,8 +1,8 @@
 """Answer Relevancy metric.
 
 Measures whether the generated answer addresses the original question.
-Uses Ragas answer_relevancy score when available, falls back to NLI-based
-scoring, and finally to simple heuristics.
+Uses Ragas answer_relevancy score when available, falls back to
+embedding similarity, and finally to simple heuristics.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from typing import Any
 
 from loguru import logger
 
+from openagent_eval.metrics._embeddings import cosine
 from openagent_eval.metrics.base import BaseMetric, MetricResult
 from openagent_eval.metrics.generation._ragas import ragas_score
 
@@ -24,7 +25,9 @@ class AnswerRelevancy(BaseMetric):
 
     Scoring priority:
     1. Ragas (if available) — most accurate
-    2. NLI-based (if transformers available) — checks if answer entails question
+    2. Embedding similarity (if sentence-transformers available). An answer that
+       only repeats the question scores high, so pair this with a metric that
+       checks correctness.
     3. Simple word overlap — fast fallback
     """
 
@@ -65,16 +68,18 @@ class AnswerRelevancy(BaseMetric):
         except ImportError:
             pass
         except Exception as e:
-            logger.warning("Ragas relevancy failed: {}; trying NLI", type(e).__name__)
+            logger.warning(
+                "Ragas relevancy failed: {}; trying embeddings", type(e).__name__
+            )
 
-        # Try NLI-based scoring if available
+        # Try embedding similarity if available
         try:
-            return self._evaluate_with_nli(question, answer)
+            return self._evaluate_with_embeddings(question, answer)
         except ImportError:
-            logger.debug("Optional NLI dependencies unavailable; using word overlap")
+            logger.debug("sentence-transformers unavailable; using word overlap")
         except Exception as e:
             logger.warning(
-                "NLI relevancy failed: {}; using word overlap", type(e).__name__
+                "Embedding relevancy failed: {}; using word overlap", type(e).__name__
             )
 
         # Fallback: simple word overlap
@@ -104,31 +109,13 @@ class AnswerRelevancy(BaseMetric):
             metadata={"method": "ragas"},
         )
 
-    def _evaluate_with_nli(self, question: str, answer: str) -> MetricResult:
-        """Evaluate using NLI: check if answer entails the question.
-
-        For relevancy, we check if the answer is relevant to the question
-        by evaluating whether the question's key information is addressed.
-        """
-        from openagent_eval.metrics.nli.judge import get_default_judge
-
-        judge = get_default_judge()
-
-        # Check if answer is relevant to question
-        # Premise: answer, Hypothesis: question (does answer support the question?)
-        result = judge.evaluate(premise=answer, hypothesis=question)
-
-        # High entailment means answer is relevant to question
-        score = result.entailed_score
-
+    def _evaluate_with_embeddings(self, question: str, answer: str) -> MetricResult:
+        """Evaluate how close the question and answer are in meaning."""
+        score = cosine(question, answer)
         return MetricResult(
             score=score,
-            reason=f"NLI relevancy: {result.label.value} (score: {score:.4f})",
-            metadata={
-                "method": "nli",
-                "label": result.label.value,
-                "model": judge.model_name,
-            },
+            reason=f"Question-answer similarity: {score:.4f}",
+            metadata={"method": "embedding"},
         )
 
     def _evaluate_simple(self, question: str, answer: str) -> MetricResult:
