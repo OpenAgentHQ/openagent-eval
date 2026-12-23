@@ -781,6 +781,7 @@ class Pipeline:
                 "metric_errors": {},
                 "retrieval_failures": 0,
                 "retrieval_error": None,
+                "lower_is_better_metrics": self._lower_is_better_metrics(),
             }
 
         metric_sums: dict[str, float] = {}
@@ -850,7 +851,16 @@ class Pipeline:
             "metric_errors": metric_errors,
             "retrieval_failures": len(retrieval_errors),
             "retrieval_error": retrieval_errors[0] if retrieval_errors else None,
+            "lower_is_better_metrics": self._lower_is_better_metrics(),
         }
+
+    def _lower_is_better_metrics(self) -> list[str]:
+        """Names of configured metrics for which 0.0 is the best score."""
+        return sorted(
+            name
+            for name, metric in self._metrics
+            if getattr(metric, "higher_is_better", True) is False
+        )
 
     def _result_cost_usd(self, result: EvaluationResult) -> float | None:
         """Return the item's USD cost, or None when it can't be priced."""
