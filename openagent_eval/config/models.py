@@ -193,6 +193,9 @@ class DatasetConfig(BaseModel):
     )
     limit: int | None = Field(None, ge=1, description="Maximum number of items to load")
     shuffle: bool = Field(False, description="Whether to shuffle the dataset")
+    split: str | None = Field(
+        None, description="Hugging Face split to load (default: train)"
+    )
 
     @property
     def is_hub_dataset(self) -> bool:

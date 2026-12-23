@@ -90,6 +90,7 @@ The `dataset` section configures the input dataset used for evaluation. Datasets
 | `format` | `str \| None` | `None` | No | Dataset format (`json`, `jsonl`, `csv`, `hf`). Auto-detected if omitted. |
 | `limit` | `int \| None` | `None` | No | Maximum number of items to load (`>= 1`). |
 | `shuffle` | `bool` | `false` | No | Whether to shuffle dataset items prior to evaluation. |
+| `split` | `str \| None` | `None` | No | Hugging Face split to load (default: train). Only for `format: hf`. |
 
 ### Example
 
@@ -100,6 +101,17 @@ dataset:
   limit: 50
   shuffle: true
 ```
+
+A Hugging Face dataset can be a Hub name or a directory written by `save_to_disk`. Use `split` to choose which split to load:
+
+```yaml
+dataset:
+  path: org/dataset-name
+  format: hf
+  split: test
+```
+
+A dataset saved without splits loads only when `split` is not set.
 
 ---
 

@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Slow metrics no longer inflate the reported latency of other items in parallel runs, or make them hit `timeout`. Scoring now runs in its own thread, still one item at a time. (#460) (@himanshu231204)
 - The Groq provider and `oaeval init` now use models that Groq still serves to all accounts. The default is `openai/gpt-oss-120b`, with prices for the new models. The Llama models are limited to Groq enterprise accounts. (#460) (@himanshu231204)
 - CSV, JSON and JSONL datasets that start with a byte-order mark, as Excel and some Windows editors save them, now load instead of failing. (#460) (@himanshu231204)
+- Hugging Face datasets can now load a split other than `train` with the new `dataset.split` setting. A local dataset saved with splits now loads instead of failing. (#460) (@himanshu231204)
 
 ---
 
