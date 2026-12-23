@@ -88,6 +88,17 @@ print(report.summary["metrics_summary"])
 | `embedding_column` | `str` | `embedding` | Column holding the `vector`. |
 | `metric` | `str` | `cosine` | `cosine` or `l2`. |
 
+## Timeouts
+
+A run's `timeout` doesn't cancel a query that is already running: the query
+continues in its thread, and the process waits for it before exiting. To limit
+it on the database side, set `connect_timeout` (in seconds) and
+`statement_timeout` (in milliseconds) in the DSN:
+
+```yaml
+dsn: "host=localhost port=5432 dbname=mydb user=user password=pass connect_timeout=10 options='-c statement_timeout=30000'"
+```
+
 ## Troubleshooting
 
 - **`ProviderConnectionError`** — Check that PostgreSQL is running, the

@@ -85,28 +85,37 @@ class PGVectorRetriever(Retriever):
             # (e.g., in tests where psycopg is patched into sys.modules)
             pass
 
-    def _ensure_connection(self) -> None:
-        """Open the Postgres connection on first use. Runs in a worker thread."""
-        with self._lock:
-            if self._conn is not None:
-                return
-            import psycopg
+    def _connect(self) -> None:
+        """Open the Postgres connection if needed. The caller holds the lock."""
+        if self._conn is not None:
+            return
+        import psycopg
 
-            try:
-                # An empty conninfo lets libpq read the PG* environment variables.
-                self._conn = psycopg.connect(self._dsn or "", autocommit=True)
-            except Exception as exc:
-                raise ProviderConnectionError(
-                    message=f"Failed to connect to Postgres: {exc}",
-                    provider_name=self.name,
-                    original_error=exc,
-                ) from exc
+        try:
+            # An empty conninfo lets libpq read the PG* environment variables.
+            self._conn = psycopg.connect(self._dsn or "", autocommit=True)
+        except Exception as exc:
+            raise ProviderConnectionError(
+                message=f"Failed to connect to Postgres: {exc}",
+                provider_name=self.name,
+                original_error=exc,
+            ) from exc
 
     def _fetch_rows(self, sql: str, params: tuple[Any, ...]) -> list[Any]:
-        """Run one query. Runs in a worker thread, one query at a time."""
-        with self._lock, self._conn.cursor() as cur:
-            cur.execute(sql, params)
-            return list(cur.fetchall())
+        """Connect if needed and run one query. Runs in a worker thread."""
+        # One lock acquisition, so close() can't run between the two steps.
+        with self._lock:
+            self._connect()
+            with self._conn.cursor() as cur:
+                cur.execute(sql, params)
+                return list(cur.fetchall())
+
+    def _close(self) -> None:
+        """Close the connection after any running query. Runs in a worker thread."""
+        with self._lock:
+            if self._conn is not None:
+                self._conn.close()
+                self._conn = None
 
     async def retrieve(
         self,
@@ -117,10 +126,6 @@ class PGVectorRetriever(Retriever):
     ) -> list[Document]:
         """Embed the query and run a similarity SQL query."""
         self.validate_inputs(query=query, k=k)
-
-        # Connection failures must surface as ProviderConnectionError, not be
-        # swallowed into the query-execution error below.
-        await asyncio.to_thread(self._ensure_connection)
 
         try:
             vector = await self._embedder.embed_query(query)
@@ -144,6 +149,8 @@ class PGVectorRetriever(Retriever):
                 params = (vec_literal, vec_literal, k)
 
             rows = await asyncio.to_thread(self._fetch_rows, sql, params)
+        except ProviderConnectionError:
+            raise
         except Exception as exc:
             raise ProviderExecutionError(
                 message=f"pgvector query failed: {exc}",
@@ -169,7 +176,5 @@ class PGVectorRetriever(Retriever):
         return documents
 
     async def close(self) -> None:
-        """Close the connection if open."""
-        if self._conn is not None:
-            await asyncio.to_thread(self._conn.close)
-            self._conn = None
+        """Close the connection if open, waiting for a running query."""
+        await asyncio.to_thread(self._close)
