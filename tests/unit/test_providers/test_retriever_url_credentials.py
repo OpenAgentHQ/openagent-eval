@@ -22,6 +22,7 @@ _UNESCAPED = [
     "http://user:123/SECRET@localhost:9200",
     "http://user:FAKE#SECRET@localhost:9200",
     "https://user:FAKE?SECRET@localhost:9200",
+    r"http://user:123\SECRET@localhost:9200",
 ]
 
 

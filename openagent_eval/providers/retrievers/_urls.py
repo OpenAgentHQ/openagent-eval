@@ -24,7 +24,8 @@ def split_url(url: str, provider_name: str) -> SplitResult:
         parts.port  # noqa: B018 - raises ValueError for a non-numeric port
     except ValueError:
         raise _bad_url_error(provider_name) from None
-    if "@" in f"{parts.path}{parts.query}{parts.fragment}":
+    # Some clients end the host part at a backslash, which urlsplit doesn't.
+    if "\\" in url or "@" in f"{parts.path}{parts.query}{parts.fragment}":
         raise _bad_url_error(provider_name)
     return parts
 
@@ -44,7 +45,7 @@ def _bad_url_error(provider_name: str) -> ProviderConnectionError:
     return ProviderConnectionError(
         message=(
             "The URL could not be parsed. Percent-encode special characters in "
-            "its user name and password, such as %40 for @ and %2F for /"
+            "its user name and password, such as %40 for @, %2F for / and %5C for \\"
         ),
         provider_name=provider_name,
     )
