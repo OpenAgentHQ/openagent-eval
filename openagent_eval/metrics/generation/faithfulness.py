@@ -14,6 +14,7 @@ from loguru import logger
 
 from openagent_eval.metrics.base import BaseMetric, MetricResult
 from openagent_eval.metrics.generation._negation import contradicts_by_negation
+from openagent_eval.metrics.generation._ragas import ragas_score
 
 
 class Faithfulness(BaseMetric):
@@ -61,7 +62,9 @@ class Faithfulness(BaseMetric):
 
         # Try Ragas if available
         try:
-            return self._evaluate_with_ragas(answer, contexts)
+            return self._evaluate_with_ragas(
+                kwargs.get("question") or "", answer, contexts
+            )
         except ImportError:
             pass
         except Exception as e:
@@ -101,19 +104,16 @@ class Faithfulness(BaseMetric):
             self._cached_ragas_faith = ragas_faithfulness
         return self._cached_ragas_faith
 
-    def _evaluate_with_ragas(self, answer: str, contexts: list[str]) -> MetricResult:
+    def _evaluate_with_ragas(
+        self, question: str, answer: str, contexts: list[str]
+    ) -> MetricResult:
         """Evaluate using Ragas faithfulness."""
-        from datasets import Dataset
-
-        data = {
-            "question": [""],
-            "answer": [answer],
-            "contexts": [contexts],
-            "ground_truth": [""],
-        }
-        dataset = Dataset.from_dict(data)
-        result = self._ragas_faithfulness_metric.evaluate(dataset)
-        score = result["faithfulness"]
+        score = ragas_score(
+            self._ragas_faithfulness_metric,
+            question=question,
+            answer=answer,
+            contexts=contexts,
+        )
 
         return MetricResult(
             score=score,

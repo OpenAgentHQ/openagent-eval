@@ -12,6 +12,7 @@ from typing import Any
 from loguru import logger
 
 from openagent_eval.metrics.base import BaseMetric, MetricResult
+from openagent_eval.metrics.generation._ragas import ragas_score
 
 
 class AnswerRelevancy(BaseMetric):
@@ -90,17 +91,12 @@ class AnswerRelevancy(BaseMetric):
 
     def _evaluate_with_ragas(self, question: str, answer: str) -> MetricResult:
         """Evaluate using Ragas answer_relevancy."""
-        from datasets import Dataset
-
-        data = {
-            "question": [question],
-            "answer": [answer],
-            "contexts": [[]],
-            "ground_truth": [""],
-        }
-        dataset = Dataset.from_dict(data)
-        result = self._ragas_relevancy_metric.evaluate(dataset)
-        score = result["answer_relevancy"]
+        score = ragas_score(
+            self._ragas_relevancy_metric,
+            question=question,
+            answer=answer,
+            contexts=[],
+        )
 
         return MetricResult(
             score=score,
