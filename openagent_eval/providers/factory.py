@@ -237,7 +237,7 @@ def _known_settings(
     Catches typos before they reach a constructor, which may silently swallow
     unknown kwargs. Retrievers opt in by declaring ``SETTINGS_KEYS``.
     """
-    allowed_keys = getattr(retriever_cls, "SETTINGS_KEYS", None)
+    allowed_keys = _declared_settings_keys(retriever_cls)
     if allowed_keys is None:
         return settings
     # The pipeline reads ``k`` from the settings, so it is valid for every
@@ -247,6 +247,20 @@ def _known_settings(
     for bad_key in validate_retriever_settings(key, settings, allowed_keys):
         settings.pop(bad_key, None)
     return settings
+
+
+def _declared_settings_keys(retriever_cls: type[Retriever]) -> Any:
+    """Return the ``SETTINGS_KEYS`` that describe the class's constructor.
+
+    Inherited keys don't count once a nearer class defines its own
+    ``__init__``, since that constructor may take settings they don't list.
+    """
+    for cls in retriever_cls.__mro__:
+        if "SETTINGS_KEYS" in vars(cls):
+            return vars(cls)["SETTINGS_KEYS"]
+        if "__init__" in vars(cls):
+            return None
+    return None
 
 
 def _require_documents(key: str, retriever: Retriever) -> None:

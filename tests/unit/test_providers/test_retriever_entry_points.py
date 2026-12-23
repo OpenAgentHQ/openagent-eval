@@ -6,6 +6,7 @@ from openagent_eval.config.models import EmbedderConfig, RetrieverConfig
 from openagent_eval.exceptions.provider import ProviderError, ProviderNotFoundError
 from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.factory import get_retriever
+from openagent_eval.providers.retrievers.http import HttpRetriever
 from openagent_eval.providers.retrievers.mock import MockRetriever
 
 
@@ -15,6 +16,22 @@ class ArchiveRetriever(MockRetriever):
     def __init__(self, collection_name="archive", embedder=None):
         super().__init__(collection_name=collection_name)
         self.embedder = embedder
+
+
+class TenantRetriever(HttpRetriever):
+    """Adds a setting to a built-in without redeclaring ``SETTINGS_KEYS``."""
+
+    def __init__(self, tenant="DEFAULT", **kwargs):
+        super().__init__(**kwargs)
+        self.tenant = tenant
+
+
+class RegionalTenantRetriever(TenantRetriever):
+    """Defines neither, so the nearest ``__init__`` is still a plugin's own."""
+
+
+class RenamedHttpRetriever(HttpRetriever):
+    """Keeps the built-in's constructor, and so its settings."""
 
 
 class NamelessRetriever(Retriever):
@@ -46,6 +63,9 @@ def installed_retrievers(tmp_path, monkeypatch):
         "[openagent_eval.retrievers]\n"
         f"archive = {__name__}:ArchiveRetriever\n"
         f"mock = {__name__}:ArchiveRetriever\n"
+        f"tenant = {__name__}:TenantRetriever\n"
+        f"regional = {__name__}:RegionalTenantRetriever\n"
+        f"renamed = {__name__}:RenamedHttpRetriever\n"
         f"nameless = {__name__}:NamelessRetriever\n"
         f"exploding = {__name__}:ExplodingRetriever\n"
         "unavailable = missing_retriever_package:Retriever\n"
@@ -68,6 +88,36 @@ def test_plugin_uses_existing_settings_and_embedder_path(installed_retrievers, c
     assert retriever.embedder.name == "mock"
     assert "collectoin_name" in caplog.text
     assert "collectoin_name" in config.settings
+
+
+@pytest.mark.parametrize("provider", ["tenant", "regional"])
+def test_plugin_with_its_own_constructor_receives_its_setting(
+    installed_retrievers, caplog, provider
+):
+    retriever = get_retriever(
+        RetrieverConfig(
+            provider=provider,
+            settings={"url": "http://search.test", "tenant": "acme"},
+        )
+    )
+
+    assert isinstance(retriever, TenantRetriever)
+    assert retriever.tenant == "acme"
+    assert "Unknown setting" not in caplog.text
+
+
+def test_plugin_without_a_constructor_keeps_its_parents_settings_check(
+    installed_retrievers, caplog
+):
+    retriever = get_retriever(
+        RetrieverConfig(
+            provider="renamed",
+            settings={"url": "http://search.test", "tenant": "acme"},
+        )
+    )
+
+    assert isinstance(retriever, RenamedHttpRetriever)
+    assert "Unknown setting 'tenant'" in caplog.text
 
 
 def test_plugin_precedes_builtin(installed_retrievers):
