@@ -20,9 +20,11 @@ from openagent_eval.core.pipeline import (
     Pipeline,
     PipelineResult,
     _CacheStats,
+    _cancel_requests,
     _estimate_item_cost_usd,
     _is_being_cancelled,
     _ItemTimeoutError,
+    _raise_if_cancelled,
     _RunScorer,
     _ScoringStoppedError,
 )
@@ -143,9 +145,11 @@ class AgentPipeline(Pipeline):
 
         Steps already taken stay in ``trajectory`` if a step raises.
         """
+        cancels = _cancel_requests()
         for _ in range(self.max_steps):
             start = time.perf_counter()
             step = await self._agent.step(task, tuple(trajectory))
+            _raise_if_cancelled(since=cancels)
             if not isinstance(step, AgentStep):
                 raise TypeError(
                     f"Agent {getattr(self._agent, 'name', '?')!r} returned "
@@ -159,6 +163,7 @@ class AgentPipeline(Pipeline):
                 trajectory.append(step)
                 return STOP_ANSWER
             trajectory.append(await self._run_tool(step))
+            _raise_if_cancelled(since=cancels)
         return STOP_MAX_STEPS
 
     async def _run_tool(self, step: AgentStep) -> AgentStep:

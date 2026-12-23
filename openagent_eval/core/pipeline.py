@@ -362,7 +362,9 @@ class Pipeline:
         cache_stats: _CacheStats | None,
     ) -> tuple[list[str], str | None, tuple[str, Any, float | None]]:
         """Return the contexts, the retrieval error and the generation result."""
+        cancels = _cancel_requests()
         contexts, retrieval_error = await self._retrieve(question, context, gt_contexts)
+        _raise_if_cancelled(since=cancels)
         generated = await self._generate(question, contexts, ground_truth, cache_stats)
         return contexts, retrieval_error, generated
 
@@ -865,14 +867,29 @@ class Pipeline:
         )
 
 
+def _cancel_requests() -> int:
+    """How many times the current task was asked to stop."""
+    task = asyncio.current_task()
+    return task.cancelling() if task is not None else 0
+
+
+def _raise_if_cancelled(*, since: int) -> None:
+    """Stop if a provider, agent or tool swallowed a cancellation.
+
+    Raising it again lets the item timeout report itself, and a caller's
+    cancel end the run. ``since`` is an earlier ``_cancel_requests`` count.
+    """
+    if _cancel_requests() > since:
+        raise asyncio.CancelledError
+
+
 def _is_being_cancelled() -> bool:
     """Whether the current task was asked to stop, such as by the item timeout.
 
     Code that catches a provider's or tool's errors checks this, because some
     of them turn a cancellation into an ordinary exception.
     """
-    task = asyncio.current_task()
-    return task is not None and task.cancelling() > 0
+    return _cancel_requests() > 0
 
 
 def _estimate_item_cost_usd(
