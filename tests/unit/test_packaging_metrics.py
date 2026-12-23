@@ -21,3 +21,8 @@ def test_evaluation_extra_installs_rouge_score() -> None:
 def test_nli_extra_installs_sentence_transformers() -> None:
     """``answer_relevancy`` scores with sentence embeddings."""
     assert "sentence-transformers" in _requirements("nli")
+
+
+def test_evaluation_extra_leaves_deepeval_out() -> None:
+    """Its click pin conflicts with transformers, so pip picked DeepEval 2.x."""
+    assert "deepeval" not in _requirements("evaluation")

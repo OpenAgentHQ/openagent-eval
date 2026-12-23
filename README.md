@@ -51,6 +51,14 @@ question and answer. An answer that only repeats the question can still score
 high on relevancy. Without either, both use word overlap. Check the scoring
 method before comparing results across environments.
 
+Two optional scorers need their own install:
+
+- `pip install openagent-eval "deepeval>=4.2"` lets `hallucination` use DeepEval,
+  which needs an OpenAI key. Use an environment without the `evaluation`, `nli` and
+  `all` extras: DeepEval and `transformers` need different versions of `click`.
+- `pip install bert-score` lets `bertscore` use BERTScore, which downloads a
+  1.4 GB model on first use.
+
 Reports keep questions and answers in local history. Rendered exports honor
 `report.include_examples`. Configuration snapshots omit API keys, cache URLs
 and free-form provider settings except numeric retrieval depth (`k`). Review

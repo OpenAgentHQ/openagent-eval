@@ -1,18 +1,31 @@
 """Hallucination Detection metric.
 
 Measures whether the generated answer contains information not present in the contexts.
-Uses DeepEval's hallucination metric when available, and otherwise an approximate
-word-coverage score.
+Uses DeepEval's hallucination metric when available, then NLI claim checking, and
+otherwise an approximate word-coverage score.
 """
 
 from __future__ import annotations
 
+from importlib.metadata import version
 from typing import Any
 
 from loguru import logger
 
 from openagent_eval.metrics.base import BaseMetric, MetricResult
+from openagent_eval.metrics.generation._claims import check_claims
 from openagent_eval.metrics.generation._negation import contradicts_by_negation
+
+
+def _deepeval_version() -> tuple[int, int]:
+    """Return the installed DeepEval's major and minor version."""
+    major, minor = version("deepeval").split(".")[:2]
+    return int(major), int(minor)
+
+
+def _describe(error: Exception) -> str:
+    """Return a one-line reason for a method that could not be used."""
+    return " ".join(str(error).split())[:200] or type(error).__name__
 
 
 class HallucinationDetection(BaseMetric):
@@ -21,8 +34,10 @@ class HallucinationDetection(BaseMetric):
     A score of 0.0 means no hallucination detected (lower is better).
     A score of 1.0 means all content is hallucinated.
 
-    With DeepEval, the score is the share of contexts the answer contradicts.
-    Without it, the score is only approximate: the share of the answer's words
+    With DeepEval, which needs its own environment (see the README) and an
+    OpenAI key, the score is the share of contexts the answer contradicts.
+    With the ``nli`` extra, it is the share of claims no context supports.
+    Without either, the score is only approximate: the share of the answer's words
     missing from the contexts, or 1.0 if the answer and a context disagree on a
     negation. A correct paraphrase can therefore score high.
     """
@@ -57,26 +72,46 @@ class HallucinationDetection(BaseMetric):
                 metadata={"method": "word_coverage"},
             )
 
-        # Try DeepEval if available. Fall back to local heuristic for any
-        # runtime error (missing API key, model init failure, etc.).
         try:
             return self._evaluate_with_deepeval(answer, contexts)
-        except (ImportError, Exception) as e:
-            logger.debug("DeepEval hallucination unavailable, using fallback: {}", e)
-            self._warn_word_coverage()
+        except Exception as e:
+            deepeval_problem = _describe(e)
+            logger.debug("DeepEval hallucination unavailable: {}", deepeval_problem)
+
+        try:
+            return self._evaluate_with_nli(answer, contexts)
+        except Exception as e:
+            self._warn_word_coverage(deepeval_problem, _describe(e))
 
         # Fallback: word coverage
         return self._evaluate_simple(answer, contexts)
 
-    def _warn_word_coverage(self) -> None:
+    def _warn_word_coverage(self, deepeval_problem: str, nli_problem: str) -> None:
         """Warn once per metric instance that scores are only approximate."""
         if getattr(self, "_warned_word_coverage", False):
             return
         self._warned_word_coverage = True
         logger.warning(
             "hallucination is using approximate word coverage, so correct paraphrases "
-            "can score high. For claim checking: pip install "
-            "'openagent-eval[evaluation]' and set OPENAI_API_KEY"
+            "can score high. DeepEval: {}. NLI: {}. For claim checking: "
+            "pip install 'openagent-eval[nli]'",
+            deepeval_problem,
+            nli_problem,
+        )
+
+    def _evaluate_with_nli(self, answer: str, contexts: list[str]) -> MetricResult:
+        """Evaluate as the share of claims that no context supports."""
+        claims = check_claims(answer, contexts)
+        unsupported = claims.total - claims.supported
+        return MetricResult(
+            score=unsupported / claims.total if claims.total else 0.0,
+            reason=f"NLI: {unsupported}/{claims.total} claims not supported",
+            metadata={
+                "method": "nli",
+                "claims_total": claims.total,
+                "claims_supported": claims.supported,
+                "model": claims.model,
+            },
         )
 
     def _evaluate_with_deepeval(self, answer: str, contexts: list[str]) -> MetricResult:
@@ -96,12 +131,12 @@ class HallucinationDetection(BaseMetric):
         metric.measure(test_case)
         score = metric.score
 
-        # DeepEval's HallucinationMetric already reports 0.0 = no hallucination
-        # and 1.0 = fully hallucinated (lower is better), matching this metric's
-        # contract and the simple fallback below. Do NOT invert.
         if score is None:
             raise ValueError("DeepEval returned no hallucination score")
-        hallucination_score = float(score)
+        # DeepEval 4.2 turned its score around, so that 1.0 means none.
+        hallucination_score = (
+            1.0 - float(score) if _deepeval_version() >= (4, 2) else float(score)
+        )
 
         return MetricResult(
             score=hallucination_score,

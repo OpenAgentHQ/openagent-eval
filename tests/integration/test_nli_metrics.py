@@ -201,10 +201,10 @@ class TestFaithfulnessNLIIntegration:
 
             mock_finder_instance = MagicMock()
             mock_finder_instance.score_faithfulness.return_value = (
-                0.75,
+                0.5,
                 [
                     MagicMock(nli_result=MagicMock(entailed_score=0.9)),
-                    MagicMock(nli_result=MagicMock(entailed_score=0.6)),
+                    MagicMock(nli_result=MagicMock(entailed_score=0.3)),
                 ],
             )
             mock_finder.return_value = mock_finder_instance
@@ -215,10 +215,10 @@ class TestFaithfulnessNLIIntegration:
                 contexts=["The sky is blue and the weather is clear."],
             )
 
-            assert result.score == 0.75
+            assert result.score == 0.5
             assert result.metadata["method"] == "nli"
             assert result.metadata["claims_total"] == 2
-            assert result.metadata["claims_supported"] == 2
+            assert result.metadata["claims_supported"] == 1
 
 
 # ============================================================

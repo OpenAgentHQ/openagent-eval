@@ -8,7 +8,19 @@ import types
 import pytest
 from loguru import logger
 
+from openagent_eval.metrics.generation import hallucination
+from openagent_eval.metrics.generation._claims import ClaimSupport
 from openagent_eval.metrics.generation.hallucination import HallucinationDetection
+
+
+@pytest.fixture(autouse=True)
+def no_nli(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the NLI model out of these tests, even when it is installed."""
+
+    def _missing(*_: object) -> None:
+        raise ImportError("No module named 'transformers'")
+
+    monkeypatch.setattr(hallucination, "check_claims", _missing)
 
 
 class _FakeHallucinationMetric:
@@ -52,6 +64,7 @@ def _install_fake_deepeval() -> None:
 @pytest.fixture
 def fake_deepeval(monkeypatch: pytest.MonkeyPatch) -> None:
     """Replace deepeval modules with fakes so the DeepEval branch runs offline."""
+    monkeypatch.setattr(hallucination, "_deepeval_version", lambda: (4, 1))
     # Save originals so we can restore them after the test.
     originals = {}
     for mod_name in ("deepeval", "deepeval.metrics", "deepeval.test_case"):
@@ -158,3 +171,49 @@ def test_deepeval_without_a_score_falls_back(
     )
     assert result.metadata["method"] == "word_coverage"
     assert result.score == 0.0
+
+
+@pytest.mark.parametrize(("version", "expected"), [((4, 1), 0.0), ((4, 2), 1.0)])
+def test_deepeval_score_direction_depends_on_its_version(
+    fake_deepeval: None,
+    monkeypatch: pytest.MonkeyPatch,
+    version: tuple[int, int],
+    expected: float,
+) -> None:
+    """DeepEval's 0.0 means no hallucination before 4.2, and only that from 4.2."""
+    monkeypatch.setattr(hallucination, "_deepeval_version", lambda: version)
+
+    result = HallucinationDetection().evaluate(answer="A.", contexts=["C."])
+
+    assert result.score == expected
+    assert result.metadata["method"] == "deepeval"
+
+
+def test_nli_is_used_without_deepeval(
+    no_deepeval: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        hallucination, "check_claims", lambda *_: ClaimSupport(1, 4, "model")
+    )
+
+    result = HallucinationDetection().evaluate(answer="A.", contexts=["C."])
+
+    assert (result.score, result.metadata["method"]) == (0.75, "nli")
+
+
+def test_fallback_warning_names_the_real_reasons(
+    fake_deepeval: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _measure(self: _FakeHallucinationMetric, test_case: object) -> None:
+        raise RuntimeError("401: invalid API key")
+
+    monkeypatch.setattr(_FakeHallucinationMetric, "measure", _measure)
+    messages: list[str] = []
+    handler_id = logger.add(messages.append, level="WARNING", format="{message}")
+    try:
+        HallucinationDetection().evaluate(answer="A.", contexts=["C."])
+    finally:
+        logger.remove(handler_id)
+
+    assert "DeepEval: 401: invalid API key" in messages[0]
+    assert "NLI: No module named 'transformers'" in messages[0]

@@ -13,6 +13,7 @@ from typing import Any
 from loguru import logger
 
 from openagent_eval.metrics.base import BaseMetric, MetricResult
+from openagent_eval.metrics.generation._claims import check_claims
 from openagent_eval.metrics.generation._negation import contradicts_by_negation
 from openagent_eval.metrics.generation._ragas import ragas_score
 
@@ -123,35 +124,21 @@ class Faithfulness(BaseMetric):
 
     def _evaluate_with_nli(self, answer: str, contexts: list[str]) -> MetricResult:
         """Evaluate using NLI-based claim verification."""
-        from openagent_eval.metrics.nli import ClaimExtractor, EvidenceFinder
-        from openagent_eval.metrics.nli.judge import get_default_judge
-
-        judge = get_default_judge()
-        extractor = ClaimExtractor()
-        finder = EvidenceFinder(judge)
-
-        claims = extractor.extract(answer)
-        if not claims:
+        claims = check_claims(answer, contexts)
+        if not claims.total:
             return MetricResult(
                 score=0.0,
                 reason="No claims to verify (empty or unstructured answer)",
                 metadata={"method": "nli", "claims_total": 0, "claims_supported": 0},
             )
-
-        score, matches = finder.score_faithfulness(claims, contexts)
-
-        supported = sum(
-            1 for m in matches if m is not None and m.nli_result.entailed_score >= 0.5
-        )
-
         return MetricResult(
-            score=score,
-            reason=f"NLI faithfulness: {supported}/{len(claims)} claims supported",
+            score=claims.supported / claims.total,
+            reason=f"NLI faithfulness: {claims.supported}/{claims.total} claims supported",
             metadata={
                 "method": "nli",
-                "claims_total": len(claims),
-                "claims_supported": supported,
-                "model": judge.model_name,
+                "claims_total": claims.total,
+                "claims_supported": claims.supported,
+                "model": claims.model,
             },
         )
 
