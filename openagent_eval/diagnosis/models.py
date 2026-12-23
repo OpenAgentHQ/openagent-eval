@@ -14,7 +14,7 @@ class FailureMode(StrEnum):
     """Enumeration of RAG failure modes.
 
     Each mode maps to a specific component failure:
-    - Retrieval failures: empty_retrieval, low_context_relevance, stale_index, embedding_mismatch
+    - Retrieval failures: retrieval_error, empty_retrieval, low_context_relevance, stale_index, embedding_mismatch
     - Generation failures: hallucination, off_topic_answer
     - Chunking failures: chunking_split_info_lost
     - Context failures: missing_context
@@ -22,6 +22,7 @@ class FailureMode(StrEnum):
       missing_tool_call, extra_tool_call, tool_error, step_limit_reached
     """
 
+    RETRIEVAL_ERROR = "retrieval_error"
     EMPTY_RETRIEVAL = "empty_retrieval"
     LOW_CONTEXT_RELEVANCE = "low_context_relevance"
     MISSING_CONTEXT = "missing_context"
@@ -95,6 +96,8 @@ class ComponentScores:
         context_lengths: Lengths of retrieved contexts in characters.
         answer_length: Length of the generated answer in characters.
         latency_ms: Total latency in milliseconds.
+        retrieval_error: Why the retriever failed, or None if it worked. When
+            set, the contexts are a fallback and not the retriever's.
     """
 
     question: str = ""
@@ -104,6 +107,7 @@ class ComponentScores:
     context_lengths: list[int] = field(default_factory=list)
     answer_length: int = 0
     latency_ms: float | None = None
+    retrieval_error: str | None = None
 
 
 @dataclass

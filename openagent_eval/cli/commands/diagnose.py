@@ -40,6 +40,7 @@ _BLAME_LABELS: dict[str, str] = {
 
 # Human-readable labels for failure modes
 _FAILURE_LABELS: dict[str, str] = {
+    FailureMode.RETRIEVAL_ERROR.value: "Retrieval Error",
     FailureMode.EMPTY_RETRIEVAL.value: "Empty Retrieval",
     FailureMode.LOW_CONTEXT_RELEVANCE.value: "Low Context Relevance",
     FailureMode.MISSING_CONTEXT.value: "Missing Context",

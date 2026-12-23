@@ -53,27 +53,25 @@ class BlameAttribution:
         Returns:
             BlameResult with the blamed component, confidence, and failure details.
         """
-        failures: list[FailureInstance] = []
         question = scores.question
 
-        # --- Retrieval analysis ---
-        retrieval_failures = self._analyze_retrieval(scores, question)
-        failures.extend(retrieval_failures)
-
-        # --- Generation analysis ---
-        generation_failures = self._analyze_generation(scores, question)
-        failures.extend(generation_failures)
-
-        # --- Chunking analysis ---
-        chunking_failures = self._analyze_chunking(scores, question)
-        failures.extend(chunking_failures)
+        # A failed retriever leaves fallback contexts, so the retrieval and
+        # chunking checks would judge something it never returned.
+        if scores.retrieval_error is not None:
+            failures = self._analyze_retrieval_error(scores)
+            failures.extend(self._analyze_generation(scores, question))
+        else:
+            failures = self._analyze_retrieval(scores, question)
+            failures.extend(self._analyze_generation(scores, question))
+            failures.extend(self._analyze_chunking(scores, question))
 
         # --- Determine primary blame ---
         return self._determine_blame(scores, failures, question)
 
     def analyze_answer(self, scores: ComponentScores) -> list[FailureInstance]:
-        """Check only the generated answer, for items with no retrieval step."""
-        failures = self._analyze_generation(scores, scores.question)
+        """Check the answer of an item with no contexts, and any retriever error."""
+        failures = self._analyze_retrieval_error(scores)
+        failures.extend(self._analyze_generation(scores, scores.question))
         relevancy = scores.generation_scores.get("answer_relevancy", 1.0)
         # The context-gated short-answer check above can't fire without
         # contexts, so check short answers here, still only when relevancy is
@@ -105,6 +103,23 @@ class BlameAttribution:
     # ------------------------------------------------------------------
     # Private analysis helpers
     # ------------------------------------------------------------------
+
+    def _analyze_retrieval_error(
+        self, scores: ComponentScores
+    ) -> list[FailureInstance]:
+        """Report a retriever that failed, if it did."""
+        if scores.retrieval_error is None:
+            return []
+        return [
+            FailureInstance(
+                mode=FailureMode.RETRIEVAL_ERROR,
+                blame=BlameTarget.RETRIEVAL,
+                confidence=0.95,
+                reason=f"Retrieval failed: {scores.retrieval_error}",
+                question=scores.question,
+                evidence=scores.retrieval_scores,
+            )
+        ]
 
     def _analyze_retrieval(
         self, scores: ComponentScores, question: str
@@ -280,8 +295,11 @@ class BlameAttribution:
             avg_conf = sum(blame_confidence[target]) / len(blame_confidence[target])
             blame_scores[target] = count * avg_conf
 
-        # Primary blame = highest weighted score
+        # Primary blame = highest weighted score, except that a failed
+        # retriever explains the rest however many failures they add up to.
         primary_target = max(blame_scores, key=lambda t: blame_scores[t])
+        if any(f.mode == FailureMode.RETRIEVAL_ERROR for f in failures):
+            primary_target = BlameTarget.RETRIEVAL
         primary_confidence = max(blame_confidence[primary_target])
 
         # Build reason
