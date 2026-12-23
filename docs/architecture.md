@@ -40,7 +40,7 @@ legacy config shapes for backward compatibility.
 | Module | Responsibility |
 | --- | --- |
 | `engine.py` | `Engine` — top-level orchestrator; builds providers/metrics and runs the pipeline |
-| `pipeline.py` | `Pipeline` — runs retrieve → generate → score per item, with a `timeout` on retrieve and generate; returns `PipelineResult` |
+| `pipeline.py` | `Pipeline` — runs retrieve → generate → score per item, with a `timeout` on retrieve and generate and scoring in one worker thread; returns `PipelineResult` |
 | `executor.py` | `Executor` — runs items concurrently with a worker pool |
 | `registry.py` | `Registry` — resolves metric/provider/retriever/dataset/report classes by name |
 

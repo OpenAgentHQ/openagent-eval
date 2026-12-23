@@ -12,9 +12,12 @@ registry. Each item is evaluated independently so the loop can run in parallel.
 from __future__ import annotations
 
 import asyncio
+import contextvars
+import functools
 import inspect
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, TypeVar
 
@@ -25,7 +28,7 @@ from openagent_eval.providers.models import TokenUsage
 from openagent_eval.providers.pricing import get_model_pricing
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable
+    from collections.abc import Awaitable, Callable
 
     from openagent_eval.config.models import Config
     from openagent_eval.metrics.base import BaseMetric
@@ -153,17 +156,7 @@ class Pipeline:
         items = list(dataset)
 
         try:
-            if self.config.parallel and self._executor is not None and len(items) > 1:
-                # Each item applies the timeout itself, so don't time it twice.
-                result.results = await self._executor.gather(
-                    [self._evaluate_item(item, result, cache_stats) for item in items],
-                    apply_timeout=False,
-                )
-            else:
-                result.results = [
-                    await self._evaluate_item(item, result, cache_stats)
-                    for item in items
-                ]
+            result.results = await self._evaluate_items(items, result, cache_stats)
         except _ItemTimeoutError as e:
             raise MetricExecutionError(message=e.message, details=e.details) from None
 
@@ -176,11 +169,45 @@ class Pipeline:
     # Item evaluation                                                     #
     # ------------------------------------------------------------------ #
 
+    async def _evaluate_items(
+        self,
+        items: list[dict[str, Any]],
+        result: PipelineResult,
+        cache_stats: _CacheStats,
+    ) -> list[EvaluationResult]:
+        """Evaluate every item, scoring them one at a time on a single thread.
+
+        Metrics are synchronous, so scoring on the event loop would hold up
+        the model calls in flight and add to their latency. One thread for the
+        whole run also keeps metrics that aren't thread-safe working.
+        """
+        scorer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="oaeval-score")
+        try:
+            if self.config.parallel and self._executor is not None and len(items) > 1:
+                # Each item applies the timeout itself, so don't time it twice.
+                results: list[EvaluationResult] = await self._executor.gather(
+                    [
+                        self._evaluate_item(item, result, cache_stats, scorer)
+                        for item in items
+                    ],
+                    apply_timeout=False,
+                )
+                return results
+            return [
+                await self._evaluate_item(item, result, cache_stats, scorer)
+                for item in items
+            ]
+        finally:
+            # Nothing is left to score after a full run. An aborted run drops
+            # the queued items and doesn't wait for the one being scored.
+            scorer.shutdown(wait=False, cancel_futures=True)
+
     async def _evaluate_item(
         self,
         item: dict[str, Any],
         result: PipelineResult,
         cache_stats: _CacheStats | None = None,
+        scorer: ThreadPoolExecutor | None = None,
     ) -> EvaluationResult:
         """Evaluate a single dataset item end-to-end.
 
@@ -188,7 +215,8 @@ class Pipeline:
         still returned (with empty answer/contexts and zeroed metrics) and the
         failure is recorded in ``result.errors`` rather than aborting the run.
         Only going over ``config.timeout`` aborts it. The timeout covers
-        retrieval and generation, not scoring.
+        retrieval and generation, not scoring or waiting to be scored.
+        ``scorer`` is the run's scoring thread.
         """
         question = item.get("question", "")
         ground_truth = item.get("ground_truth")
@@ -208,14 +236,23 @@ class Pipeline:
 
             # 2. Metrics
             cached = token_usage is _CACHE_HIT_USAGE
-            metrics, metric_errors, metric_methods, metric_skipped = self._run_metrics(
-                item,
-                answer,
-                contexts,
-                latency_ms,
-                token_usage,
-                cached=cached,
-                metrics=self._scorable_metrics(retrieval_error),
+            (
+                metrics,
+                metric_errors,
+                metric_methods,
+                metric_skipped,
+            ) = await _run_in_scorer(
+                scorer,
+                functools.partial(
+                    self._run_metrics,
+                    item,
+                    answer,
+                    contexts,
+                    latency_ms,
+                    token_usage,
+                    cached=cached,
+                    metrics=self._scorable_metrics(retrieval_error),
+                ),
             )
             if retrieval_error is not None:
                 for name in self._retrieval_metric_names():
@@ -763,6 +800,19 @@ class Pipeline:
             str(provider_name) if provider_name else None,
             str(model_name) if model_name else None,
         )
+
+
+async def _run_in_scorer(
+    scorer: ThreadPoolExecutor | None, score: Callable[[], _T]
+) -> _T:
+    """Run ``score`` in the scoring thread with the caller's context variables.
+
+    Without a ``scorer``, the event loop's default thread pool is used.
+    """
+    context = contextvars.copy_context()
+    return await asyncio.get_running_loop().run_in_executor(
+        scorer, functools.partial(context.run, score)
+    )
 
 
 def _is_being_cancelled() -> bool:

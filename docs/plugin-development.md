@@ -38,7 +38,7 @@ class WordCountMetric(BaseMetric):
 
 ### Step 2: Implement the `evaluate()` Method
 
-The `evaluate()` method contains the logic used to calculate the metric score.
+The `evaluate()` method contains the logic used to calculate the metric score. During a run it is called in one worker thread, for one item at a time, so it can be slow and doesn't need to be thread-safe.
 
 ```python
 def evaluate(self, **kwargs) -> MetricResult:

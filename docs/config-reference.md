@@ -372,9 +372,9 @@ Global settings configure overall execution and concurrency behavior. These fiel
 | Field | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
 | `verbose` | `bool` | `false` | No | Enable detailed log output during evaluation. |
-| `parallel` | `bool` | `true` | No | Enable parallel processing of dataset items. |
+| `parallel` | `bool` | `true` | No | Enable parallel processing of dataset items. Items are still scored one at a time, in a separate thread, so slow metrics don't add to the latency of model calls. |
 | `max_workers` | `int` | `4` | No | Maximum worker threads/processes for parallel execution (`>= 1`). |
-| `timeout` | `float` | `300.0` | No | Time limit per item in seconds (`>= 1.0`), whether `parallel` is on or off. It covers retrieval and generation (or the agent's steps and tools), not scoring. An item that goes over it stops the whole run with an error. |
+| `timeout` | `float` | `300.0` | No | Time limit per item in seconds (`>= 1.0`), whether `parallel` is on or off. It covers retrieval and generation (or the agent's steps and tools), not scoring or waiting to be scored. An item that goes over it stops the whole run with an error. |
 | `cache` | `bool` | `false` | No | Cache LLM responses so a repeated request is answered without calling the provider. Cached answers are priced at $0 and aren't scored by `latency` or `token_count`. |
 | `cache_backend` | `str` | `disk` | No | Where cached responses are stored: `disk` (one file per entry under `cache_dir`) or `redis` (a cache shared by a team or CI fleet; install the `redis` extra). |
 | `cache_dir` | `str` | `.cache/openagent_eval` | No | Directory for the `disk` backend. |
