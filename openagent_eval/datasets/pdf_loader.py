@@ -83,6 +83,7 @@ class PDFDatasetLoader(BaseDatasetLoader):
 
         try:
             from pypdf import PdfReader
+            from pypdf.errors import FileNotDecryptedError
         except ImportError as e:
             raise InvalidDatasetError(
                 message=(
@@ -95,9 +96,16 @@ class PDFDatasetLoader(BaseDatasetLoader):
 
         try:
             reader = PdfReader(str(path))
+            # pypdf reads pages lazily, so a PDF it can't decrypt fails here.
+            len(reader.pages)
         except Exception as e:
+            reason = (
+                "the PDF is password-protected. Save a copy without a password"
+                if isinstance(e, FileNotDecryptedError)
+                else str(e)
+            )
             raise InvalidDatasetError(
-                message=f"Failed to read PDF: {e}",
+                message=f"Failed to read PDF: {reason}",
                 dataset_path=str(path),
                 data_format="pdf",
             ) from e

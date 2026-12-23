@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - JSONL datasets now load when a text contains a Unicode line separator, such as U+2028. The loader used to split the record there and report invalid JSON. (#460) (@himanshu231204)
 - CSV datasets can now have fields longer than 131,072 characters. (#460) (@himanshu231204)
 - Hugging Face datasets with number or true/false answers now keep them as the ground truth, including `0` and `False`. They used to be dropped. (#460) (@himanshu231204)
+- A dataset file that isn't UTF-8 and a password-protected PDF now give a clear error instead of a raw Python one. (#460) (@himanshu231204)
 
 ---
 

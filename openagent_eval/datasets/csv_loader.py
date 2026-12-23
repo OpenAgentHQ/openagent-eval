@@ -85,6 +85,8 @@ class CSVDatasetLoader(BaseDatasetLoader):
             ):
                 reader = csv.DictReader(f)
                 rows = list(reader)
+        except UnicodeDecodeError as e:
+            raise self._not_utf8(path, "csv", e) from e
         except csv.Error as e:
             raise InvalidDatasetError(
                 message=f"Invalid CSV format: {e}",
