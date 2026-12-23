@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+---
+
+## [1.0.0] - 2026-12-23
+
 ### Added
 
 - Add tests for `ReportManager` edge cases: generated report IDs, missing and unreadable report files, metric history with time-zone-free timestamps, JSON export timestamps, overflowing and non-finite scores, `get_latest_report` with and without reports, and an output directory that can't be created. `reports/manager.py` is now fully covered. Listing reports no longer crashes on a `null` timestamp or, on Windows, a directory or unreadable file named `*.json`; reports now sort by when they were made rather than by their timestamp text, so different time-zone offsets order correctly; and `get_latest_report` returns the newest file's data even when its `report_id` doesn't match its file name. Listings now show each report's file name as its ID, so every listed ID opens with `load_report`, and a timestamp near the date limits no longer breaks listing. (#433) (@himanshu231204)
@@ -28,17 +32,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Add a pluggable response cache backend: `cache_backend: redis` (with the new `redis` extra, `cache_url` or `OAEVAL_CACHE_URL`, and an optional `cache_ttl`) lets a team or CI fleet share one cache, while `disk` stays the default. An unreachable Redis counts as a cache miss instead of failing the run. (#357) (@himanshu231204)
 - Add `.github/CODEOWNERS`, which maps each package module, the tests, the docs and the CI files to a reviewer, so GitHub requests reviews automatically. A unit test fails if a new module has no owner. (#335) (@himanshu231204)
 - Add LLM provider plugins: a package can register an `LLMProvider` under the `openagent_eval.providers` entry point and select it with `llm.provider`, with no change to this repository. Installed plugins take precedence over built-ins, and a broken or duplicate plugin stops the run with the reason. `LLMProvider` now has a default `generate_with_usage` that counts tokens with `get_token_count`, so a provider that only implements the abstract methods works in evaluation runs. Guide in `docs/providers/adding-provider.md`. (#340) (@himanshu231204)
-- Add `--llm-provider` and `--llm-model` to `oaeval audit` for the contradiction check, and use `llm_provider`, `model` and `embedding_model` from the config's `corpus` section, which were ignored. (@himanshu231204)
+- Add `--llm-provider` and `--llm-model` to `oaeval audit` for the contradiction check, and use `llm_provider`, `model` and `embedding_model` from the config's `corpus` section, which were ignored. If your config already sets `llm_provider` and `model`, `oaeval audit` now sends document excerpts to that provider unless `checks` leaves out `contradiction`. (@himanshu231204)
 
 ### Changed
 
+- The docs site and both roadmaps now show 1.0.0 as the current release. (@himanshu231204)
 - `oaeval test` and `OAEvalPlugin` now fail when the configured retriever fails or a metric raises an error, not only when an item fails. `oaeval test --no-fail-on-error` checks the thresholds only. (@himanshu231204)
 - The `corpus` extra now installs `sentence-transformers`, which the duplicate and coverage checks need. (@himanshu231204)
 - Require Typer 0.19.2 or later. Older versions crash at startup with current Click. (@himanshu231204)
 - Mark the package as Production/Stable, and list 1.x as the supported version in `SECURITY.md`. (@himanshu231204)
 - The documentation site has a rebuilt landing page with interactive terminal examples, provider and command filters, and refreshed light and dark themes. Broken example links, an extra page heading, stale version numbers and a docs build that never failed on errors are fixed. (@himanshu231204)
 - Entry-point plugins must now subclass the base class for their group, such as `BaseMetric` or `Retriever`; a class that only has the right methods is skipped with the reason. (#359) (@himanshu231204)
-- The example retrieval workflow now installs 0.4.11. (@himanshu231204)
+- The example retrieval workflow now installs 1.0.0. (@himanshu231204)
 - Remove `EvalPortReport` and the `evalport` extra, which were added in this release cycle and never released, so 1.0.0 doesn't ship an export that isn't wired into `--output`. (@himanshu231204)
 - `AGENT.md` and `CLAUDE.md` now say that commits, PRs, issue comments and review comments carry no AI attribution. (@himanshu231204)
 - RFC 0001, opt-in community benchmark submissions, is now accepted. Implementation and its remaining decisions are tracked in #438. (#358) (@himanshu231204)
@@ -663,7 +668,8 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ## Links
 
-[Unreleased]: https://github.com/openagenthq/openagent-eval/compare/v0.4.11...HEAD
+[Unreleased]: https://github.com/openagenthq/openagent-eval/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/openagenthq/openagent-eval/compare/v0.4.11...v1.0.0
 [0.4.11]: https://github.com/openagenthq/openagent-eval/compare/v0.4.10...v0.4.11
 [0.4.10]: https://github.com/openagenthq/openagent-eval/compare/v0.4.9...v0.4.10
 [0.4.9]: https://github.com/openagenthq/openagent-eval/compare/v0.4.8...v0.4.9

@@ -10,7 +10,7 @@ OpenAgent Eval is designed to evolve over time. This roadmap outlines planned fe
 
 **Focus:** RAG Evaluation Core
 
-### Current (v0.3.0)
+### Current (v1.0.0)
 
 - ✅ RAG evaluation pipeline
 - ✅ Retrieval metrics (precision, recall, MRR, NDCG, hit rate)
@@ -31,13 +31,14 @@ OpenAgent Eval is designed to evolve over time. This roadmap outlines planned fe
 - ✅ 11 retriever providers (Chroma, Qdrant, Pinecone, Weaviate, FAISS, pgvector, Elasticsearch, BM25, HTTP, Memory, Mock)
 - ✅ Embedder abstraction (Sentence Transformers, Mock)
 - ✅ PDF dataset loader
+- ✅ Generic LLM-as-Judge for custom criteria
+- ✅ Agent pipeline (`pipeline: agent`) with tool-call correctness scoring
+- ✅ Pytest plugin for RAG evaluation
+- ✅ Threshold-based test gating
+- ✅ GitHub Actions workflow example
 
-### Planned (v1.0 stable)
+### Planned (v1.x)
 
-- [ ] Generic LLM-as-Judge for custom criteria
-- [ ] Pytest plugin for RAG evaluation
-- [ ] Threshold-based test gating
-- [ ] GitHub Actions workflow example
 - [ ] Additional LLM providers
 - [ ] More retrieval metrics
 - [ ] Streaming support
@@ -54,8 +55,7 @@ OpenAgent Eval is designed to evolve over time. This roadmap outlines planned fe
 
 ### Agent Capabilities
 
-- [ ] Tool-call evaluation
-  - Measure tool selection accuracy
+- [ ] Deeper tool-call evaluation
   - Track tool usage patterns
   - Evaluate tool output quality
 
@@ -81,7 +81,6 @@ OpenAgent Eval is designed to evolve over time. This roadmap outlines planned fe
 
 ### Advanced Metrics
 
-- [ ] LLM-as-judge metrics
 - [ ] Custom metric builder
 - [ ] Metric composition
 - [ ] A/B testing support
@@ -204,8 +203,8 @@ Features are prioritized based on:
 | v0.1.0 | 2026-07-08 | Foundation, Data, Metrics, Reports, Providers, Plugins |
 | v0.2.0 | 2026-07-10 | CLI Commands, Documentation |
 | v0.3.0 | 2026-07-11 | Corpus Health, Diagnosis, Synthesis, Advanced Providers, NLI |
-| v1.0 | Q3 2026 | RAG Evaluation Core (stable) |
-| v1.1 | Q4 2026 | CI/CD Integration, Generic LLM-as-Judge |
+| v1.0 | 2026-12-23 | RAG Evaluation Core (stable) |
+| v1.1 | Q4 2026 | CI/CD Integration |
 | v2.0 | Q2 2027 | Agent Evaluation |
 | v3.0 | Q4 2027 | Enterprise Features |
 | v4.0 | 2028 | AI-Native Evaluation |
