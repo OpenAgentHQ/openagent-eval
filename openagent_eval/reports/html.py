@@ -11,6 +11,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from openagent_eval.reports.base import ReportGenerator
+from openagent_eval.utils.metric_direction import (
+    average_quality,
+    lower_is_better_metrics,
+)
 
 if TYPE_CHECKING:
     from openagent_eval.core.engine import EvaluationReport
@@ -100,15 +104,14 @@ class HTMLReport(ReportGenerator):
 
         # Compute overall score
         metrics = summary.get("metrics_summary", {})
-        numeric_metric_values = [
-            value
-            for value in metrics.values()
-            if isinstance(value, (int, float)) and not isinstance(value, bool)
-        ]
-        overall_score = (
-            sum(numeric_metric_values) / len(numeric_metric_values)
-            if numeric_metric_values
-            else None
+        lower_is_better = lower_is_better_metrics(summary)
+        overall_score = average_quality(
+            {
+                name: value
+                for name, value in metrics.items()
+                if isinstance(value, (int, float)) and not isinstance(value, bool)
+            },
+            lower_is_better,
         )
 
         # Format results for template, respecting the configured example limit
@@ -143,6 +146,8 @@ class HTMLReport(ReportGenerator):
             "formatted_estimated_cost": self._format_cost_summary(summary),
             "overall_score": overall_score,
             "metrics": metrics,
+            "lower_is_better": lower_is_better,
+            "retrieval_failures": self._format_retrieval_failures(summary),
             "errors": error_types,
             "results": results_data,
             "config": config,

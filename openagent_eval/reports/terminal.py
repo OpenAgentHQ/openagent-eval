@@ -15,6 +15,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from openagent_eval.reports.base import ReportGenerator
+from openagent_eval.utils.metric_direction import lower_is_better_metrics, quality
 
 if TYPE_CHECKING:
     from openagent_eval.core.engine import EvaluationReport
@@ -72,16 +73,21 @@ class TerminalReport(ReportGenerator):
         cost_str = self._format_cost_summary(summary)
         if cost_str is not None:
             lines.append(f"  Estimated cost:   {cost_str}")
+        retrieval_str = self._format_retrieval_failures(summary)
+        if retrieval_str is not None:
+            lines.append(f"  Retrieval failed: {retrieval_str}")
         lines.append("")
 
         # Metrics summary
         metrics = summary.get("metrics_summary", {})
+        lower = lower_is_better_metrics(summary)
         skipped_str = self._format_skipped_metrics(summary)
         if metrics or skipped_str is not None:
             lines.append("METRICS")
             lines.append("-" * 40)
             for metric_name, avg_score in metrics.items():
-                lines.append(f"  {metric_name:<30} {avg_score:.4f}")
+                note = "  (lower is better)" if metric_name in lower else ""
+                lines.append(f"  {metric_name:<30} {avg_score:.4f}{note}")
             if skipped_str is not None:
                 lines.append(f"  Not scored: {skipped_str}")
             errors_str = self._format_metric_errors(summary)
@@ -168,24 +174,31 @@ class TerminalReport(ReportGenerator):
         if cost_str is not None:
             summary_table.add_row("Estimated Cost", cost_str)
         self.console.print(summary_table)
+        retrieval_str = self._format_retrieval_failures(summary)
+        if retrieval_str is not None:
+            self.console.print(f"[red]Retrieval failed: {escape(retrieval_str)}[/red]")
 
         # Metrics table
         metrics = summary.get("metrics_summary", {})
         if metrics:
+            lower = lower_is_better_metrics(summary)
             metrics_table = Table(title="Metrics", border_style="blue")
             metrics_table.add_column("Metric", style="cyan")
             metrics_table.add_column("Score", justify="right", style="green")
             for metric_name, avg_score in metrics.items():
                 score_text = f"{avg_score:.4f}"
                 # Color code: green for high, yellow for mid, red for low
-                if avg_score >= 0.8:
+                goodness = quality(metric_name, avg_score, lower)
+                if goodness >= 0.8:
                     score_style = "green"
-                elif avg_score >= 0.5:
+                elif goodness >= 0.5:
                     score_style = "yellow"
                 else:
                     score_style = "red"
+                note = " (lower is better)" if metric_name in lower else ""
                 metrics_table.add_row(
-                    metric_name, f"[{score_style}]{score_text}[/{score_style}]"
+                    f"{metric_name}{note}",
+                    f"[{score_style}]{score_text}[/{score_style}]",
                 )
             self.console.print(metrics_table)
         skipped_str = self._format_skipped_metrics(summary)

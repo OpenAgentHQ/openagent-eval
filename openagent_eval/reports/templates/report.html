@@ -169,6 +169,9 @@
                 </div>
                 {% endif %}
             </div>
+            {% if retrieval_failures %}
+            <p style="color: var(--danger);">Retrieval failed: {{ retrieval_failures }}</p>
+            {% endif %}
         </div>
 
         <!-- Metrics -->
@@ -184,12 +187,13 @@
                 </thead>
                 <tbody>
                     {% for name, score in metrics|dictsort %}
+                    {% set goodness = 1 - score if name in lower_is_better else score %}
                     <tr>
-                        <td>{{ name }}</td>
+                        <td>{{ name }}{% if name in lower_is_better %} (lower is better){% endif %}</td>
                         <td style="text-align: right;">
-                            {% if score >= 0.8 %}
+                            {% if goodness >= 0.8 %}
                             <span class="score score-high">{{ "%.4f"|format(score) }}</span>
-                            {% elif score >= 0.5 %}
+                            {% elif goodness >= 0.5 %}
                             <span class="score score-mid">{{ "%.4f"|format(score) }}</span>
                             {% else %}
                             <span class="score score-low">{{ "%.4f"|format(score) }}</span>

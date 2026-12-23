@@ -72,7 +72,12 @@ class JSONReport(ReportGenerator):
             summary_data["unpriced_items"] = summary["unpriced_items"]
         if summary.get("skipped_metrics"):
             summary_data["skipped_metrics"] = summary["skipped_metrics"]
-        for key in ("metric_errors", "retrieval_failures", "lower_is_better_metrics"):
+        for key in (
+            "metric_errors",
+            "retrieval_failures",
+            "retrieval_error",
+            "lower_is_better_metrics",
+        ):
             if summary.get(key):
                 summary_data[key] = summary[key]
 

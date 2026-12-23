@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Metrics can now say that a lower score is better, with `higher_is_better = False` on the metric class. `hallucination` does, and each run's summary lists such metrics. (#460) (@himanshu231204)
 - `oaeval compare` and variant rankings no longer count more hallucination as an improvement. Lower-is-better metrics are marked, and count as `1 - score` in the overall score. This also fixes comparisons of reports saved by older versions. (#460) (@himanshu231204)
+- Terminal, Markdown and HTML reports now show how many retrievals failed and why. They also mark metrics where lower is better, such as `hallucination`, and colour and average them correctly. (#460) (@himanshu231204)
 
 ---
 

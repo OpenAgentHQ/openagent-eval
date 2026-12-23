@@ -149,6 +149,16 @@ class ReportGenerator(ABC):
         path.parent.mkdir(parents=True, exist_ok=True)
         return path
 
+    @staticmethod
+    def _format_retrieval_failures(summary: dict[str, Any]) -> str | None:
+        """Describe failed retrievals, or return None if there were none."""
+        count = summary.get("retrieval_failures") or 0
+        if not count:
+            return None
+        items = "item" if count == 1 else "items"
+        reason = " ".join(str(summary.get("retrieval_error") or "unknown").split())
+        return f"{count} {items}. First reason: {reason}"
+
     def _extract_metric_averages(self, result: PipelineResult) -> dict[str, float]:
         """Extract average metric scores from pipeline results.
 
