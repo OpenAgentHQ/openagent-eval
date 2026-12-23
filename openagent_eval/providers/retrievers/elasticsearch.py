@@ -19,6 +19,7 @@ from openagent_eval.exceptions.provider import (
 from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document
 from openagent_eval.providers.retrievers._scoring import minmax_normalize
+from openagent_eval.providers.retrievers._urls import hidden_cause_error, split_url
 
 if TYPE_CHECKING:
     from openagent_eval.providers.embedders.base import Embedder
@@ -92,12 +93,21 @@ class ElasticsearchRetriever(Retriever):
                 "Install it with: pip install openagent-eval[elasticsearch]"
             ) from exc
 
+        hosts = hosts or _hosts_from_env()
+        # The client also accepts hosts given as dictionaries.
+        listed = [hosts] if isinstance(hosts, str) else hosts or []
+        urls = [host for host in listed if isinstance(host, str)]
+        for url in urls:
+            split_url(url, self.name)
+
         try:
             self._client = AsyncElasticsearch(
-                hosts=hosts or _hosts_from_env(),
+                hosts=hosts,
                 api_key=api_key or os.environ.get("ELASTICSEARCH_API_KEY"),
             )
         except Exception as exc:
+            if any("@" in url for url in urls):
+                raise hidden_cause_error(exc, self.name) from None
             raise ProviderConnectionError(
                 message=f"Failed to connect to Elasticsearch: {exc}",
                 provider_name=self.name,

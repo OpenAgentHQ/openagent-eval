@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import os
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlsplit
 
 from openagent_eval.exceptions.provider import (
     ProviderConnectionError,
@@ -20,6 +19,7 @@ from openagent_eval.exceptions.provider import (
 from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document
 from openagent_eval.providers.retrievers._scoring import rank_based_normalize
+from openagent_eval.providers.retrievers._urls import hidden_cause_error, split_url
 
 if TYPE_CHECKING:
     from openagent_eval.providers.embedders.base import Embedder
@@ -68,10 +68,10 @@ class WeaviateRetriever(Retriever):
                 "Install it with: pip install openagent-eval[weaviate]"
             ) from exc
 
+        address = url or "localhost"
+        endpoint = split_url(address, self.name)
+        host = endpoint.hostname
         try:
-            address = url or "localhost"
-            endpoint = urlsplit(address if "://" in address else f"//{address}")
-            host = endpoint.hostname
             # Plain http addresses, such as a Docker service name, are
             # self-hosted too; Weaviate Cloud is always served over https.
             if host in {"localhost", "127.0.0.1", "::1"} or (
@@ -91,7 +91,11 @@ class WeaviateRetriever(Retriever):
                         self._require_cloud_api_key(api_key)
                     ),
                 )
+        except ProviderConnectionError:
+            raise
         except Exception as exc:
+            if "@" in address:
+                raise hidden_cause_error(exc, self.name) from None
             raise ProviderConnectionError(
                 message=f"Failed to connect to Weaviate: {exc}",
                 provider_name=self.name,

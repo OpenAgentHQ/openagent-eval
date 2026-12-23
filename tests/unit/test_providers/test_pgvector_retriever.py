@@ -12,17 +12,26 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+import traceback
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from openagent_eval.config.models import Config
+from openagent_eval.core.engine import Engine
 from openagent_eval.exceptions.provider import ProviderConnectionError
 from openagent_eval.providers.embedders.base import Embedder
 from openagent_eval.providers.retrievers.pgvector import PGVectorRetriever
+from openagent_eval.reports.manager import ReportManager
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
+
+
+class _ProgrammingError(Exception):
+    """Stands in for ``psycopg.ProgrammingError``, raised for a DSN it can't parse."""
 
 
 class _FakeEmbedder(Embedder):
@@ -41,18 +50,17 @@ def _make_psycopg_mock() -> MagicMock:
 
     psycopg = MagicMock()
     psycopg.connect.return_value = conn
+    psycopg.ProgrammingError = _ProgrammingError
     psycopg.AsyncConnection.connect = AsyncMock(
         side_effect=RuntimeError("cannot use the 'ProactorEventLoop'")
     )
     return psycopg
 
 
-def _build_retriever() -> PGVectorRetriever:
-    return PGVectorRetriever(
-        table="docs",
-        embedder=_FakeEmbedder(),
-        dsn="postgresql://localhost/test",
-    )
+def _build_retriever(
+    dsn: str | None = "postgresql://localhost/test",
+) -> PGVectorRetriever:
+    return PGVectorRetriever(table="docs", embedder=_FakeEmbedder(), dsn=dsn)
 
 
 class _CallTracker:
@@ -180,3 +188,133 @@ class TestPGVectorConnection:
         assert len(docs) == 1
         assert psycopg.connect.call_count == 2
         psycopg.connect.return_value.close.assert_called_once()
+
+
+async def _connection_error(psycopg: Any, dsn: str) -> ProviderConnectionError:
+    """Return the error a query raises when connecting to *dsn* fails."""
+    with (
+        patch.dict("sys.modules", {"psycopg": psycopg}),
+        pytest.raises(ProviderConnectionError) as caught,
+    ):
+        await _build_retriever(dsn).retrieve("q")
+    return caught.value
+
+
+def _assert_hidden(error: ProviderConnectionError, *secrets: str) -> None:
+    """Check that no secret is in the error, its original or its traceback."""
+    shown = (
+        f"{error} {error.original_error} {''.join(traceback.format_exception(error))}"
+    )
+    for secret in secrets:
+        assert secret not in shown
+
+
+class TestDSNPasswordStaysPrivate:
+    """The DSN's password never reaches errors, logs or reports."""
+
+    @pytest.mark.parametrize(
+        "scheme", ["postgresql+asyncpg", "postgresql+psycopg2", "postgres+psycopg"]
+    )
+    @pytest.mark.parametrize("from_env", [True, False])
+    async def test_sqlalchemy_driver_is_dropped(
+        self, monkeypatch: pytest.MonkeyPatch, scheme: str, from_env: bool
+    ) -> None:
+        psycopg = _make_psycopg_mock()
+        dsn = f"{scheme}://user:a+b@host/db"
+        if from_env:
+            monkeypatch.setenv("DATABASE_URL", dsn)
+
+        with patch.dict("sys.modules", {"psycopg": psycopg}):
+            await _build_retriever(None if from_env else dsn).retrieve("q")
+
+        psycopg.connect.assert_called_once_with(
+            f"{scheme.split('+')[0]}://user:a+b@host/db", autocommit=True
+        )
+
+    @pytest.mark.parametrize(
+        "dsn",
+        [
+            "mysql+pymysql://user:FAKE-SECRET@host/db",
+            "postgresql://user:FAKE%SECRET@host/db",
+            "postgresql://user:FAKE-SECRET@host/db?schema=public",
+            "host=localhost password=FAKE SECRET",
+            "host=localhost password='FAKE-SECRET",
+        ],
+    )
+    async def test_malformed_dsn(self, dsn: str) -> None:
+        psycopg = pytest.importorskip("psycopg")
+
+        error = await _connection_error(psycopg, dsn)
+
+        assert "Invalid Postgres DSN" in str(error)
+        assert error.original_error is None
+        _assert_hidden(error, "FAKE", "SECRET")
+
+    @pytest.mark.parametrize(
+        ("dsn", "cause", "shown"),
+        [
+            (
+                "postgresql://user:FAKE@SECRET@127.0.0.1/db",
+                "failed to resolve host 'SECRET@127.0.0.1': getaddrinfo failed",
+                "host name could not be resolved",
+            ),
+            (
+                "host=localhost password=FAKE host=SECRET",
+                "failed to resolve host 'SECRET': getaddrinfo failed",
+                "host name could not be resolved",
+            ),
+            (
+                "postgresql://user:FAKE-SECRET@127.0.0.1/db",
+                "connection to server failed: Connection refused\n\tIs it running?",
+                "connection refused",
+            ),
+            (
+                "service=SECRET",
+                'something new about "SECRET"',
+                "OSError",
+            ),
+        ],
+    )
+    async def test_connection_error_names_only_a_known_cause(
+        self, dsn: str, cause: str, shown: str
+    ) -> None:
+        psycopg = _make_psycopg_mock()
+        psycopg.connect.side_effect = OSError(cause)
+
+        error = await _connection_error(psycopg, dsn)
+
+        assert shown in str(error)
+        assert error.original_error is None
+        _assert_hidden(error, "FAKE", "SECRET")
+
+    async def test_saved_report_and_log(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        tmp_path: Path,
+    ) -> None:
+        dsn = "postgresql://user:FAKE@SECRET@127.0.0.1/db"
+        monkeypatch.setenv("DATABASE_URL", dsn)
+        psycopg = _make_psycopg_mock()
+        psycopg.connect.side_effect = _ProgrammingError(f'missing "=" after "{dsn}"')
+        config = Config(
+            dataset={"path": "unused.json"},
+            llm={"provider": "mock", "model": "mock"},
+            retriever={
+                "provider": "pgvector",
+                "settings": {"table": "docs"},
+                "embedder": {"provider": "mock", "model": "mock"},
+            },
+            metrics={"generation": ["exact_match"]},
+        )
+
+        with patch.dict("sys.modules", {"psycopg": psycopg}):
+            report = await Engine(config).run(
+                [{"question": "q", "ground_truth": "a", "context": "c"}]
+            )
+        saved = ReportManager().save_report(report, tmp_path)
+
+        text = saved.read_text(encoding="utf-8")
+        assert "Invalid Postgres DSN" in text
+        assert "Invalid Postgres DSN" in caplog.text
+        assert "SECRET" not in text + caplog.text

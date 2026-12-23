@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The `elasticsearch` extra now installs `aiohttp`, which the retriever needs. Every query used to fail without it. (#460) (@himanshu231204)
 - The `pgvector` retriever now works on Windows, where every query used to fail because of the default event loop. (#460) (@himanshu231204)
 - The `elasticsearch`, `pgvector` and `weaviate` retrievers now read the environment variables their docs describe: `ELASTICSEARCH_HOSTS`, `ELASTICSEARCH_API_KEY`, `DATABASE_URL`, `WEAVIATE_URL` and `WEAVIATE_API_KEY`. Settings in the config still win. The Qdrant docs now say that `url: null` connects to `http://localhost:6333`. (#460) (@himanshu231204)
+- A password in the `pgvector`, `elasticsearch` or `weaviate` connection URL no longer appears in error messages, logs or saved reports. `pgvector` also accepts SQLAlchemy URLs such as `postgresql+asyncpg://...`, in both `dsn` and `DATABASE_URL`. (#460) (@himanshu231204)
 
 ---
 
