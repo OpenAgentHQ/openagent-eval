@@ -45,7 +45,7 @@ Check logs and report metadata before trusting a zero:
 - `oaeval test` and the pytest plugin fail on retrieval failures (when the config names a retriever or retrieval metrics) and metric errors. To check thresholds only, use `oaeval test --no-fail-on-error`, or `fail_on_error=False` in the SDK.
 - Metrics such as `faithfulness` fall back from Ragas to NLI to word overlap depending on installed extras. `metadata["metric_methods"]` records which one ran.
 - A metric can decline to score an item by returning `metadata["skipped"] = True`. The item then has no score for it, the reason goes in `metadata["metric_skipped"]`, and the run average and threshold gates cover only scored items. `cost_estimate` does this for unknown prices, and `latency` and `token_count` for cached answers. A failed item gets no score from `latency`, `token_count`, `cost_estimate` or any configured `performance`/`cost` metric; its other metrics still score 0.0.
-- The exception: with `parallel` on, one item exceeding `timeout` aborts the whole run.
+- The exception: one item exceeding `timeout` aborts the whole run with `MetricExecutionError`, whether `parallel` is on or off. The timeout is per item and covers retrieval and generation (or the agent's steps and tools), not scoring. A `TimeoutError` raised by a provider only fails that item.
 
 ### Extending
 

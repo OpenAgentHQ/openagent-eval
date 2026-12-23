@@ -110,6 +110,17 @@ class TestGatherCancellation:
         assert results == [2, 4, 6]
         executor.shutdown()
 
+    @pytest.mark.asyncio
+    async def test_gather_without_timeout(self) -> None:
+        """Test that apply_timeout=False leaves timing to the caller."""
+        executor = Executor(max_workers=2, timeout=0.01)
+
+        async def slow() -> str:
+            await asyncio.sleep(0.1)
+            return "done"
+
+        assert await executor.gather([slow()], apply_timeout=False) == ["done"]
+
 
 class TestLazyThreadPool:
     """Regression tests for issue #54 (lazy thread pool allocation)."""

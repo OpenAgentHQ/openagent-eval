@@ -16,19 +16,23 @@ import inspect
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from openagent_eval.core.cache import ResponseCache, build_response_cache
 from openagent_eval.core.executor import TokenBucketRateLimiter
-from openagent_eval.exceptions import CacheError
+from openagent_eval.exceptions import CacheError, MetricExecutionError
 from openagent_eval.providers.models import TokenUsage
 from openagent_eval.providers.pricing import get_model_pricing
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
+
     from openagent_eval.config.models import Config
     from openagent_eval.metrics.base import BaseMetric
 
 logger = logging.getLogger(__name__)
+
+_T = TypeVar("_T")
 
 
 # Usage returned for a cache hit. ``_evaluate_item`` checks for this exact
@@ -42,6 +46,14 @@ _CACHE_HIT_USAGE = TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens
 _CALL_METRICS = frozenset({"latency", "token_count", "cost_estimate"})
 _RETRIEVAL_FAILED_SKIP_REASON = "Not scored: retrieval failed"
 _FAILED_ITEM_SKIP_REASON = "Not scored: item failed"
+
+
+class _ItemTimeoutError(MetricExecutionError):
+    """An item went over ``config.timeout``, which stops the whole run.
+
+    Kept separate so the per-item error handling can let it through.
+    ``Pipeline.execute`` raises it as a plain ``MetricExecutionError``.
+    """
 
 
 @dataclass
@@ -128,6 +140,7 @@ class Pipeline:
         Raises:
             ConfigurationError: If caching was turned on after construction
                 and the cache backend can't be built.
+            MetricExecutionError: If an item goes over ``config.timeout``.
         """
         if self.config.cache:
             # Build a cache enabled after construction once, here, so a bad
@@ -139,12 +152,20 @@ class Pipeline:
         result = PipelineResult()
         items = list(dataset)
 
-        coroutines = [self._evaluate_item(item, result, cache_stats) for item in items]
-
-        if self.config.parallel and self._executor is not None and len(coroutines) > 1:
-            result.results = await self._executor.gather(coroutines)
-        else:
-            result.results = [await coro for coro in coroutines]
+        try:
+            if self.config.parallel and self._executor is not None and len(items) > 1:
+                # Each item applies the timeout itself, so don't time it twice.
+                result.results = await self._executor.gather(
+                    [self._evaluate_item(item, result, cache_stats) for item in items],
+                    apply_timeout=False,
+                )
+            else:
+                result.results = [
+                    await self._evaluate_item(item, result, cache_stats)
+                    for item in items
+                ]
+        except _ItemTimeoutError as e:
+            raise MetricExecutionError(message=e.message, details=e.details) from None
 
         result.summary = self._compute_summary(
             result.results, result.errors, cache_stats
@@ -166,23 +187,26 @@ class Pipeline:
         Retrieval and generation failures are contained per-item: the item is
         still returned (with empty answer/contexts and zeroed metrics) and the
         failure is recorded in ``result.errors`` rather than aborting the run.
+        Only going over ``config.timeout`` aborts it. The timeout covers
+        retrieval and generation, not scoring.
         """
         question = item.get("question", "")
         ground_truth = item.get("ground_truth")
         context = item.get("context")
         gt_contexts = item.get("ground_truth_contexts", []) or []
         try:
-            # 1. Retrieval
-            contexts, retrieval_error = await self._retrieve(
-                question, context, gt_contexts
+            # 1. Retrieval and generation
+            (
+                contexts,
+                retrieval_error,
+                (answer, token_usage, latency_ms),
+            ) = await self._with_item_timeout(
+                self._retrieve_and_generate(
+                    question, context, gt_contexts, ground_truth, cache_stats
+                )
             )
 
-            # 2. Generation
-            answer, token_usage, latency_ms = await self._generate(
-                question, contexts, ground_truth, cache_stats
-            )
-
-            # 3. Metrics
+            # 2. Metrics
             cached = token_usage is _CACHE_HIT_USAGE
             metrics, metric_errors, metric_methods, metric_skipped = self._run_metrics(
                 item,
@@ -238,8 +262,48 @@ class Pipeline:
                     "retrieval_error": retrieval_error,
                 },
             )
+        except _ItemTimeoutError:
+            raise
         except Exception as e:  # pragma: no cover - defensive boundary
             return self._failed_result(item, result, e)
+
+    async def _with_item_timeout(self, work: Awaitable[_T]) -> _T:
+        """Await ``work``, limited to ``config.timeout`` seconds.
+
+        A ``TimeoutError`` that ``work`` raises itself passes through, so it
+        stays a failure of that item.
+
+        Raises:
+            _ItemTimeoutError: If the time ran out, even if ``work`` hid the
+                cancellation behind another error or a result.
+        """
+        timeout = self.config.timeout
+        scope = asyncio.timeout(timeout)
+        try:
+            async with scope:
+                value = await work
+        except Exception:
+            if not scope.expired():
+                raise
+        if scope.expired():
+            raise _ItemTimeoutError(
+                message=f"Task timed out after {timeout}s",
+                details={"timeout": timeout},
+            )
+        return value
+
+    async def _retrieve_and_generate(
+        self,
+        question: str,
+        context: str | None,
+        gt_contexts: list[str],
+        ground_truth: str | None,
+        cache_stats: _CacheStats | None,
+    ) -> tuple[list[str], str | None, tuple[str, Any, float | None]]:
+        """Return the contexts, the retrieval error and the generation result."""
+        contexts, retrieval_error = await self._retrieve(question, context, gt_contexts)
+        generated = await self._generate(question, contexts, ground_truth, cache_stats)
+        return contexts, retrieval_error, generated
 
     def _failed_result(
         self, item: dict[str, Any], result: PipelineResult, error: Exception
@@ -381,6 +445,8 @@ class Pipeline:
                     docs = await self._retriever.retrieve(question, k=self._k)
                 return [doc.content for doc in docs], None
             except Exception as e:
+                if _is_being_cancelled():
+                    raise
                 # Retrieval failure -> fall back to any dataset-provided context.
                 logger.warning(
                     "Retrieval failed for question %r (%s: %s); "
@@ -697,6 +763,16 @@ class Pipeline:
             str(provider_name) if provider_name else None,
             str(model_name) if model_name else None,
         )
+
+
+def _is_being_cancelled() -> bool:
+    """Whether the current task was asked to stop, such as by the item timeout.
+
+    Code that catches a provider's or tool's errors checks this, because some
+    of them turn a cancellation into an ordinary exception.
+    """
+    task = asyncio.current_task()
+    return task is not None and task.cancelling() > 0
 
 
 def _estimate_item_cost_usd(

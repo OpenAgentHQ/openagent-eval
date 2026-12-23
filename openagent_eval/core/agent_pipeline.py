@@ -20,6 +20,8 @@ from openagent_eval.core.pipeline import (
     PipelineResult,
     _CacheStats,
     _estimate_item_cost_usd,
+    _is_being_cancelled,
+    _ItemTimeoutError,
 )
 from openagent_eval.exceptions import ConfigurationError
 from openagent_eval.providers.models import TokenUsage
@@ -82,7 +84,10 @@ class AgentPipeline(Pipeline):
         result: PipelineResult,
         cache_stats: _CacheStats | None = None,
     ) -> EvaluationResult:
-        """Run the agent on one task and score its trajectory."""
+        """Run the agent on one task and score its trajectory.
+
+        ``config.timeout`` covers the agent's steps and tools, not scoring.
+        """
         del cache_stats  # agent steps are never cached
         trajectory: list[AgentStep] = []
         try:
@@ -90,8 +95,12 @@ class AgentPipeline(Pipeline):
                 question=item.get("question", ""),
                 metadata=dict(item.get("metadata") or {}),
             )
-            stop_reason = await self._run_steps(task, trajectory)
+            stop_reason = await self._with_item_timeout(
+                self._run_steps(task, trajectory)
+            )
             return self._score_trajectory(item, trajectory, stop_reason)
+        except _ItemTimeoutError:
+            raise
         except Exception as e:
             failed = self._failed_result(item, result, e)
             # Keep what the agent did before it failed, for debugging.
@@ -171,6 +180,8 @@ class AgentPipeline(Pipeline):
             if inspect.isawaitable(output):
                 output = await output
         except Exception as e:
+            if _is_being_cancelled():
+                raise
             return step.model_copy(update={"tool_error": f"{type(e).__name__}: {e}"})
         return step.model_copy(update={"tool_output": _jsonable(output)})
 

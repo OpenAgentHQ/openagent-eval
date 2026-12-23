@@ -303,7 +303,11 @@ class Config(BaseModel):
     verbose: bool = Field(False, description="Enable verbose output")
     parallel: bool = Field(True, description="Enable parallel evaluation")
     max_workers: int = Field(4, ge=1, description="Maximum parallel workers")
-    timeout: float = Field(300.0, ge=1.0, description="Evaluation timeout in seconds")
+    timeout: float = Field(
+        300.0,
+        ge=1.0,
+        description="Timeout per item in seconds, for retrieval and generation",
+    )
     cache: bool = Field(
         False,
         description="Enable local disk caching of LLM responses (off by default)",
