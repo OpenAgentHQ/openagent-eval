@@ -63,7 +63,7 @@ class CSVDatasetLoader(BaseDatasetLoader):
         self._validate_path(path)
 
         try:
-            with open(path, encoding="utf-8", newline="") as f:
+            with open(path, encoding="utf-8-sig", newline="") as f:
                 reader = csv.DictReader(f)
                 rows = list(reader)
         except csv.Error as e:

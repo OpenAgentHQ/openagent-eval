@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `timeout` now applies to every item, also with `parallel: false` or a single item, where it was ignored. It covers retrieval and generation (or the agent's steps and tools) but not scoring. An item that goes over it still stops the run. (#460) (@himanshu231204)
 - Slow metrics no longer inflate the reported latency of other items in parallel runs, or make them hit `timeout`. Scoring now runs in its own thread, still one item at a time. (#460) (@himanshu231204)
 - The Groq provider and `oaeval init` now use models that Groq still serves to all accounts. The default is `openai/gpt-oss-120b`, with prices for the new models. The Llama models are limited to Groq enterprise accounts. (#460) (@himanshu231204)
+- CSV, JSON and JSONL datasets that start with a byte-order mark, as Excel and some Windows editors save them, now load instead of failing. (#460) (@himanshu231204)
 
 ---
 

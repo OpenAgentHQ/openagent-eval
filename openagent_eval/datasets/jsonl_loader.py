@@ -52,7 +52,7 @@ class JSONLDatasetLoader(BaseDatasetLoader):
         """
         self._validate_path(path)
 
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
         return self._parse_lines(lines, path)
 
     def validate(self, data: Any) -> bool:
