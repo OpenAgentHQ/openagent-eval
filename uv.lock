@@ -1015,6 +1015,11 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/cf/8e/2c93805e93e724a90156004a9212572ec86473974deede4605a33b8b169a/elasticsearch-9.4.1-py3-none-any.whl", hash = "sha256:71ab71c3d1b20fd88c2922fb82c3277cce7ea03c160686e7b9368b265c2b4cac", size = 993647, upload-time = "2026-05-26T16:28:36.556Z" },
 ]
 
+[package.optional-dependencies]
+async = [
+    { name = "aiohttp" },
+]
+
 [[package]]
 name = "evaluate"
 version = "0.4.6"
@@ -2612,7 +2617,7 @@ all = [
     { name = "anthropic" },
     { name = "datasets" },
     { name = "deepeval" },
-    { name = "elasticsearch" },
+    { name = "elasticsearch", extra = ["async"] },
     { name = "evaluate" },
     { name = "faiss-cpu" },
     { name = "fakeredis" },
@@ -2664,7 +2669,7 @@ dev = [
     { name = "tiktoken" },
 ]
 elasticsearch = [
-    { name = "elasticsearch" },
+    { name = "elasticsearch", extra = ["async"] },
 ]
 evaluation = [
     { name = "deepeval" },
@@ -2725,7 +2730,7 @@ requires-dist = [
     { name = "anthropic", marker = "extra == 'providers'", specifier = ">=0.41.0" },
     { name = "datasets", marker = "extra == 'datasets'", specifier = ">=2.0.0" },
     { name = "deepeval", marker = "extra == 'evaluation'", specifier = ">=1.0.0" },
-    { name = "elasticsearch", marker = "extra == 'elasticsearch'", specifier = ">=8.0.0" },
+    { name = "elasticsearch", extras = ["async"], marker = "extra == 'elasticsearch'", specifier = ">=8.0.0" },
     { name = "evaluate", marker = "extra == 'evaluation'", specifier = ">=0.4.0" },
     { name = "faiss-cpu", marker = "extra == 'faiss'", specifier = ">=1.7.0" },
     { name = "fakeredis", marker = "extra == 'dev'", specifier = ">=2.20.0" },
