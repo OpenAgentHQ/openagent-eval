@@ -30,6 +30,27 @@ def test_non_utf8_file(tmp_path: Path, name: str, text: str) -> None:
         load_dataset(DatasetConfig(path=str(path)))
 
 
+@pytest.mark.parametrize("name", ["data.json", "data.jsonl", "data.csv"])
+def test_non_utf8_message_has_no_byte_position(tmp_path: Path, name: str) -> None:
+    # The bad byte sits well past the first chunk a CSV reader decodes, so a
+    # chunk-relative position would be wrong. The message must not carry one.
+    if name == "data.json":
+        text = '[{"question": "' + "a" * 60000 + 'café?"}]'
+    elif name == "data.jsonl":
+        text = '{"question": "' + "a" * 60000 + 'café?"}'
+    else:
+        text = "question\n" + "a" * 60000 + "café?\n"
+    path = tmp_path / name
+    path.write_bytes(text.encode("cp1252"))
+
+    with pytest.raises(InvalidDatasetError) as exc_info:
+        load_dataset(DatasetConfig(path=str(path)))
+
+    message = exc_info.value.message
+    assert "not valid UTF-8" in message
+    assert "byte" not in message
+
+
 def test_password_protected_pdf(tmp_path: Path) -> None:
     pypdf = pytest.importorskip("pypdf")
     writer = pypdf.PdfWriter()

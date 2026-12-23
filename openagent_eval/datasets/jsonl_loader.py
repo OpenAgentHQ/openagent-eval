@@ -57,7 +57,7 @@ class JSONLDatasetLoader(BaseDatasetLoader):
         try:
             lines = path.read_text(encoding="utf-8-sig").split("\n")
         except UnicodeDecodeError as e:
-            raise self._not_utf8(path, "jsonl", e) from e
+            raise self._not_utf8(path, "jsonl") from e
         return self._parse_lines(lines, path)
 
     def validate(self, data: Any) -> bool:

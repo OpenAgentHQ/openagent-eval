@@ -185,13 +185,11 @@ class BaseDatasetLoader(ABC):
         """
         ...
 
-    def _not_utf8(
-        self, path: Path, data_format: str, error: UnicodeDecodeError
-    ) -> InvalidDatasetError:
+    def _not_utf8(self, path: Path, data_format: str) -> InvalidDatasetError:
         """Build the error for a text dataset that isn't UTF-8."""
         return InvalidDatasetError(
             message=(
-                f"The file is not valid UTF-8 (byte {error.start}). "
+                "The file is not valid UTF-8. "
                 "Save it with UTF-8 encoding and try again."
             ),
             dataset_path=str(path),
