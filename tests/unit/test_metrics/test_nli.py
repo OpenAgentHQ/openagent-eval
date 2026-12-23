@@ -8,8 +8,8 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import pytest
-from loguru import logger
 
+from openagent_eval.exceptions.metric import MetricExecutionError
 from openagent_eval.metrics.generation.llm_judge import (
     FAITHFULNESS_CRITERIA,
     RELEVANCY_CRITERIA,
@@ -348,13 +348,13 @@ class TestLLMJudgeMetric:
 
     def test_llm_judge_parse_score_empty_response(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        score = metric._parse_score("   ")
-        assert score == 0.5
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score("   ")
 
     def test_llm_judge_parse_score_invalid_json_value(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        score = metric._parse_score('{"score": "high"}')
-        assert score == 0.5
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score('{"score": "high"}')
 
     @pytest.mark.parametrize(
         "response",
@@ -366,10 +366,10 @@ class TestLLMJudgeMetric:
         ],
     )
     def test_llm_judge_parse_score_non_finite_json_value(self, response: str) -> None:
-        """Non-finite scores should use the same fallback as other invalid values."""
+        """Non-finite scores are not usable scores."""
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        score = metric._parse_score(response)
-        assert score == 0.5
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score(response)
 
     def test_llm_judge_parse_score_nan_falls_back_to_labeled(self) -> None:
         """Use the labeled score when the JSON score is NaN."""
@@ -392,31 +392,15 @@ class TestLLMJudgeMetric:
         metric = LLMJudgeMetric(provider=self.mock_provider)
         assert metric._parse_score(response) == expected
 
-    def test_llm_judge_labeled_score_overflow_warns_once(self) -> None:
-        """An overflowing score should produce only the default-score warning."""
+    def test_llm_judge_labeled_score_overflow_is_not_a_score(self) -> None:
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        messages: list[str] = []
-        handler_id = logger.add(
-            messages.append,
-            format="{message}",
-            filter=lambda record: (
-                record["name"] == LLMJudgeMetric.__module__
-                and record["level"].name == "WARNING"
-            ),
-        )
-        try:
-            score = metric._parse_score("Score: 1e400")
-        finally:
-            logger.remove(handler_id)
-
-        assert score == 0.5
-        assert len(messages) == 1
-        assert "using default" in messages[0]
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score("Score: 1e400")
 
     def test_llm_judge_parse_score_malformed_json_falls_back(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        score = metric._parse_score('{"score" 0.85}')
-        assert score == 0.5
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score('{"score" 0.85}')
 
     def test_llm_judge_parse_score_malformed_json_falls_back_to_labeled(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
@@ -440,18 +424,18 @@ class TestLLMJudgeMetric:
 
     def test_llm_judge_parse_score_keyword_yes(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        score = metric._parse_score("Yes, the answer is excellent")
-        assert score == 0.5
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score("Yes, the answer is excellent")
 
     def test_llm_judge_parse_score_keyword_no(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        score = metric._parse_score("No, not at all")
-        assert score == 0.5
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score("No, not at all")
 
     def test_llm_judge_parse_score_avoids_false_keyword_match(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        score = metric._parse_score("This is not excellent but acceptable")
-        assert score == 0.5
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score("This is not excellent but acceptable")
 
     def test_llm_judge_parse_score_prefers_json_over_ambiguous_text(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
@@ -462,8 +446,8 @@ class TestLLMJudgeMetric:
 
     def test_llm_judge_parse_score_neutral(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        score = metric._parse_score("some random text")
-        assert score == 0.5
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score("some random text")
 
     def test_llm_judge_evaluate_success(self):
         self.mock_provider.generate.return_value = '{"score": 0.92}'
@@ -475,9 +459,8 @@ class TestLLMJudgeMetric:
     def test_llm_judge_evaluate_failure(self):
         self.mock_provider.generate.side_effect = Exception("API error")
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        result = metric.evaluate(premise="context", hypothesis="answer")
-        assert result.score == 0.0
-        assert "failed" in result.reason.lower()
+        with pytest.raises(MetricExecutionError, match="API error"):
+            metric.evaluate(premise="context", hypothesis="answer")
 
 
 # ============================================================

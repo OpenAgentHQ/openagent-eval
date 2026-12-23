@@ -11,8 +11,12 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
+from openagent_eval.exceptions.metric import MetricExecutionError
 from openagent_eval.metrics.generation.llm_judge import (
     RELEVANCY_CRITERIA,
+    AsyncLLMJudgeMetric,
     LLMJudgeMetric,
 )
 
@@ -107,3 +111,37 @@ def test_evaluate_missing_inputs_returns_zero() -> None:
     result = _judge(_AsyncProvider()).evaluate(premise="", hypothesis="")
     assert result.score == 0.0
     assert result.reason == "Missing premise or hypothesis"
+
+
+class _LoopBoundProvider(_AsyncProvider):
+    """Fails like an HTTP client whose connections belong to another loop."""
+
+    loop: asyncio.AbstractEventLoop | None = None
+
+    async def generate(self, prompt: str, **kwargs: object) -> str:
+        running = asyncio.get_running_loop()
+        self.loop = self.loop or running
+        if self.loop is not running:
+            raise RuntimeError("Event loop is closed")
+        return "0.9"
+
+
+def test_repeated_calls_share_one_event_loop() -> None:
+    judge = _judge(_LoopBoundProvider())
+
+    scores = [judge.evaluate(premise="Q?", hypothesis="A.").score for _ in range(3)]
+
+    assert scores == [0.9, 0.9, 0.9]
+
+
+@pytest.mark.parametrize("reply", ["", "I cannot rate this."])
+def test_reply_without_a_score_is_an_error(reply: str) -> None:
+    """These replies used to score 0.5, which looked like a real score."""
+    judge = AsyncLLMJudgeMetric(
+        provider=_AsyncProvider(reply=reply), criteria=RELEVANCY_CRITERIA
+    )
+
+    with pytest.raises(MetricExecutionError, match="no score"):
+        judge.evaluate(premise="Q?", hypothesis="A.")
+    with pytest.raises(MetricExecutionError, match="no score"):
+        asyncio.run(judge.evaluate_async(premise="Q?", hypothesis="A."))
