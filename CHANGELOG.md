@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Added
 
 - Add a coding-agent plugin in `plugins/openagent-eval/`, with a marketplace file so Claude Code can install it from this repository. Its four skills teach an agent to set up an evaluation, run and explain it, find what failed, and add CI gates. They use the open Agent Skills format, so other coding agents can use them too. Tests check that every command, option, config and metric in the skills exists. Guide in `docs/coding-agents.md`. (@himanshu231204)
+- Add `docs/llms.txt`, served at the root of the docs site, so AI agents can find the right pages and the rules for reading scores correctly. (@himanshu231204)
 - Add a legal benchmark in `examples/legal-benchmark/`: 124 questions over 756 passages from 25 real contracts, built from the expert-labelled CUAD dataset (CC BY 4.0). It comes with the script that rebuilds it, an offline `oaeval run` config, and a script that compares random, BM25 and embedding retrieval. (@himanshu231204)
 
 ---

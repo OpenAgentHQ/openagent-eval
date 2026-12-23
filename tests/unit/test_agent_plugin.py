@@ -16,9 +16,11 @@ from openagent_eval.metrics import METRIC_REGISTRY
 ROOT = Path(__file__).parents[2]
 PLUGIN = ROOT / "plugins" / "openagent-eval"
 SKILLS = sorted((PLUGIN / "skills").glob("*/SKILL.md"))
+LLMS_TXT = ROOT / "docs" / "llms.txt"
 DOCS = [
     *sorted(PLUGIN.rglob("*.md")),
     ROOT / "docs" / "coding-agents.md",
+    LLMS_TXT,
 ]
 
 
@@ -104,6 +106,22 @@ class TestSkills:
     @pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
     def test_works_for_any_agent(self, path):
         assert not re.search(r"claude|codex|cursor", _read(path), re.IGNORECASE)
+
+
+class TestLlmsTxt:
+    def test_follows_the_format(self):
+        lines = _read(LLMS_TXT).splitlines()
+
+        assert lines[0] == "# OpenAgent Eval"
+        assert lines[2].startswith("> ")
+        assert sum(line.startswith("# ") for line in lines) == 1
+
+    def test_every_repository_link_exists(self):
+        raw = "https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/"
+        paths = re.findall(rf"\]\({re.escape(raw)}([^)]+)\)", _read(LLMS_TXT))
+
+        assert len(paths) > 10
+        assert [path for path in paths if not (ROOT / path).is_file()] == []
 
 
 class TestMatchesThePackage:

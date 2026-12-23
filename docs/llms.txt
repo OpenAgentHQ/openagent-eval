@@ -1,0 +1,91 @@
+# OpenAgent Eval
+
+> OpenAgent Eval is an open-source Python tool that tests RAG systems and AI agents. It runs on your machine as a command-line tool (`oaeval`) or a Python library (`openagent_eval`), scores search and answers from 0 to 1, and can fail a CI build when quality drops. Apache 2.0, Python 3.11+.
+
+Install it with `pip install openagent-eval`. The package is `openagent-eval`, the import is `openagent_eval` and the command is `oaeval`. These notes describe version 1.0.0 and later.
+
+### Smallest working example
+
+This runs offline with no API key. Save a question in `questions.jsonl`:
+
+```json
+{"question": "How long is the notice period?", "ground_truth": "30 days", "ground_truth_contexts": ["Either party may end this agreement with 30 days written notice."]}
+```
+
+Save this as `config.yaml`:
+
+```yaml
+dataset:
+  path: questions.jsonl
+llm:
+  provider: mock
+  model: mock-model
+retriever:
+  provider: mock
+metrics:
+  retrieval: []
+  generation: [exact_match]
+```
+
+Then run it, read the result and gate on it:
+
+```bash
+oaeval validate config.yaml
+oaeval run config.yaml
+oaeval report latest
+oaeval test config.yaml -t exact_match:gte:0.8
+```
+
+The `mock` model returns the expected answer, so this only proves that the setup works. Use a real retriever and model to measure anything.
+
+### Rules that prevent wrong conclusions
+
+- `oaeval run` exits 0 even when search failed on every question. Before reporting a score, check `retrieval_failures`, `metric_errors`, `failed_evaluations` and `skipped_metrics` in the report's `summary`. `oaeval test` exits 1 on those failures.
+- Retrieval metrics need `ground_truth_contexts`, and each passage must match the text of an indexed chunk.
+- Higher is better, except for `hallucination`. `latency` is a score from 0 to 1, not milliseconds.
+- `faithfulness` falls back to simple word overlap when no NLI model is installed. `metadata.metric_methods` on each result shows which method ran.
+- To test a complete app or a tool-calling agent, use `pipeline: agent`. The default `rag` pipeline tests the configured retriever and model, not the app's own code.
+- API keys come from environment variables such as `OPENAI_API_KEY`. Don't write them into the config.
+- Real models cost money, and questions and retrieved text are sent to the provider. Ask the user first.
+
+## Agent skills
+
+Step-by-step instructions for coding agents.
+
+- [oaeval-setup](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/plugins/openagent-eval/skills/oaeval-setup/SKILL.md): Write a dataset and config for a RAG system, app or agent
+- [oaeval-run](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/plugins/openagent-eval/skills/oaeval-run/SKILL.md): Run an evaluation, check that it measured something and explain the scores
+- [oaeval-diagnose](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/plugins/openagent-eval/skills/oaeval-diagnose/SKILL.md): Find out why scores are low and check the documents
+- [oaeval-ci](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/plugins/openagent-eval/skills/oaeval-ci/SKILL.md): Fail a build when quality drops
+
+## Docs
+
+- [Quickstart](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/quickstart.md): First evaluation from start to finish
+- [CLI reference](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/cli.md): Every command and option
+- [Configuration reference](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/config-reference.md): Every config field, including `pipeline: agent` and `variants`
+- [Environment variables](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/environment-variables.md): API keys and settings
+- [Testing offline](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/testing-offline.md): Run without API keys
+- [CI/CD integration](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/13_cicd_integration.md): Thresholds, exit codes, GitHub Actions and pytest
+- [Reports](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/reports-output-formats.md): Report formats and fields
+- [Python API](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/api.md): Use it as a library
+- [FAQ](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/faq.md): Common questions
+
+## Providers
+
+- [LLM providers](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/llm/index.md): OpenAI, Anthropic, Gemini, Groq, OpenRouter, Ollama and mock
+- [Retrievers](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/retrievers/index.md): Chroma, Qdrant, Pinecone, Weaviate, FAISS, pgvector, Elasticsearch, BM25, memory and HTTP
+- [HTTP retriever](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/retrievers/http.md): Test an existing search API without an adapter
+- [BM25 retriever](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/retrievers/bm25.md): Offline keyword search, useful as a baseline
+
+## Examples
+
+- [RAG evaluation](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/examples/rag.md): Tutorial
+- [Agent pipeline](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/examples/agent-pipeline/README.md): Test a tool-calling agent
+- [Compare variants](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/examples/variant-comparison/README.md): Compare models or retrievers in one run
+- [Legal benchmark](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/examples/legal-benchmark/README.md): 124 questions about 25 real contracts
+
+## Optional
+
+- [Corpus audit](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/examples/corpus.md): Check documents for duplicates, old content and contradictions
+- [Community benchmarks](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/benchmarks.md): Share aggregate results publicly
+- [Plugin development](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/plugin-development.md): Add metrics and providers in Python
+- [Changelog](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/CHANGELOG.md): What changed in each release

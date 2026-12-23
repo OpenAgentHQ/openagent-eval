@@ -42,6 +42,10 @@ pip install openagent-eval
 
 Your agent picks the right skill from what you ask. In Claude Code you can also run one directly, for example `/openagent-eval:oaeval-setup`.
 
+## llms.txt
+
+For agents that read documentation from the web, [`llms.txt`](llms.txt) lists the main pages with a short example and the rules for reading scores correctly.
+
 ## Cost and privacy
 
 `oaeval` runs on your machine and sends questions and retrieved text to the model provider in your config. The skills tell the agent to ask before it makes paid calls, installs packages or sends your documents to a provider. An agent can still make mistakes, so read a command before you approve it.
