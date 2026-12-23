@@ -164,6 +164,10 @@ _RETRIEVER_PROVIDERS: dict[str, str] = {
 }
 
 
+# Built-in retrievers that search only the documents they are given.
+_LOCAL_CORPUS_RETRIEVERS = frozenset({"bm25", "memory", "faiss"})
+
+
 def _retriever_class(key: str) -> type[Retriever]:
     """Load only the selected retriever, preferring installed entry points."""
     entries = entry_points(group=ENTRY_POINT_GROUPS["retrievers"])
@@ -208,19 +212,11 @@ def get_retriever(config: RetrieverConfig) -> Retriever:
 
     Raises:
         ProviderNotFoundError: If the retriever name is unknown.
+        ProviderError: If ``bm25``, ``memory`` or ``faiss`` has no documents.
     """
     key = (config.provider or "").lower().strip()
     retriever_cls = _retriever_class(key)
-    settings = dict(config.settings or {})
-
-    # Catch typos/unknown keys in the free-form settings dict early, before the
-    # values reach a provider constructor (which may silently swallow unknown
-    # kwargs). Providers opt in by declaring ``SETTINGS_KEYS``.
-    allowed_keys = getattr(retriever_cls, "SETTINGS_KEYS", None)
-    if allowed_keys is not None:
-        unknown = validate_retriever_settings(key, settings, allowed_keys)
-        for bad_key in unknown:
-            settings.pop(bad_key, None)
+    settings = _known_settings(key, retriever_cls, dict(config.settings or {}))
 
     embedder = None
     if config.embedder is not None:
@@ -228,7 +224,46 @@ def get_retriever(config: RetrieverConfig) -> Retriever:
     if embedder is not None:
         settings.setdefault("embedder", embedder)
 
-    return retriever_cls(**settings)
+    retriever = retriever_cls(**settings)
+    _require_documents(key, retriever)
+    return retriever
+
+
+def _known_settings(
+    key: str, retriever_cls: type[Retriever], settings: dict[str, Any]
+) -> dict[str, Any]:
+    """Drop, with a warning, settings the retriever doesn't understand.
+
+    Catches typos before they reach a constructor, which may silently swallow
+    unknown kwargs. Retrievers opt in by declaring ``SETTINGS_KEYS``.
+    """
+    allowed_keys = getattr(retriever_cls, "SETTINGS_KEYS", None)
+    if allowed_keys is None:
+        return settings
+    # The pipeline reads ``k`` from the settings, so it is valid for every
+    # retriever, even one whose constructor doesn't take it.
+    if "k" not in allowed_keys:
+        settings.pop("k", None)
+    for bad_key in validate_retriever_settings(key, settings, allowed_keys):
+        settings.pop(bad_key, None)
+    return settings
+
+
+def _require_documents(key: str, retriever: Retriever) -> None:
+    """Reject a local-corpus retriever that was built with nothing to search.
+
+    Raises:
+        ProviderError: If no documents were loaded.
+    """
+    # A plugin that replaces one of these names need not have the property.
+    if key in _LOCAL_CORPUS_RETRIEVERS and (
+        getattr(retriever, "document_count", None) == 0
+    ):
+        raise ProviderError(
+            "No documents were loaded: set 'documents' or 'documents_path' "
+            "in retriever.settings",
+            key,
+        )
 
 
 # --------------------------------------------------------------------------- #

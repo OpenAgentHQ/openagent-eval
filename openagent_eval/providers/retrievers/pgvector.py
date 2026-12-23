@@ -27,6 +27,13 @@ class PGVectorRetriever(Retriever):
     name: str = "pgvector"
     description: str = "PostgreSQL pgvector retriever"
 
+    #: Setting keys accepted via ``retriever.settings``. Used by the provider
+    #: factory to catch typos/unknown keys early. Note the constructor swallows
+    #: unknown kwargs via ``**_``, so without this a typo would pass silently.
+    SETTINGS_KEYS: frozenset[str] = frozenset(
+        {"table", "embedder", "dsn", "content_column", "embedding_column", "metric"}
+    )
+
     def __init__(
         self,
         table: str,

@@ -27,6 +27,13 @@ class BM25Retriever(Retriever):
     name: str = "bm25"
     description: str = "BM25 lexical retriever (rank-bm25)"
 
+    #: Setting keys accepted via ``retriever.settings``. Used by the provider
+    #: factory to catch typos/unknown keys early. Note the constructor swallows
+    #: unknown kwargs via ``**_``, so without this a typo would pass silently.
+    SETTINGS_KEYS: frozenset[str] = frozenset(
+        {"documents", "documents_path", "k", "tokenizer"}
+    )
+
     def __init__(
         self,
         documents: list[dict[str, Any]] | None = None,
@@ -51,6 +58,11 @@ class BM25Retriever(Retriever):
         self._indexed = False
         self._bm25 = None
         self._docs: list[Document] = []
+
+    @property
+    def document_count(self) -> int:
+        """Number of documents loaded for indexing."""
+        return len(self._raw_docs)
 
     def _tokenize(self, text: str) -> list[str]:
         """Tokenize text for BM25 indexing/querying."""

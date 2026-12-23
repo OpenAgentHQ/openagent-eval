@@ -48,6 +48,13 @@ class MemoryRetriever(Retriever):
     name: str = "memory"
     description: str = "In-memory cosine-similarity vector retriever (NumPy)"
 
+    #: Setting keys accepted via ``retriever.settings``. Used by the provider
+    #: factory to catch typos/unknown keys early. Note the constructor swallows
+    #: unknown kwargs via ``**_``, so without this a typo would pass silently.
+    SETTINGS_KEYS: frozenset[str] = frozenset(
+        {"documents", "documents_path", "embedder", "k"}
+    )
+
     def __init__(
         self,
         documents: list[dict[str, Any]] | None = None,
@@ -81,6 +88,11 @@ class MemoryRetriever(Retriever):
         self._indexed = False
         self._matrix: np.ndarray | None = None
         self._docs: list[Document] = []
+
+    @property
+    def document_count(self) -> int:
+        """Number of documents loaded for indexing."""
+        return len(self._raw_docs)
 
     async def _ensure_index(self) -> None:
         """Embed and index documents on first use."""

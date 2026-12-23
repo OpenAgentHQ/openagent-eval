@@ -32,6 +32,13 @@ class FAISSRetriever(Retriever):
     name: str = "faiss"
     description: str = "FAISS local vector index retriever"
 
+    #: Setting keys accepted via ``retriever.settings``. Used by the provider
+    #: factory to catch typos/unknown keys early. Note the constructor swallows
+    #: unknown kwargs via ``**_``, so without this a typo would pass silently.
+    SETTINGS_KEYS: frozenset[str] = frozenset(
+        {"documents", "embedder", "index_path", "metric", "k", "documents_path"}
+    )
+
     def __init__(
         self,
         documents: list[dict[str, Any]] | None = None,
@@ -89,6 +96,11 @@ class FAISSRetriever(Retriever):
         self._k = k
         self._index: Any = None
         self._docs: list[Document] = []
+
+    @property
+    def document_count(self) -> int:
+        """Number of documents loaded for indexing."""
+        return len(self._raw_docs)
 
     def _to_matrix(self, vectors: list[list[float]]) -> np.ndarray:
         """Convert vectors to float32, L2-normalizing them for cosine."""

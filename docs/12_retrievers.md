@@ -19,6 +19,7 @@ Install the package in the same Python environment as OpenAgent Eval, then
 select it with `retriever.provider: archive`. The factory passes configured
 settings and any configured embedder to the constructor. A subclass can
 declare `SETTINGS_KEYS` to warn about and drop unrecognized settings.
+`k` is always accepted and never triggers this warning.
 An installed entry point takes precedence over a built-in of the same name.
 Two installed entries with the same name produce an ambiguity error.
 
@@ -108,6 +109,13 @@ scores through the shared helpers in `providers/retrievers/_scoring.py`
 `Document.score` lands in `[0.0, 1.0]`.
 
 ## Built-in retrievers
+
+Every built-in retriever warns about a misspelled or unknown setting, suggests
+the closest name and ignores it.
+
+`memory`, `bm25` and `faiss` need documents. Set `documents` or
+`documents_path`. With no documents, `oaeval run` counts every item as a
+retrieval failure.
 
 ### `memory` — in-memory vector store (recommended for local eval)
 - **Install:** `pip install numpy` (also included in `openagent-eval[corpus]`)
