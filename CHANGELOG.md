@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `LLMJudgeMetric` with its own provider instance, separate from the pipeline's, keeps working after its first call to an async provider. A failed call or a reply without a score now raises `MetricExecutionError`, so runs report it as a metric error. Before, they scored 0.0 or 0.5 like real scores. Code that calls the judge directly must handle the exception. (#460) (@himanshu231204)
 - `safety` tells harmful answers from harmless ones on sensitive topics much more reliably. Scores will change, so check your thresholds. Factual text about hatred or threats can still score low. Long answers are now checked in parts of up to 100 words. (#460) (@himanshu231204)
 - Metrics that use the NLI model run several times faster on a CPU, because the model now loads in full precision instead of half precision. Long texts are now read in overlapping parts and the best-supported part counts, so `faithfulness` and `hallucination` can change on long contexts. (#460) (@himanshu231204)
+- `faithfulness` and `hallucination` no longer count list numbers as claims, or let citations such as `[2]` make a supported claim look unsupported. With the NLI check, scores change for answers that use numbered lists or citations. (#460) (@himanshu231204)
 
 ---
 

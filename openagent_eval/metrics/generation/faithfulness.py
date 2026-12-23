@@ -29,6 +29,10 @@ class Faithfulness(BaseMetric):
     1. Ragas (if available) — most accurate
     2. NLI-based (if transformers available) — accurate claim verification
     3. Simple word overlap — fast fallback
+
+    The NLI check has two limits. A closing line such as "Let me know if you have
+    other questions!" counts as an unsupported claim, and so can a sentence that
+    combines facts from two contexts.
     """
 
     name = "faithfulness"

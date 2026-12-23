@@ -138,6 +138,62 @@ class TestClaimExtractor:
         assert paired[0][0].text  # Claim text not empty
         assert paired[0][1]  # Context not empty
 
+    @pytest.mark.parametrize(
+        ("answer", "expected"),
+        [
+            # List markers at the start of a line
+            ("1. Alpha.\n2. Beta.\n3. Gamma.", ["Alpha", "Beta", "Gamma"]),
+            ("1) Alpha.\n2) Beta.", ["Alpha", "Beta"]),
+            ("- Alpha.\n* Beta.\n  \u2022 Gamma.", ["Alpha", "Beta", "Gamma"]),
+            ("3. Gamma.\n4. Delta.", ["Gamma", "Delta"]),
+            ("1. Alpha.", ["Alpha"]),
+            ("1. Alpha? No.\n2. Beta.", ["Alpha", "No", "Beta"]),
+            # Numbered items without full stops stay separate claims
+            ("1. Alpha\r\n2. Beta", ["Alpha", "Beta"]),
+            ("Details:\n\n1. Alpha\n2. Beta", ["Details: Alpha", "Beta"]),
+            # List markers after a sentence end
+            ("Sure! 1. Alpha. 2. Beta.", ["Sure", "Alpha", "Beta"]),
+            ("Alpha. - Beta. \u2022 Gamma.", ["Alpha", "Beta", "Gamma"]),
+            # Citations
+            ("Refunds are paid [2].", ["Refunds are paid"]),
+            (
+                "Alpha [1, 3]. Beta[1-3]. Gamma.[1][2] Delta.",
+                ["Alpha", "Beta", "Gamma", "Delta"],
+            ),
+            ("[1] Alpha is first.", ["Alpha is first"]),
+        ],
+    )
+    def test_extract_ignores_list_markers_and_citations(self, answer, expected):
+        claims = [claim.text for claim in self.extractor.extract(answer)]
+        assert claims == expected
+
+    @pytest.mark.parametrize(
+        ("answer", "expected"),
+        [
+            ("1998", ["1998"]),
+            ("1998.", ["1998"]),
+            ("[1, 2]", ["[1, 2]"]),
+            ("It sold 3.5 million.", ["It sold 3.5 million"]),
+            (
+                "It opened in 1998. The city grew.",
+                ["It opened in 1998", "The city grew"],
+            ),
+            ("8. They orbit the Sun.", ["8", "They orbit the Sun"]),
+            (
+                "It ends Dec. 1. Shop Dec. 2. Bye.",
+                ["It ends Dec", "1", "Shop Dec", "2", "Bye"],
+            ),
+            ("-5 degrees is well-known.", ["-5 degrees is well-known"]),
+            ("It was cold. -5 degrees.", ["It was cold", "-5 degrees"]),
+            ("Prices [in USD] rose.", ["Prices [in USD] rose"]),
+            ("The law [1998] passed.", ["The law [1998] passed"]),
+            ("Use items[0] first.", ["Use items[0] first"]),
+        ],
+    )
+    def test_extract_keeps_numbers_and_brackets(self, answer, expected):
+        claims = [claim.text for claim in self.extractor.extract(answer)]
+        assert claims == expected
+
 
 # ============================================================
 # EvidenceFinder Tests (with mocked NLI)

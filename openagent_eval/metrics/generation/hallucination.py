@@ -58,6 +58,10 @@ class HallucinationDetection(BaseMetric):
     Without either, the score is only approximate: the share of the answer's words
     missing from the contexts, or 1.0 if the answer and a context disagree on a
     negation. A correct paraphrase can therefore score high.
+
+    The NLI check has two limits. A closing line such as "Let me know if you have
+    other questions!" counts as an unsupported claim, and so can a sentence that
+    combines facts from two contexts.
     """
 
     name = "hallucination"
