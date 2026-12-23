@@ -33,6 +33,8 @@
 /tests/                             @himanshu231204
 /docs/                              @himanshu231204
 /examples/                          @himanshu231204
+/plugins/                           @himanshu231204
+/.claude-plugin/                    @himanshu231204
 
 # Packaging, CI and release
 /pyproject.toml                     @himanshu231204

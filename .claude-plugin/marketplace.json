@@ -1,0 +1,16 @@
+{
+  "name": "openagenthq",
+  "description": "Plugins from OpenAgentHQ for evaluating RAG systems and AI agents.",
+  "owner": {
+    "name": "OpenAgentHQ",
+    "url": "https://github.com/OpenAgentHQ"
+  },
+  "plugins": [
+    {
+      "name": "openagent-eval",
+      "source": "./plugins/openagent-eval",
+      "description": "Test RAG systems and AI agents from your coding agent with OpenAgent Eval.",
+      "category": "testing"
+    }
+  ]
+}

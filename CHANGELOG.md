@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Add a coding-agent plugin in `plugins/openagent-eval/`, with a marketplace file so Claude Code can install it from this repository. Its four skills teach an agent to set up an evaluation, run and explain it, find what failed, and add CI gates. They use the open Agent Skills format, so other coding agents can use them too. Tests check that every command, option, config and metric in the skills exists. Guide in `docs/coding-agents.md`. (@himanshu231204)
+
 ---
 
 ## [1.0.0] - 2026-12-23
