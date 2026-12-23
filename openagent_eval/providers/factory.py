@@ -275,7 +275,8 @@ def _require_documents(key: str, retriever: Retriever) -> None:
     ):
         raise ProviderError(
             "No documents were loaded: set 'documents' or 'documents_path' "
-            "in retriever.settings",
+            "in retriever.settings. The 'documents_path' file must be a JSON "
+            "list or a JSONL file",
             key,
         )
 

@@ -90,6 +90,8 @@ retrieval layer stays embedding-agnostic. Configure it once under
 ```yaml
 retriever:
   provider: memory
+  settings:
+    documents_path: data/corpus.json
   embedder:
     provider: sentence_transformers
     model: all-MiniLM-L6-v2      # 384-dim, local, no API key

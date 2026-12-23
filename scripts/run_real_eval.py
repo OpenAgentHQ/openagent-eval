@@ -1,7 +1,7 @@
 """End-to-end smoke test: real Groq LLM + Sentence-Transformers embeddings.
 
 Runs the full OpenAgent Eval pipeline (retrieve -> generate -> metrics) using:
-  * LLM: Groq ``llama-3.3-70b-versatile`` (reads GROQ_API_KEY from env/.env)
+  * LLM: Groq ``openai/gpt-oss-120b`` (reads GROQ_API_KEY from env/.env)
   * Embedder: sentence-transformers ``all-MiniLM-L6-v2``
   * Retriever: in-memory cosine vector store over data/corpus.json
 
@@ -48,7 +48,7 @@ async def main() -> None:
         dataset=DatasetConfig(path=dataset_path),
         llm=LLMConfig(
             provider="groq",
-            model="llama-3.3-70b-versatile",
+            model="openai/gpt-oss-120b",
             temperature=0.0,
         ),
         retriever=RetrieverConfig(

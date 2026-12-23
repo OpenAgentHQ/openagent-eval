@@ -166,6 +166,16 @@ class TestEmptyCorpus:
 
         assert "'documents' or 'documents_path'" in str(info.value)
 
+    def test_documents_path_with_a_json_object_says_what_it_must_be(self, tmp_path):
+        path = tmp_path / "corpus.json"
+        path.write_text('{"documents": [{"content": "x"}]}', encoding="utf-8")
+        config = RetrieverConfig(
+            provider="bm25", settings={"documents_path": str(path)}
+        )
+
+        with pytest.raises(ProviderError, match="JSON list or a JSONL file"):
+            get_retriever(config)
+
     @pytest.mark.parametrize("provider", LOCAL_CORPUS_RETRIEVERS)
     def test_document_count_is_read_only(self, provider):
         config = RetrieverConfig(

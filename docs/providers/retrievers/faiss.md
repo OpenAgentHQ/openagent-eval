@@ -104,6 +104,10 @@ retriever:
 With `metric: cosine`, only the query is normalized. Build the index as an inner
 product index (`IndexFlatIP`) from normalized vectors.
 
+`metric` must match the type of the index: `l2` for an L2 index (`IndexFlatL2`),
+`ip` or `cosine` for an inner product index. A mismatch isn't detected. The run
+completes, but the scores are wrong.
+
 ## Troubleshooting
 
 - **`ImportError: faiss`** — run `pip install "openagent-eval[faiss]"`.
