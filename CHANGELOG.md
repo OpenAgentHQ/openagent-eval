@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `oaeval compare` and variant rankings no longer count more hallucination as an improvement. Lower-is-better metrics are marked, and count as `1 - score` in the overall score. This also fixes comparisons of reports saved by older versions. (#460) (@himanshu231204)
 - Terminal, Markdown and HTML reports now show how many retrievals failed and why. They also mark metrics where lower is better, such as `hallucination`, and colour and average them correctly. (#460) (@himanshu231204)
 - `oaeval run` can now load the `json` and `huggingface` files that `oaeval synth` writes. Only `jsonl` worked before. (#460) (@himanshu231204)
+- `oaeval validate` now loads the dataset and reports what is wrong with it. Before, it only checked that the file exists. (#460) (@himanshu231204)
 
 ---
 

@@ -3,16 +3,29 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
 from openagent_eval.cli.utils.discovery import get_config_path
 from openagent_eval.config.loader import load_config
 from openagent_eval.config.validator import validate_api_keys, validate_config
-from openagent_eval.exceptions import ConfigurationError
+from openagent_eval.datasets.factory import load_dataset
+from openagent_eval.exceptions import (
+    ConfigurationError,
+    DatasetValidationError,
+    OpenAgentEvalError,
+)
+
+if TYPE_CHECKING:
+    from openagent_eval.config.models import Config
 
 console = Console()
+
+# How many invalid dataset entries to list
+_MAX_DATASET_ERRORS = 3
 
 
 def validate_command(
@@ -86,30 +99,10 @@ def validate_command(
 
     # 4. Validate dataset path
     console.print("\n[bold]4. Checking dataset...[/bold]")
-    dataset_path = Path(config.dataset.path)
-    if config.dataset.is_hub_dataset:
-        console.print(
-            f"  Hugging Face Hub dataset: {config.dataset.path} (not downloaded)"
-        )
-    elif dataset_path.exists():
-        console.print(f"  [green]OK[/green] Dataset found: {config.dataset.path}")
-        # Show dataset size
-        try:
-            size = dataset_path.stat().st_size
-            if size < 1024:
-                size_str = f"{size} B"
-            elif size < 1024 * 1024:
-                size_str = f"{size / 1024:.1f} KB"
-            else:
-                size_str = f"{size / (1024 * 1024):.1f} MB"
-            console.print(f"  [dim]Size: {size_str}[/dim]")
-        except OSError:
-            pass
-    else:
-        msg = f"Dataset file not found: {config.dataset.path}"
-        errors.append(msg)
+    dataset_errors = _check_dataset(config)
+    if dataset_errors:
+        errors.extend(dataset_errors)
         has_errors = True
-        console.print(f"  [red]FAILED[/red] {msg}")
 
     # 5. Validate output directory
     console.print("\n[bold]5. Checking output directory...[/bold]")
@@ -158,6 +151,32 @@ def validate_command(
 
     # Print summary
     _print_summary(has_errors, warnings, errors)
+
+
+def _check_dataset(config: Config) -> list[str]:
+    """Load the dataset as ``oaeval run`` would and return any errors.
+
+    Hub datasets are not checked, because loading one downloads it.
+    """
+    if config.dataset.is_hub_dataset:
+        console.print(
+            f"  Hugging Face Hub dataset: {config.dataset.path} (not downloaded)"
+        )
+        return []
+    try:
+        items = load_dataset(config.dataset)
+    except OpenAgentEvalError as e:
+        problems = [e.message]
+        if isinstance(e, DatasetValidationError):
+            problems += e.validation_errors[:_MAX_DATASET_ERRORS]
+        message = "Dataset can't be loaded: " + "; ".join(problems)
+        console.print(f"  [red]FAILED[/red] {escape(message)}")
+        return [message]
+    console.print(
+        f"  [green]OK[/green] Dataset loaded: {config.dataset.path} "
+        f"({len(items)} items)"
+    )
+    return []
 
 
 def _print_summary(has_errors: bool, warnings: list[str], errors: list[str]) -> None:
