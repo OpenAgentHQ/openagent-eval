@@ -191,3 +191,25 @@ class TestHFDatasetLoader:
 
             assert dataset.size == 1
             mock_datasets.load_from_disk.assert_called_once_with(str(local_dir))
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        (42, "42"),
+        (0, "0"),
+        (2.5, "2.5"),
+        (False, "False"),
+        ([7, 8], "7"),
+        ({"text": [1912]}, "1912"),
+        ({"text": ["Paris"], "answer_start": [3]}, "Paris"),
+        (float("nan"), None),
+        ([], None),
+        ("", None),
+    ],
+)
+def test_answer_types_become_ground_truth(answer: object, expected: str | None) -> None:
+    """Numeric and boolean answers are kept as text instead of dropped."""
+    mapped = HFDatasetLoader()._map_fields({"question": "Q?", "answer": answer})
+
+    assert mapped.get("ground_truth") == expected

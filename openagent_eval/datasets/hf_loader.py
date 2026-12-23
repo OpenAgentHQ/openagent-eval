@@ -23,6 +23,24 @@ _QUESTION_FIELDS = ("question", "query", "input", "prompt")
 _MISSING_SPLIT_ERRORS = ("Unknown split", "Bad split")
 
 
+def _answer_text(value: Any) -> str | None:
+    """Return the first answer in a Hub answer field as text.
+
+    Handles plain values, lists of answers and ``{"text": ...}`` objects.
+    Numbers and booleans count, including ``0`` and ``False``.
+    """
+    if isinstance(value, dict):
+        value = value.get("text")
+    if isinstance(value, list):
+        value = value[0] if value else None
+        if isinstance(value, dict):
+            value = value.get("text")
+    if isinstance(value, bool | int | float):
+        # A missing number arrives as NaN, the only value unequal to itself.
+        return str(value) if value == value else None
+    return value if isinstance(value, str) and value else None
+
+
 class HFDatasetLoader(BaseDatasetLoader):
     """Loader for HuggingFace datasets.
 
@@ -310,20 +328,9 @@ class HFDatasetLoader(BaseDatasetLoader):
             "response",
         ]
         for field in ground_truth_fields:
-            if field in raw_item and raw_item[field]:
-                value = raw_item[field]
-                if isinstance(value, dict):
-                    value = value.get("text")
-                # Handle list of answers (common in QA datasets)
-                if isinstance(value, list):
-                    if value:
-                        first = value[0]
-                        if isinstance(first, dict) and "text" in first:
-                            mapped["ground_truth"] = first["text"]
-                        elif isinstance(first, str):
-                            mapped["ground_truth"] = first
-                elif isinstance(value, str):
-                    mapped["ground_truth"] = value
+            answer = _answer_text(raw_item.get(field))
+            if answer is not None:
+                mapped["ground_truth"] = answer
                 break
 
         # Context field mappings
