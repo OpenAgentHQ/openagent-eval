@@ -289,7 +289,7 @@ class SyntheticDataGenerator:
             count: Total number of standard test cases to generate.
             adversarial: Whether to also generate adversarial test cases.
             adversarial_count_per_chunk: Number of adversarial cases per chunk per type.
-            adversarial_types: Specific adversarial types to generate (None = all types).
+            adversarial_types: Specific adversarial types to generate (None or empty = all types).
 
         Returns:
             SyntheticDataset with all generated test cases.
@@ -327,7 +327,10 @@ class SyntheticDataGenerator:
         # Generate adversarial test cases if requested
         if adversarial:
             adv_cases = await self._generate_adversarial_cases(
-                all_chunks, adversarial_count_per_chunk, semaphore, adversarial_types
+                all_chunks,
+                adversarial_count_per_chunk,
+                semaphore,
+                adversarial_types or None,
             )
             all_test_cases.extend(adv_cases)
 
@@ -361,7 +364,7 @@ class SyntheticDataGenerator:
             count: Number of standard test cases to generate.
             adversarial: Whether to also generate adversarial test cases.
             adversarial_count_per_type: Number of adversarial cases per type.
-            adversarial_types: Specific adversarial types to generate (None = all).
+            adversarial_types: Specific adversarial types to generate (None or empty = all types).
             source_name: Identifier for the source text.
 
         Returns:
@@ -389,7 +392,10 @@ class SyntheticDataGenerator:
 
         if adversarial:
             adv_cases = await self._generate_adversarial_cases(
-                chunk_tuples, adversarial_count_per_type, semaphore, adversarial_types
+                chunk_tuples,
+                adversarial_count_per_type,
+                semaphore,
+                adversarial_types or None,
             )
             all_test_cases.extend(adv_cases)
 

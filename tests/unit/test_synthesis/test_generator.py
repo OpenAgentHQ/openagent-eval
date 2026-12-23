@@ -315,6 +315,25 @@ class TestSyntheticDataGenerator:
         for name in ("AMBIGUOUS", "MULTI-HOP", "COUNTERFACTUAL"):
             assert not any(f" {name} questions" in p for p in prompts)
 
+    @pytest.mark.parametrize("from_corpus", [False, True])
+    async def test_empty_adversarial_types_generates_all_types(
+        self, tmp_path: Path, from_corpus: bool
+    ) -> None:
+        """An empty list means every type, like None."""
+        gen = SyntheticDataGenerator(_make_mock_llm(_standard_response(1)))
+
+        if from_corpus:
+            (tmp_path / "doc.txt").write_text("Some text.", encoding="utf-8")
+            result = await gen.generate(
+                tmp_path, count=1, adversarial=True, adversarial_types=[]
+            )
+        else:
+            result = await gen.generate_from_text(
+                "Some text.", count=1, adversarial=True, adversarial_types=[]
+            )
+
+        assert {case.test_type for case in result.test_cases} == set(TestCaseType)
+
     @pytest.mark.asyncio
     async def test_generate_from_corpus(self, tmp_path: Path) -> None:
         """Test generation from a corpus directory."""
