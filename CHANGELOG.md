@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Hugging Face datasets can now load a split other than `train` with the new `dataset.split` setting. A local dataset saved with splits now loads instead of failing. (#460) (@himanshu231204)
 - `oaeval diagnose` now blames retrieval when the retriever failed, with a new `retrieval_error` failure mode, instead of reporting the run as healthy. (#460) (@himanshu231204)
 - `oaeval synth --types` now calls the LLM only for the adversarial types you list. Before, it generated all five and threw the others away. (#460) (@himanshu231204)
+- `oaeval synth` now exits with code 1 when it generates no test cases, for example when every LLM call fails. It no longer reports success or overwrites an existing output file with an empty dataset. (#460) (@himanshu231204)
 
 ---
 

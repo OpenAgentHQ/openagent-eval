@@ -191,6 +191,8 @@ oaeval synth --corpus ./docs --count 20 --output dataset.json
 oaeval synth --corpus ./docs --adversarial --types unanswerable,misleading
 ```
 
+If no test case is generated, for example because every LLM call failed, the command exits with code 1 and writes nothing. An existing output file is left as it is. The warnings logged above the error give the cause. If only some calls fail, the cases that were generated are saved and the command exits with code 0. The SDK returns an empty dataset instead of raising. The `mock` LLM provider doesn't return questions, so with it this command generates nothing.
+
 ## `oaeval list`
 
 List previous evaluation runs.
