@@ -14,7 +14,8 @@ pip install "openagent-eval[bm25]"
 oaeval run examples/legal-benchmark/config.yaml
 ```
 
-To compare retrievers:
+To compare retrievers, you need version 1.0.0 or later. Until it is on PyPI,
+install from a clone of this repository with `pip install -e ".[bm25]"`.
 
 ```bash
 python examples/legal-benchmark/benchmark.py

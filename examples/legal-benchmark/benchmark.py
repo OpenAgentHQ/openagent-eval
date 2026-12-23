@@ -83,7 +83,8 @@ def score(name: str, k: int = 5) -> dict[str, float]:
     """Return the mean of each metric for one retriever over every question.
 
     Raises:
-        RuntimeError: If any question's retrieval or scoring failed.
+        RuntimeError: If any question's retrieval or scoring failed, or the
+            installed package is too old to report that.
     """
     config = Config.model_validate(
         {
@@ -101,6 +102,9 @@ def score(name: str, k: int = 5) -> dict[str, float]:
         engine.shutdown()
 
     summary = report.summary
+    if "retrieval_failures" not in summary:
+        # Older versions don't report failures, so a bad run would look valid.
+        raise RuntimeError("benchmark.py needs openagent-eval 1.0.0 or later")
     if summary["retrieval_failures"]:
         raise RuntimeError(f"{name}: retrieval failed: {summary['retrieval_error']}")
     if summary["metric_errors"] or summary["failed_evaluations"]:

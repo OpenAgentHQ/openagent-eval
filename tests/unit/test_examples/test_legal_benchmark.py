@@ -222,6 +222,18 @@ class TestBenchmark:
         with pytest.raises(RuntimeError, match="index is down"):
             benchmark.score("broken", k=5)
 
+    def test_older_package_version_is_named_in_the_error(self, benchmark, monkeypatch):
+        class OldEngine(benchmark.Engine):
+            async def run(self, dataset):
+                report = await super().run(dataset)
+                del report.summary["retrieval_failures"]
+                return report
+
+        monkeypatch.setattr(benchmark, "Engine", OldEngine)
+
+        with pytest.raises(RuntimeError, match=r"needs openagent-eval 1\.0\.0"):
+            benchmark.score("random", k=5)
+
     def test_config_runs_the_shipped_dataset(self):
         from openagent_eval.config.loader import load_config
 
