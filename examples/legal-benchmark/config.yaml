@@ -1,0 +1,32 @@
+# Offline run of the legal benchmark: BM25 search and a mock LLM, no API key.
+# Run it from the repository root:
+#   oaeval run examples/legal-benchmark/config.yaml
+#
+# The mock LLM doesn't write real answers, so only retrieval is scored. To test
+# a model as well, set `llm` to a real provider and add generation metrics.
+
+dataset:
+  path: examples/legal-benchmark/data/qa.json
+  format: json
+
+llm:
+  provider: mock
+  model: mock-model
+
+retriever:
+  provider: bm25
+  settings:
+    documents_path: examples/legal-benchmark/data/corpus.json
+    tokenizer: simple
+    k: 5
+
+metrics:
+  retrieval:
+    - hit_rate
+    - context_recall
+    - mrr
+    - ndcg
+  generation: []
+
+report:
+  output: terminal

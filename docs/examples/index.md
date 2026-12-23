@@ -23,6 +23,16 @@ jupyter notebook
 The [Colab Quickstart](colab.md) needs no local setup at all — open it directly in
 your browser.
 
+## Legal benchmark
+
+[`examples/legal-benchmark/`](https://github.com/OpenAgentHQ/openagent-eval/tree/main/examples/legal-benchmark)
+has 124 questions over 25 real contracts, with expert-labelled answers. Use it to
+compare retrievers on legal text, offline and without an API key:
+
+```bash
+oaeval run examples/legal-benchmark/config.yaml
+```
+
 ## More examples
 
 For copy-paste snippets covering common workflows, see the
