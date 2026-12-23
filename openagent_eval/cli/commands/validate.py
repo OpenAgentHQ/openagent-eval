@@ -153,6 +153,16 @@ def validate_command(
     _print_summary(has_errors, warnings, errors)
 
 
+def _dataset_problems(error: OpenAgentEvalError | OSError) -> list[str]:
+    """Describe why a dataset failed to load, listing a few item errors if any."""
+    if not isinstance(error, OpenAgentEvalError):
+        return [str(error)]
+    problems = [error.message]
+    if isinstance(error, DatasetValidationError):
+        problems += error.validation_errors[:_MAX_DATASET_ERRORS]
+    return problems
+
+
 def _check_dataset(config: Config) -> list[str]:
     """Load the dataset as ``oaeval run`` would and return any errors.
 
@@ -165,11 +175,8 @@ def _check_dataset(config: Config) -> list[str]:
         return []
     try:
         items = load_dataset(config.dataset)
-    except OpenAgentEvalError as e:
-        problems = [e.message]
-        if isinstance(e, DatasetValidationError):
-            problems += e.validation_errors[:_MAX_DATASET_ERRORS]
-        message = "Dataset can't be loaded: " + "; ".join(problems)
+    except (OpenAgentEvalError, OSError) as e:
+        message = "Dataset can't be loaded: " + "; ".join(_dataset_problems(e))
         console.print(f"  [red]FAILED[/red] {escape(message)}")
         return [message]
     console.print(
@@ -192,7 +199,7 @@ def _print_summary(has_errors: bool, warnings: list[str], errors: list[str]) -> 
     if has_errors:
         console.print(f"[red]FAILED[/red] {len(errors)} error(s) found")
         for error in errors:
-            console.print(f"  [red]- {error}[/red]")
+            console.print(f"  [red]- {escape(error)}[/red]")
         console.print("\n[dim]Fix the errors above and try again.[/dim]")
         raise typer.Exit(code=2)
     else:
@@ -200,5 +207,5 @@ def _print_summary(has_errors: bool, warnings: list[str], errors: list[str]) -> 
         if warnings:
             console.print(f"[yellow]WARNING[/yellow] {len(warnings)} warning(s)")
             for warning in warnings:
-                console.print(f"  [yellow]- {warning}[/yellow]")
+                console.print(f"  [yellow]- {escape(warning)}[/yellow]")
         console.print("\n[dim]Ready to run: oaeval run <config>[/dim]")

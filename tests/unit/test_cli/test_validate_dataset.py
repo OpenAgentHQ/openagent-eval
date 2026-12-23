@@ -47,3 +47,37 @@ def test_unloadable_dataset_fails(tmp_path: Path, content: str, reason: str) -> 
 
     assert code == 2
     assert reason in output
+
+
+@pytest.mark.parametrize(
+    ("content", "detail"),
+    [
+        # Pydantic detail in square brackets must reach the summary literally
+        ('[{"question": "a", "ground_truth": 5}]', "[type=string_type, input_value=5"),
+        # Brackets that look like Rich markup must not crash the summary
+        ('[{"question": "a", "ground_truth": ["[/x]"]}]', "[/x]"),
+    ],
+)
+def test_error_details_are_printed_literally(
+    tmp_path: Path, content: str, detail: str
+) -> None:
+    code, output = _validate(tmp_path, content)
+
+    # Step 4 also prints the error, so check the summary that comes last
+    summary = output.rsplit("Summary:", 1)[-1]
+    assert code == 2
+    assert detail in summary
+
+
+def test_unreadable_dataset_fails_without_traceback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _deny(*_args: object, **_kwargs: object) -> None:
+        raise PermissionError("Permission denied")
+
+    monkeypatch.setattr("openagent_eval.cli.commands.validate.load_dataset", _deny)
+    code, output = _validate(tmp_path, '[{"question": "a"}]')
+
+    assert code == 2
+    assert "Dataset can't be loaded" in output
+    assert "Permission denied" in output
