@@ -182,6 +182,15 @@ oaeval diagnose reports/<report-id>.json --threshold 0.5
 | `--threshold`, `-t` | Minimum confidence for a failure to be reported (default `0.3`) |
 | `--verbose`, `-v` | Show each failure, its step and its reason |
 
+## `oaeval synth`
+
+Generate test cases from a corpus (`--corpus`) or from inline text (`--text`). `--adversarial` adds adversarial cases. By default it generates all five types: `unanswerable`, `ambiguous`, `misleading`, `multi_hop` and `counterfactual`. `--types` limits them, and the LLM is only called for the types you list.
+
+```bash
+oaeval synth --corpus ./docs --count 20 --output dataset.json
+oaeval synth --corpus ./docs --adversarial --types unanswerable,misleading
+```
+
 ## `oaeval list`
 
 List previous evaluation runs.

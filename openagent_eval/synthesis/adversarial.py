@@ -241,22 +241,27 @@ class AdversarialTestCaseGenerator:
         count_per_type: int = 1,
         source_document: str = "",
         chunk_index: int = 0,
+        test_types: list[TestCaseType] | None = None,
     ) -> list[TestCase]:
-        """Generate adversarial test cases for all types.
+        """Generate adversarial test cases for several types.
 
-        Runs all adversarial type generations in parallel using asyncio.gather
-        for significantly better performance (5x faster for 5 types).
+        Runs the type generations in parallel using asyncio.gather.
 
         Args:
             context: The document chunk text.
             count_per_type: Number of test cases per adversarial type.
             source_document: Source document identifier.
             chunk_index: Chunk index.
+            test_types: Types to generate (None = all adversarial types).
+                STANDARD is ignored and duplicates run once.
 
         Returns:
-            Combined list of all adversarial test case types.
+            Combined list of test cases for the generated types.
         """
-        adversarial_types = [t for t in TestCaseType if t != TestCaseType.STANDARD]
+        requested = list(TestCaseType) if test_types is None else test_types
+        adversarial_types = [
+            t for t in dict.fromkeys(requested) if t != TestCaseType.STANDARD
+        ]
 
         tasks = [
             self.generate(

@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - CSV, JSON and JSONL datasets that start with a byte-order mark, as Excel and some Windows editors save them, now load instead of failing. (#460) (@himanshu231204)
 - Hugging Face datasets can now load a split other than `train` with the new `dataset.split` setting. A local dataset saved with splits now loads instead of failing. (#460) (@himanshu231204)
 - `oaeval diagnose` now blames retrieval when the retriever failed, with a new `retrieval_error` failure mode, instead of reporting the run as healthy. (#460) (@himanshu231204)
+- `oaeval synth --types` now calls the LLM only for the adversarial types you list. Before, it generated all five and threw the others away. (#460) (@himanshu231204)
 
 ---
 
