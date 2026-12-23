@@ -1,6 +1,6 @@
 [project]
 name = "openagent-eval"
-version = "1.0.0"
+version = "1.0.1"
 description = "Open-source CLI framework for evaluating RAG systems and AI Agents"
 readme = "README.md"
 license = {text = "Apache-2.0"}
