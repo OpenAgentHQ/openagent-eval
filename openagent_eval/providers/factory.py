@@ -286,15 +286,19 @@ def _constructor_accepts_k(retriever_cls: type[Retriever]) -> bool:
 
 
 def _require_documents(key: str, retriever: Retriever) -> None:
-    """Reject a local-corpus retriever that was built with nothing to search.
+    """Reject a built-in local-corpus retriever that has nothing to search.
 
     Raises:
         ProviderError: If no documents were loaded.
     """
-    # A plugin that replaces one of these names need not have the property.
-    if key in _LOCAL_CORPUS_RETRIEVERS and (
-        getattr(retriever, "document_count", None) == 0
-    ):
+    if key not in _LOCAL_CORPUS_RETRIEVERS:
+        return
+    # A plugin that replaces one of these names may load its documents later,
+    # even if it subclasses the built-in.
+    cls = type(retriever)
+    if f"{cls.__module__}:{cls.__qualname__}" != _RETRIEVER_PROVIDERS[key]:
+        return
+    if getattr(retriever, "document_count", None) == 0:
         raise ProviderError(
             "No documents were loaded: set 'documents' or 'documents_path' "
             "in retriever.settings. The 'documents_path' file must be a JSON "

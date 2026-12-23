@@ -6,6 +6,7 @@ from openagent_eval.config.models import EmbedderConfig, RetrieverConfig
 from openagent_eval.exceptions.provider import ProviderError, ProviderNotFoundError
 from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.factory import get_retriever
+from openagent_eval.providers.retrievers.bm25 import BM25Retriever
 from openagent_eval.providers.retrievers.http import HttpRetriever
 from openagent_eval.providers.retrievers.mock import MockRetriever
 
@@ -16,6 +17,14 @@ class ArchiveRetriever(MockRetriever):
     def __init__(self, collection_name="archive", embedder=None):
         super().__init__(collection_name=collection_name)
         self.embedder = embedder
+
+
+class LazyBM25Retriever(BM25Retriever):
+    """Replaces ``bm25`` and loads its documents on the first query."""
+
+    async def _ensure_index(self):
+        self._raw_docs = [{"content": "alpha"}, {"content": "beta"}, {"content": "c"}]
+        await super()._ensure_index()
 
 
 class TenantRetriever(HttpRetriever):
@@ -63,6 +72,7 @@ def installed_retrievers(tmp_path, monkeypatch):
         "[openagent_eval.retrievers]\n"
         f"archive = {__name__}:ArchiveRetriever\n"
         f"mock = {__name__}:ArchiveRetriever\n"
+        f"bm25 = {__name__}:LazyBM25Retriever\n"
         f"tenant = {__name__}:TenantRetriever\n"
         f"regional = {__name__}:RegionalTenantRetriever\n"
         f"renamed = {__name__}:RenamedHttpRetriever\n"
@@ -118,6 +128,18 @@ def test_plugin_without_a_constructor_keeps_its_parents_settings_check(
 
     assert isinstance(retriever, RenamedHttpRetriever)
     assert "Unknown setting 'tenant'" in caplog.text
+
+
+async def test_replacement_for_a_builtin_may_load_documents_later(
+    installed_retrievers,
+):
+    pytest.importorskip("rank_bm25")
+
+    retriever = get_retriever(RetrieverConfig(provider="bm25"))
+
+    assert isinstance(retriever, LazyBM25Retriever)
+    assert retriever.document_count == 0
+    assert [d.content for d in await retriever.retrieve("beta", k=1)] == ["beta"]
 
 
 def test_plugin_precedes_builtin(installed_retrievers):
