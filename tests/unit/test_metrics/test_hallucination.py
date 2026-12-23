@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 import types
+from importlib.metadata import PackageNotFoundError
 
 import pytest
 from loguru import logger
@@ -180,7 +181,10 @@ def test_deepeval_score_direction_depends_on_its_version(
     version: tuple[int, int],
     expected: float,
 ) -> None:
-    """DeepEval's 0.0 means no hallucination before 4.2, and only that from 4.2."""
+    """DeepEval's 0.0 means no hallucination before 4.2.
+
+    From DeepEval 4.2 a score of 0.0 means fully hallucinated.
+    """
     monkeypatch.setattr(hallucination, "_deepeval_version", lambda: version)
 
     result = HallucinationDetection().evaluate(answer="A.", contexts=["C."])
@@ -217,3 +221,81 @@ def test_fallback_warning_names_the_real_reasons(
 
     assert "DeepEval: 401: invalid API key" in messages[0]
     assert "NLI: No module named 'transformers'" in messages[0]
+
+
+def _fallback_warning() -> str:
+    """Return the warning logged when an answer falls back to word coverage."""
+    messages: list[str] = []
+    handler_id = logger.add(messages.append, level="WARNING", format="{message}")
+    try:
+        HallucinationDetection().evaluate(answer="A.", contexts=["C."])
+    finally:
+        logger.remove(handler_id)
+    assert len(messages) == 1
+    return messages[0]
+
+
+def test_warning_suggests_the_nli_extra_when_nothing_is_installed(
+    no_deepeval: None,
+) -> None:
+    warning = _fallback_warning()
+
+    assert "NLI: No module named 'transformers'" in warning
+    assert "pip install 'openagent-eval[nli]'" in warning
+    assert "OPENAI_API_KEY" not in warning
+
+
+def test_warning_does_not_mix_the_nli_extra_into_deepeval(
+    fake_deepeval: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _measure(self: _FakeHallucinationMetric, test_case: object) -> None:
+        raise RuntimeError("401: invalid API key")
+
+    monkeypatch.setattr(_FakeHallucinationMetric, "measure", _measure)
+
+    warning = _fallback_warning()
+
+    assert "DeepEval: 401: invalid API key" in warning
+    assert "OPENAI_API_KEY" in warning
+    assert "separate environment" in warning
+    assert "pip install" not in warning
+
+
+def test_warning_gives_no_install_advice_when_nli_fails_to_run(
+    no_deepeval: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _offline(*_: object) -> None:
+        raise OSError("Could not download the model")
+
+    monkeypatch.setattr(hallucination, "check_claims", _offline)
+
+    warning = _fallback_warning()
+
+    assert "DeepEval: " in warning
+    assert "NLI: Could not download the model" in warning
+    assert "pip install" not in warning
+    assert "[nli]" not in warning
+
+
+@pytest.mark.parametrize(
+    ("installed", "expected"),
+    [("4.2.0", (4, 2)), ("4.1.1", (4, 1)), ("4.10.0rc1", (4, 10))],
+)
+def test_deepeval_version_is_read_as_numbers(
+    monkeypatch: pytest.MonkeyPatch, installed: str, expected: tuple[int, int]
+) -> None:
+    monkeypatch.setattr(hallucination, "version", lambda _: installed)
+
+    assert hallucination._deepeval_version() == expected
+
+
+def test_deepeval_version_without_deepeval_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _missing(name: str) -> str:
+        raise PackageNotFoundError(name)
+
+    monkeypatch.setattr(hallucination, "version", _missing)
+
+    with pytest.raises(PackageNotFoundError):
+        hallucination._deepeval_version()

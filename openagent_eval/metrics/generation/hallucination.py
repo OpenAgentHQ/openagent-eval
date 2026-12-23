@@ -28,6 +28,24 @@ def _describe(error: Exception) -> str:
     return " ".join(str(error).split())[:200] or type(error).__name__
 
 
+def _fallback_advice(deepeval_error: Exception, nli_error: Exception) -> str:
+    """Return what to do about a fallback, based on why each method failed."""
+    nli_missing = isinstance(nli_error, ImportError)
+    deepeval_missing = (
+        isinstance(deepeval_error, ModuleNotFoundError)
+        and (deepeval_error.name or "").split(".")[0] == "deepeval"
+    )
+    if not deepeval_missing:
+        # DeepEval and the nli extra need different versions of click.
+        advice = " DeepEval needs OPENAI_API_KEY."
+        if nli_missing:
+            advice += " The NLI extra needs a separate environment."
+        return advice
+    if nli_missing:
+        return " For claim checking: pip install 'openagent-eval[nli]'"
+    return ""
+
+
 class HallucinationDetection(BaseMetric):
     """Detects hallucinated content in generated answers.
 
@@ -75,28 +93,30 @@ class HallucinationDetection(BaseMetric):
         try:
             return self._evaluate_with_deepeval(answer, contexts)
         except Exception as e:
-            deepeval_problem = _describe(e)
-            logger.debug("DeepEval hallucination unavailable: {}", deepeval_problem)
+            deepeval_error = e
+            logger.debug("DeepEval hallucination unavailable: {}", _describe(e))
 
         try:
             return self._evaluate_with_nli(answer, contexts)
         except Exception as e:
-            self._warn_word_coverage(deepeval_problem, _describe(e))
+            self._warn_word_coverage(deepeval_error, e)
 
         # Fallback: word coverage
         return self._evaluate_simple(answer, contexts)
 
-    def _warn_word_coverage(self, deepeval_problem: str, nli_problem: str) -> None:
+    def _warn_word_coverage(
+        self, deepeval_error: Exception, nli_error: Exception
+    ) -> None:
         """Warn once per metric instance that scores are only approximate."""
         if getattr(self, "_warned_word_coverage", False):
             return
         self._warned_word_coverage = True
         logger.warning(
             "hallucination is using approximate word coverage, so correct paraphrases "
-            "can score high. DeepEval: {}. NLI: {}. For claim checking: "
-            "pip install 'openagent-eval[nli]'",
-            deepeval_problem,
-            nli_problem,
+            "can score high. DeepEval: {}. NLI: {}.{}",
+            _describe(deepeval_error),
+            _describe(nli_error),
+            _fallback_advice(deepeval_error, nli_error),
         )
 
     def _evaluate_with_nli(self, answer: str, contexts: list[str]) -> MetricResult:
