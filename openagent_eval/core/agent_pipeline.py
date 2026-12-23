@@ -54,6 +54,13 @@ _NO_CONTEXTS_SKIP_REASON = "Not scored: agent run has no retrieved contexts"
 class AgentPipeline(Pipeline):
     """Evaluate a tool-calling agent over a dataset of tasks."""
 
+    _RESERVED_METADATA_KEYS = Pipeline._RESERVED_METADATA_KEYS | {
+        "pipeline",
+        "steps",
+        "stop_reason",
+        "trajectory",
+    }
+
     def __init__(
         self,
         config: Config,
@@ -247,7 +254,7 @@ class AgentPipeline(Pipeline):
             contexts=[],
             metrics=metrics,
             metadata={
-                **item.get("metadata", {}),
+                **self._dataset_metadata(item),
                 "pipeline": "agent",
                 "steps": len(trajectory),
                 "stop_reason": stop_reason,

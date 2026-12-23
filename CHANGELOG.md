@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - CSV datasets can now have fields longer than 131,072 characters. (#460) (@himanshu231204)
 - Hugging Face datasets with number or true/false answers now keep them as the ground truth, including `0` and `False`. They used to be dropped. (#460) (@himanshu231204)
 - A dataset file that isn't UTF-8 and a password-protected PDF now give a clear error instead of a raw Python one. (#460) (@himanshu231204)
+- A dataset item with its own `failed` or `error` metadata is no longer counted as failed by the benchmark payload. Metadata fields that share a name with the run's own fields are now kept as `dataset_<name>`. (#460) (@himanshu231204)
 
 ---
 
