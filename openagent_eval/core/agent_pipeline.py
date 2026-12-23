@@ -55,6 +55,7 @@ class AgentPipeline(Pipeline):
     """Evaluate a tool-calling agent over a dataset of tasks."""
 
     _RESERVED_METADATA_KEYS = Pipeline._RESERVED_METADATA_KEYS | {
+        "actual_tool_calls",
         "pipeline",
         "steps",
         "stop_reason",

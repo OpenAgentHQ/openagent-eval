@@ -213,3 +213,9 @@ def test_answer_types_become_ground_truth(answer: object, expected: str | None) 
     mapped = HFDatasetLoader()._map_fields({"question": "Q?", "answer": answer})
 
     assert mapped.get("ground_truth") == expected
+
+
+def test_empty_answer_falls_back_to_the_next_field() -> None:
+    row = {"question": "Q?", "answer": {"text": []}, "target": "x"}
+
+    assert HFDatasetLoader()._map_fields(row)["ground_truth"] == "x"

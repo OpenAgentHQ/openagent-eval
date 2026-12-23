@@ -62,3 +62,34 @@ def test_password_protected_pdf(tmp_path: Path) -> None:
 
     with pytest.raises(InvalidDatasetError, match="password-protected"):
         load_dataset(DatasetConfig(path=str(path)))
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (
+            "cryptography>=3.1 is required for AES algorithm",
+            "the PDF is encrypted. Save a copy without a password, "
+            "or install `cryptography` if it opens without one",
+        ),
+        # Other optional dependencies raise the same type, so keep their message.
+        ("brotli is required for BrotliDecode.", "brotli is required"),
+    ],
+)
+def test_pdf_missing_optional_dependency(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: str, expected: str
+) -> None:
+    pypdf = pytest.importorskip("pypdf")
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise pypdf.errors.DependencyError(error)
+
+    monkeypatch.setattr(pypdf, "PdfReader", fail)
+    path = tmp_path / "locked.pdf"
+    path.write_bytes(b"%PDF-1.7")
+
+    with pytest.raises(InvalidDatasetError) as exc_info:
+        load_dataset(DatasetConfig(path=str(path)))
+
+    assert expected in exc_info.value.message
+    assert ("encrypted" in exc_info.value.message) == ("AES" in error)
