@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Fixed
 
 - JSONL datasets now load when a text contains a Unicode line separator, such as U+2028. The loader used to split the record there and report invalid JSON. (#460) (@himanshu231204)
+- CSV datasets can now have fields longer than 131,072 characters. (#460) (@himanshu231204)
 
 ---
 

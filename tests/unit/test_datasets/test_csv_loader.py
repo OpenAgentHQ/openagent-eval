@@ -176,3 +176,16 @@ class TestCSVDatasetLoader:
 
         assert dataset.metadata["format"] == "csv"
         assert dataset.metadata["source"] == str(csv_path)
+
+
+def test_field_longer_than_the_csv_default_limit(tmp_path: Path) -> None:
+    """Long contexts load, and the process-wide csv limit is left unchanged."""
+    limit = csv.field_size_limit()
+    context = "x" * (limit + 1)
+    path = tmp_path / "long.csv"
+    path.write_text(f"question,context\nWhat?,{context}\n", encoding="utf-8")
+
+    dataset = CSVDatasetLoader().load(path)
+
+    assert dataset.items[0].context == context
+    assert csv.field_size_limit() == limit

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import json
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 from openagent_eval.datasets.base import BaseDatasetLoader, Dataset, DatasetItem
@@ -15,7 +16,22 @@ from openagent_eval.datasets.models import DatasetItemModel
 from openagent_eval.exceptions import DatasetValidationError, InvalidDatasetError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
+
+# The csv module rejects fields over 131,072 characters by default. This is the
+# largest limit every platform accepts (a C long is 32 bits on Windows).
+_MAX_FIELD_SIZE = 2**31 - 1
+
+
+@contextmanager
+def _long_fields_allowed() -> Iterator[None]:
+    """Raise the csv module's process-wide field limit, then restore it."""
+    previous = csv.field_size_limit(_MAX_FIELD_SIZE)
+    try:
+        yield
+    finally:
+        csv.field_size_limit(previous)
 
 
 class CSVDatasetLoader(BaseDatasetLoader):
@@ -63,7 +79,10 @@ class CSVDatasetLoader(BaseDatasetLoader):
         self._validate_path(path)
 
         try:
-            with open(path, encoding="utf-8-sig", newline="") as f:
+            with (
+                _long_fields_allowed(),
+                open(path, encoding="utf-8-sig", newline="") as f,
+            ):
                 reader = csv.DictReader(f)
                 rows = list(reader)
         except csv.Error as e:
