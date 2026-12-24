@@ -49,9 +49,11 @@ class ClaimExtractor:
     # [2], [1, 3] or [1-3], but not a year, a list index [0] or a Markdown link
     _CITATION = re.compile(r"[ \t]*\[[1-9]\d{0,2}(?:\s*[,\u2013-]\s*\d{1,3})*\](?!\()")
 
-    # "1.", "1)", "-", "*" or "•" at the start of a line or after a sentence end
+    # "1.", "1)", "-", "*" or "•" at the start of a line or after a sentence end.
+    # A list can also start after a colon: "Steps: 1. Open Settings. 2. Click Reset."
     _LIST_MARKER = re.compile(
-        r"(^[ \t]*|(?<=[.!?])\s+)(?:(\d{1,2})[.)]|[-*\u2022])\s+(?=\S)", re.MULTILINE
+        r"(^[ \t]*|(?<=[.!?])\s+|(?<=:)\s+(?=1[.)]))(?:(\d{1,2})[.)]|[-*\u2022])\s+(?=\S)",
+        re.MULTILINE,
     )
 
     # A number after one of these is part of the sentence: "Dec. 1", "No. 1"

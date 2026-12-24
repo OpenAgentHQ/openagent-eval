@@ -153,6 +153,7 @@ class TestClaimExtractor:
             ("Details:\n\n1. Alpha\n2. Beta", ["Details: Alpha", "Beta"]),
             # List markers after a sentence end
             ("Sure! 1. Alpha. 2. Beta.", ["Sure", "Alpha", "Beta"]),
+            ("Steps: 1. Alpha. 2. Beta.", ["Steps: Alpha", "Beta"]),
             ("Alpha. - Beta. \u2022 Gamma.", ["Alpha", "Beta", "Gamma"]),
             # Citations
             ("Refunds are paid [2].", ["Refunds are paid"]),
@@ -183,6 +184,7 @@ class TestClaimExtractor:
                 "It ends Dec. 1. Shop Dec. 2. Bye.",
                 ["It ends Dec", "1", "Shop Dec", "2", "Bye"],
             ),
+            ("Score: 1. Rank: 2.", ["Score: 1", "Rank: 2"]),
             ("-5 degrees is well-known.", ["-5 degrees is well-known"]),
             ("It was cold. -5 degrees.", ["It was cold", "-5 degrees"]),
             ("Prices [in USD] rose.", ["Prices [in USD] rose"]),
