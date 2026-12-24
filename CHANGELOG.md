@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The README lists contributors with their photos, and its metrics, retrievers, commands and SDK example match the current release. (@himanshu231204)
+
 ### Fixed
 
 - `LLMJudgeMetric` now scores pipeline answers against the question or retrieved passages. It previously returned `0.0` without calling the judge. Custom criteria can use `premise_source="ground_truth"` to compare answers with a reference. (#460) (@TraceAndTinker)
