@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- `CLAUDE.md` now says that failed items and metrics that raise get the metric's worst score, not always 0.0. (#460) (@himanshu231204)
+
 ### Fixed
 
 - Metrics can now say that a lower score is better, with `higher_is_better = False` on the metric class. `hallucination` does, and each run's summary lists such metrics. (#460) (@himanshu231204)
