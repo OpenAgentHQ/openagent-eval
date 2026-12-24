@@ -6,7 +6,6 @@ quality dimension, returning a score based on LLM judgment.
 
 from __future__ import annotations
 
-import asyncio
 import inspect
 import json
 import math
@@ -16,7 +15,9 @@ from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 
+from openagent_eval.exceptions.metric import MetricExecutionError
 from openagent_eval.metrics.base import BaseMetric, MetricResult
+from openagent_eval.utils.background_loop import run_blocking
 
 if TYPE_CHECKING:
     from openagent_eval.providers.base.llm import LLMProvider
@@ -28,37 +29,6 @@ _JSON_FENCE_RE = re.compile(
 _JSON_OBJECT_RE = re.compile(r"\{[^{}]*\}")
 _SCORE_LABEL_RE = re.compile(r"score\s*[:=]\s*(\d+\.?\d*(?:e[+-]?\d+)?)", re.IGNORECASE)
 _BARE_DECIMAL_RE = re.compile(r"^\s*(\d+\.?\d*)\s*$")
-
-
-def _run_coroutine_blocking(coro: Any) -> Any:
-    """Run a coroutine to completion from a synchronous context.
-
-    Works whether or not an asyncio event loop is already running. This mirrors
-    the pattern in ``openagent_eval.cicd.plugin``: if there is no running loop
-    we drive the coroutine directly with ``asyncio.run``; if we are already
-    inside a running loop (e.g. ``evaluate`` called from async code), running the
-    coroutine on that same loop would raise ``RuntimeError`` (or deadlock via
-    ``run_coroutine_threadsafe``), so we execute it in a separate thread that
-    owns its own fresh event loop.
-
-    Args:
-        coro: The coroutine object to run.
-
-    Returns:
-        The value the coroutine resolves to.
-    """
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        # No loop running in this thread — safe to drive the coroutine here.
-        return asyncio.run(coro)
-
-    # A loop is already running in this thread. Hand the coroutine off to a
-    # worker thread with its own event loop so we do not touch the live one.
-    import concurrent.futures
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-        return pool.submit(asyncio.run, coro).result()
 
 
 @dataclass(frozen=True)
@@ -123,6 +93,9 @@ class LLMJudgeMetric(BaseMetric):
     Uses an LLM provider to evaluate any custom quality criteria.
     The LLM receives a scoring prompt and returns a numeric score.
 
+    The judge needs its own provider instance, separate from the pipeline's,
+    because a provider's connections belong to the event loop that opened them.
+
     Example:
         ```python
         from openagent_eval.metrics.generation.llm_judge import (
@@ -165,38 +138,40 @@ class LLMJudgeMetric(BaseMetric):
 
         Returns:
             MetricResult with LLM-judged score.
+
+        Raises:
+            MetricExecutionError: If the judge fails or its reply has no score.
         """
-        premise = kwargs.get("premise", "")
-        hypothesis = kwargs.get("hypothesis", "")
+        prompt = self._build_prompt(kwargs)
+        if prompt is None:
+            return self._missing_inputs()
+        try:
+            response: Any = self._provider.generate(prompt)
+            if inspect.iscoroutine(response):
+                response = run_blocking(response)
+            return self._scored(response)
+        except Exception as e:
+            raise self._failure(e) from e
 
+    def _build_prompt(self, inputs: dict[str, Any]) -> str | None:
+        """Fill in the scoring prompt, or return None if an input is missing."""
+        premise = inputs.get("premise", "")
+        hypothesis = inputs.get("hypothesis", "")
         if not premise or not hypothesis:
-            return MetricResult(
-                score=0.0,
-                reason="Missing premise or hypothesis",
-                metadata={"method": "llm_judge", "criteria": self._criteria.name},
-            )
-
-        # Build prompt
-        prompt = self._criteria.scoring_prompt.format(
+            return None
+        return self._criteria.scoring_prompt.format(
             premise=premise, hypothesis=hypothesis
         )
 
-        try:
-            raw_response: Any = self._provider.generate(prompt)
-            # Handle both sync and async providers. When ``generate`` is a
-            # coroutine we must drive it to completion even if we are already
-            # inside a running event loop (``evaluate`` called from async code).
-            if inspect.iscoroutine(raw_response):
-                raw_response = _run_coroutine_blocking(raw_response)
-            score = self._parse_score(raw_response)
-        except Exception as e:
-            logger.error("LLM judge failed: {}", e)
-            return MetricResult(
-                score=0.0,
-                reason=f"LLM judge failed: {e}",
-                metadata={"method": "llm_judge", "error": str(e)},
-            )
+    def _missing_inputs(self) -> MetricResult:
+        return MetricResult(
+            score=0.0,
+            reason="Missing premise or hypothesis",
+            metadata={"method": "llm_judge", "criteria": self._criteria.name},
+        )
 
+    def _scored(self, response: str) -> MetricResult:
+        score = self._parse_score(response)
         return MetricResult(
             score=score,
             reason=f"LLM judge ({self._criteria.name}): {score:.4f}",
@@ -207,12 +182,18 @@ class LLMJudgeMetric(BaseMetric):
             },
         )
 
+    def _failure(self, error: Exception) -> MetricExecutionError:
+        return MetricExecutionError(
+            f"LLM judge failed: {error}", metric_name=self.name, original_error=error
+        )
+
     def _parse_score(self, response: str) -> float:
-        """Parse numeric score from LLM response text."""
+        """Parse numeric score from LLM response text.
+
+        Raises:
+            ValueError: If the text has no usable score.
+        """
         text = response.strip()
-        if not text:
-            logger.warning("LLM judge: empty response, using default score 0.5")
-            return 0.5
 
         for candidate in self._json_score_candidates(text):
             try:
@@ -252,11 +233,7 @@ class LLMJudgeMetric(BaseMetric):
             )
             return self._clamp_normalized_score(float(bare_match.group(1)))
 
-        logger.warning(
-            "LLM judge: failed to parse score from response, using default 0.5: {}",
-            response[:200],
-        )
-        return 0.5
+        raise ValueError(f"the reply has no score: {text[:200]!r}")
 
     @staticmethod
     def _json_score_candidates(text: str) -> list[str]:
@@ -283,7 +260,11 @@ class LLMJudgeMetric(BaseMetric):
 
 
 class AsyncLLMJudgeMetric(LLMJudgeMetric):
-    """Async version of LLMJudgeMetric for use in async pipelines."""
+    """Async version of LLMJudgeMetric for use in async pipelines.
+
+    The judge needs its own provider instance, separate from the pipeline's,
+    because a provider's connections belong to the event loop that opened them.
+    """
 
     async def evaluate_async(self, **kwargs: Any) -> MetricResult:
         """Evaluate asynchronously.
@@ -294,38 +275,14 @@ class AsyncLLMJudgeMetric(LLMJudgeMetric):
 
         Returns:
             MetricResult with LLM-judged score.
+
+        Raises:
+            MetricExecutionError: If the judge fails or its reply has no score.
         """
-        premise = kwargs.get("premise", "")
-        hypothesis = kwargs.get("hypothesis", "")
-
-        if not premise or not hypothesis:
-            return MetricResult(
-                score=0.0,
-                reason="Missing premise or hypothesis",
-                metadata={"method": "llm_judge", "criteria": self._criteria.name},
-            )
-
-        prompt = self._criteria.scoring_prompt.format(
-            premise=premise, hypothesis=hypothesis
-        )
-
+        prompt = self._build_prompt(kwargs)
+        if prompt is None:
+            return self._missing_inputs()
         try:
-            response = await self._provider.generate(prompt)
-            score = self._parse_score(response)
+            return self._scored(await self._provider.generate(prompt))
         except Exception as e:
-            logger.error("Async LLM judge failed: {}", e)
-            return MetricResult(
-                score=0.0,
-                reason=f"LLM judge failed: {e}",
-                metadata={"method": "llm_judge", "error": str(e)},
-            )
-
-        return MetricResult(
-            score=score,
-            reason=f"LLM judge ({self._criteria.name}): {score:.4f}",
-            metadata={
-                "method": "llm_judge",
-                "criteria": self._criteria.name,
-                "provider": self._provider.name,
-            },
-        )
+            raise self._failure(e) from e

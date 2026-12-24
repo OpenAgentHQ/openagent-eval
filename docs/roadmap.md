@@ -14,7 +14,7 @@ The roadmap below reflects our current plans — priorities may shift based on c
 - [x] Corpus Health Auditor (contradiction, staleness, duplicates, coverage)
 - [x] Component Diagnosis (blame attribution, failure modes)
 - [x] Synthetic Test Data (question generation, adversarial cases)
-- [x] NLI-based metrics (DeBERTa faithfulness, relevancy scoring)
+- [x] NLI-based metrics (DeBERTa scoring for faithfulness, hallucination and safety)
 - [x] Comprehensive documentation
 - [x] Generic LLM-as-Judge for custom criteria
 - [x] Agent pipeline (`pipeline: agent`) with tool-call correctness scoring

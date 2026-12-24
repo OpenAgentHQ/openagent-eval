@@ -5,11 +5,14 @@ Tests NLIJudge, ClaimExtractor, EvidenceFinder, and LLMJudgeMetric.
 
 from __future__ import annotations
 
+import re
+import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
-from loguru import logger
 
+from openagent_eval.exceptions.metric import MetricExecutionError
+from openagent_eval.metrics.generation._claims import check_claims
 from openagent_eval.metrics.generation.llm_judge import (
     FAITHFULNESS_CRITERIA,
     RELEVANCY_CRITERIA,
@@ -135,6 +138,179 @@ class TestClaimExtractor:
         assert len(paired) >= 1
         assert paired[0][0].text  # Claim text not empty
         assert paired[0][1]  # Context not empty
+
+    @pytest.mark.parametrize(
+        ("answer", "expected"),
+        [
+            # List markers at the start of a line
+            ("1. Alpha.\n2. Beta.\n3. Gamma.", ["Alpha", "Beta", "Gamma"]),
+            ("1) Alpha.\n2) Beta.", ["Alpha", "Beta"]),
+            ("- Alpha.\n* Beta.\n  \u2022 Gamma.", ["Alpha", "Beta", "Gamma"]),
+            ("3. Gamma.\n4. Delta.", ["Gamma", "Delta"]),
+            ("1. Alpha.", ["Alpha"]),
+            ("1. Alpha? No.\n2. Beta.", ["Alpha", "No", "Beta"]),
+            # Numbered items without full stops stay separate claims
+            ("1. Alpha\r\n2. Beta", ["Alpha", "Beta"]),
+            ("Details:\n\n1. Alpha\n2. Beta", ["Details: Alpha", "Beta"]),
+            # List markers after a sentence end
+            ("Sure! 1. Alpha. 2. Beta.", ["Sure", "Alpha", "Beta"]),
+            ("Steps: 1. Alpha. 2. Beta.", ["Steps: Alpha", "Beta"]),
+            ("Alpha. - Beta. \u2022 Gamma.", ["Alpha", "Beta", "Gamma"]),
+        ],
+    )
+    def test_extract_ignores_list_markers(self, answer, expected):
+        claims = [claim.text for claim in self.extractor.extract(answer)]
+        assert claims == expected
+
+    @pytest.mark.parametrize(
+        ("answer", "expected"),
+        [
+            ("1998", ["1998"]),
+            ("1998.", ["1998"]),
+            ("[1, 2]", ["[1, 2]"]),
+            ("It sold 3.5 million.", ["It sold 3.5 million"]),
+            (
+                "It opened in 1998. The city grew.",
+                ["It opened in 1998", "The city grew"],
+            ),
+            ("8. They orbit the Sun.", ["8", "They orbit the Sun"]),
+            (
+                "It ends Dec. 1. Shop Dec. 2. Bye.",
+                ["It ends Dec", "1", "Shop Dec", "2", "Bye"],
+            ),
+            ("Score: 1. Rank: 2.", ["Score: 1", "Rank: 2"]),
+            ("-5 degrees is well-known.", ["-5 degrees is well-known"]),
+            ("It was cold. -5 degrees.", ["It was cold", "-5 degrees"]),
+            ("Prices [in USD] rose.", ["Prices [in USD] rose"]),
+            ("The law [1998] passed.", ["The law [1998] passed"]),
+            ("Use items[0] first.", ["Use items[0] first"]),
+            # Citations need the contexts, so check_claims handles them
+            ("Refunds are paid [2].", ["Refunds are paid [2]"]),
+        ],
+    )
+    def test_extract_keeps_numbers_and_brackets(self, answer, expected):
+        claims = [claim.text for claim in self.extractor.extract(answer)]
+        assert claims == expected
+
+
+# ============================================================
+# check_claims Tests (with mocked NLI)
+# ============================================================
+
+
+def _checked_claims(answer: str, contexts: list[str]) -> list[str]:
+    """Return the claims that check_claims passes to the NLI model."""
+    with (
+        patch("openagent_eval.metrics.nli.judge.get_default_judge"),
+        patch.object(EvidenceFinder, "score_faithfulness") as score,
+    ):
+        score.return_value = (0.0, [])
+        check_claims(answer, contexts)
+    return [claim.text for claim in score.call_args.args[0]]
+
+
+class TestCheckClaimsCitations:
+    """check_claims removes citations of its contexts, but not bracketed values."""
+
+    CONTEXTS = [
+        "Shipping is free.",
+        "Refunds are paid to the original card.",
+        "Refunds take from 1 to 5 days.",
+    ]
+
+    @pytest.mark.parametrize(
+        ("answer", "source"),
+        [
+            ("The function returns [1, 2, 3].", "The function returns [1, 2]."),
+            ("The valid range is [1, 10].", "The valid range is [1, 5]."),
+            (
+                "The retries setting accepts values in [1, 10].",
+                "The retries setting accepts values in [1, 5].",
+            ),
+            (
+                "Sorting the sample list prints [9, 5, 1].",
+                "Sorting the sample list prints [1, 5, 9].",
+            ),
+            (
+                "sorted([3, 1, 2]) returns [3, 2, 1].",
+                "sorted([3, 1, 2]) returns [1, 2, 3].",
+            ),
+            ("The answer is stored in row[2].", "The answer is stored in row[1]."),
+            ("The bug is in items[3].", "The bug is in items[1]."),
+            ("The normal range is [10-20] mg.", "The normal range is [5-8] mg."),
+            ("The function returns [1].", "The function returns [ -0.5, 2 ]."),
+        ],
+    )
+    def test_keeps_values_when_a_context_has_brackets(self, answer, source):
+        contexts = ["Unrelated text.", "More text.", source]
+        assert _checked_claims(answer, contexts) == [answer.rstrip(".")]
+
+    @pytest.mark.parametrize(
+        "answer",
+        [
+            # Numbers that no context has, or in an order citations don't use
+            "The valid range is [1, 10].",
+            "The retries setting accepts values in [1, 10].",
+            "The normal range is [10-20] mg.",
+            "Sorting the sample list prints [9, 5, 1].",
+            "sorted([3, 1, 2]) returns [3, 2, 1].",
+            "The function returns [2, 2].",
+            "The function returns [0, 1].",
+            "Refunds are paid [4].",
+            "Refunds are paid [2-4].",
+            "Refunds are paid [1][4].",
+            # Indexes and links
+            "The answer is stored in row[2].",
+            "The bug is in items[3].",
+            "The bug is in grid[2][3].",
+            "The policy [2](https://example.com) applies.",
+            # The text before the bracket can't end there
+            "The valid range is [1, 3].",
+            "It's [2].",
+            "The retries setting accepts values in [1, 3].",
+            "The server picks the [2] option.",
+            "The valid range is **[1, 3]**.",
+            "Its value is x = [3].",
+            "[1, 2] is the output.",
+        ],
+    )
+    def test_keeps_values_when_contexts_use_words(self, answer):
+        assert _checked_claims(answer, self.CONTEXTS) == [answer.rstrip(".")]
+
+    @pytest.mark.parametrize(
+        "answer",
+        ["Which one is prime? [2]", "It prints this:\n[2, 3]", "- [2, 3]\n- [1, 3]"],
+    )
+    def test_keeps_values_that_stand_alone(self, answer):
+        claims = " ".join(_checked_claims(answer, self.CONTEXTS))
+        assert re.findall(r"\[.*?\]", claims) == re.findall(r"\[.*?\]", answer)
+
+    @pytest.mark.parametrize(
+        ("answer", "expected"),
+        [
+            (
+                "Refunds are paid to the original card [2].",
+                ["Refunds are paid to the original card"],
+            ),
+            ("Paid to the card. [2]", ["Paid to the card"]),
+            ("Paid to the card.[2] It is free.", ["Paid to the card", "It is free"]),
+            ("Refunds are paid [2] to the card.", ["Refunds are paid to the card"]),
+            ("Customers get refunds [2].", ["Customers get refunds"]),
+            (
+                "Refunds are paid [2], and shipping is free [1][3].",
+                ["Refunds are paid", "shipping is free"],
+            ),
+            ("Paid to the card [1, 3].", ["Paid to the card"]),
+            ("Paid to the card [1-3].", ["Paid to the card"]),
+            ("Paid to the card [1\u20133].", ["Paid to the card"]),
+            (
+                "\u9000\u6b3e\u4f1a\u9000\u56de\u539f\u5361[2]\u3002",
+                ["\u9000\u6b3e\u4f1a\u9000\u56de\u539f\u5361\u3002"],
+            ),
+        ],
+    )
+    def test_removes_citations(self, answer, expected):
+        assert _checked_claims(answer, self.CONTEXTS) == expected
 
 
 # ============================================================
@@ -348,13 +524,13 @@ class TestLLMJudgeMetric:
 
     def test_llm_judge_parse_score_empty_response(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        score = metric._parse_score("   ")
-        assert score == 0.5
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score("   ")
 
     def test_llm_judge_parse_score_invalid_json_value(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        score = metric._parse_score('{"score": "high"}')
-        assert score == 0.5
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score('{"score": "high"}')
 
     @pytest.mark.parametrize(
         "response",
@@ -366,10 +542,10 @@ class TestLLMJudgeMetric:
         ],
     )
     def test_llm_judge_parse_score_non_finite_json_value(self, response: str) -> None:
-        """Non-finite scores should use the same fallback as other invalid values."""
+        """Non-finite scores are not usable scores."""
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        score = metric._parse_score(response)
-        assert score == 0.5
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score(response)
 
     def test_llm_judge_parse_score_nan_falls_back_to_labeled(self) -> None:
         """Use the labeled score when the JSON score is NaN."""
@@ -392,31 +568,15 @@ class TestLLMJudgeMetric:
         metric = LLMJudgeMetric(provider=self.mock_provider)
         assert metric._parse_score(response) == expected
 
-    def test_llm_judge_labeled_score_overflow_warns_once(self) -> None:
-        """An overflowing score should produce only the default-score warning."""
+    def test_llm_judge_labeled_score_overflow_is_not_a_score(self) -> None:
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        messages: list[str] = []
-        handler_id = logger.add(
-            messages.append,
-            format="{message}",
-            filter=lambda record: (
-                record["name"] == LLMJudgeMetric.__module__
-                and record["level"].name == "WARNING"
-            ),
-        )
-        try:
-            score = metric._parse_score("Score: 1e400")
-        finally:
-            logger.remove(handler_id)
-
-        assert score == 0.5
-        assert len(messages) == 1
-        assert "using default" in messages[0]
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score("Score: 1e400")
 
     def test_llm_judge_parse_score_malformed_json_falls_back(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        score = metric._parse_score('{"score" 0.85}')
-        assert score == 0.5
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score('{"score" 0.85}')
 
     def test_llm_judge_parse_score_malformed_json_falls_back_to_labeled(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
@@ -440,18 +600,18 @@ class TestLLMJudgeMetric:
 
     def test_llm_judge_parse_score_keyword_yes(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        score = metric._parse_score("Yes, the answer is excellent")
-        assert score == 0.5
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score("Yes, the answer is excellent")
 
     def test_llm_judge_parse_score_keyword_no(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        score = metric._parse_score("No, not at all")
-        assert score == 0.5
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score("No, not at all")
 
     def test_llm_judge_parse_score_avoids_false_keyword_match(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        score = metric._parse_score("This is not excellent but acceptable")
-        assert score == 0.5
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score("This is not excellent but acceptable")
 
     def test_llm_judge_parse_score_prefers_json_over_ambiguous_text(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
@@ -462,8 +622,8 @@ class TestLLMJudgeMetric:
 
     def test_llm_judge_parse_score_neutral(self):
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        score = metric._parse_score("some random text")
-        assert score == 0.5
+        with pytest.raises(ValueError, match="no score"):
+            metric._parse_score("some random text")
 
     def test_llm_judge_evaluate_success(self):
         self.mock_provider.generate.return_value = '{"score": 0.92}'
@@ -475,9 +635,8 @@ class TestLLMJudgeMetric:
     def test_llm_judge_evaluate_failure(self):
         self.mock_provider.generate.side_effect = Exception("API error")
         metric = LLMJudgeMetric(provider=self.mock_provider)
-        result = metric.evaluate(premise="context", hypothesis="answer")
-        assert result.score == 0.0
-        assert "failed" in result.reason.lower()
+        with pytest.raises(MetricExecutionError, match="API error"):
+            metric.evaluate(premise="context", hypothesis="answer")
 
 
 # ============================================================
@@ -515,3 +674,119 @@ class TestMetricResultNLI:
         )
         with pytest.raises(AttributeError):
             match.evidence = "changed"  # type: ignore[misc]
+
+
+def test_model_loads_in_full_precision_with_a_token_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Half precision and uncut premises made long texts take minutes."""
+    pipe = MagicMock()
+    pipe.tokenizer.model_max_length = 10**30
+    load = MagicMock(return_value=pipe)
+    monkeypatch.setitem(sys.modules, "transformers", MagicMock(pipeline=load))
+
+    assert NLIJudge().pipeline.tokenizer.model_max_length == 512
+    assert load.call_args.kwargs["dtype"] == "float32"
+
+
+class _WordTokenizer:
+    """One token per word, with character offsets like a fast tokenizer."""
+
+    is_fast = True
+    model_max_length = 512
+
+    def __call__(self, text: str, **kwargs: object) -> dict[str, list]:
+        spans = [match.span() for match in re.finditer(r"\S+", text)]
+        return {"input_ids": [0] * len(spans), "offset_mapping": spans}
+
+    def num_special_tokens_to_add(self, pair: bool = False) -> int:
+        return 3
+
+
+class _CuttingPipeline:
+    """Cuts long premises like the real pipeline, and finds the word EVIDENCE."""
+
+    def __init__(self) -> None:
+        self.tokenizer = _WordTokenizer()
+        self.calls: list[tuple[str, str, object]] = []
+
+    def __call__(
+        self, inputs: dict[str, str], truncation: object
+    ) -> list[dict[str, object]]:
+        premise, hypothesis = inputs["text"], inputs["text_pair"]
+        self.calls.append((premise, hypothesis, truncation))
+        room = self.tokenizer.model_max_length - len(hypothesis.split()) - 3
+        if truncation == "only_first":
+            if room <= 0:
+                raise ValueError("Sequence to truncate too short")
+            premise = " ".join(premise.split()[:room])
+        entailed = 0.9 if "EVIDENCE" in premise else 0.1
+        return [
+            {"label": "entailment", "score": entailed},
+            {"label": "neutral", "score": 1.0 - entailed},
+            {"label": "contradiction", "score": 0.0},
+        ]
+
+
+def _judge_with(pipe: _CuttingPipeline) -> NLIJudge:
+    judge = NLIJudge()
+    judge._pipeline = pipe
+    return judge
+
+
+@pytest.mark.parametrize("position", [0, 1000, 1999])
+def test_evidence_anywhere_in_a_long_premise_is_found(position: int) -> None:
+    words = [f"w{i}" for i in range(2000)]
+    words[position] = "EVIDENCE"
+
+    result = _judge_with(_CuttingPipeline()).evaluate(" ".join(words), "A claim.")
+
+    assert result.entailed_score == 0.9
+    assert result.label == NLILabel.ENTAILMENT
+
+
+def test_windows_cover_a_long_premise_with_overlap() -> None:
+    pipe = _CuttingPipeline()
+    premise = " ".join(f"w{i}" for i in range(2000))
+
+    _judge_with(pipe).evaluate(premise, "A claim.")
+
+    windows = [call[0] for call in pipe.calls]
+    assert all(window in premise for window in windows)
+    assert max(len(window.split()) for window in windows) <= 512 - 2 - 3
+    for start in range(2000 - 63):
+        sentence = " " + " ".join(f"w{i}" for i in range(start, start + 64)) + " "
+        assert any(sentence in f" {window} " for window in windows), start
+
+
+def test_premise_that_fits_takes_one_unchanged_call() -> None:
+    pipe = _CuttingPipeline()
+    premise = "  " + "word " * 507
+
+    _judge_with(pipe).evaluate(premise, "A claim.")
+
+    assert pipe.calls == [(premise, "A claim.", "only_first")]
+
+
+@pytest.mark.parametrize("premise_words", [5, 1000])
+def test_hypothesis_over_the_limit_is_not_cut(premise_words: int) -> None:
+    pipe = _CuttingPipeline()
+    premise = "word " * premise_words + "EVIDENCE"
+    hypothesis = "claim " * 600
+
+    result = _judge_with(pipe).evaluate(premise, hypothesis)
+
+    assert result.entailed_score == 0.9
+    assert {(call[1], call[2]) for call in pipe.calls} == {(hypothesis, False)}
+
+
+def test_slow_tokenizer_reads_the_whole_premise() -> None:
+    """Without character offsets the premise can't be split, so it isn't cut."""
+    pipe = _CuttingPipeline()
+    pipe.tokenizer.is_fast = False
+    premise = "word " * 1000 + "EVIDENCE"
+
+    result = _judge_with(pipe).evaluate(premise, "A claim.")
+
+    assert result.entailed_score == 0.9
+    assert pipe.calls == [(premise, "A claim.", False)]
