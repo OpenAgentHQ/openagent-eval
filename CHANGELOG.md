@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+---
+
+## [1.1.0] - 2026-12-25
+
+**Check your score thresholds before you upgrade.** This release corrects several metrics, so some CI gates may give a different result:
+
+- Scores change for `answer_relevancy`, `safety` and `hallucination`, and for `faithfulness` on long contexts and on answers with lists or citations.
+- Failed items and metrics that raise an error now count as 1.0 for `hallucination`, not 0.0.
+- `LLMJudgeMetric` raises `MetricExecutionError` when the judge fails, instead of returning 0.0 or 0.5.
+- The `evaluation` extra no longer installs DeepEval. The `elasticsearch` extra installs client 8 instead of 9.
+
 ### Changed
 
 - The `elasticsearch` extra now installs the version 8 client, which works with Elasticsearch 8 and 9 servers. Version 8 servers rejected every query from the version 9 client that pip used to install. (#469) (@himanshu231204)
@@ -726,7 +737,8 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ## Links
 
-[Unreleased]: https://github.com/openagenthq/openagent-eval/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/openagenthq/openagent-eval/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/openagenthq/openagent-eval/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/openagenthq/openagent-eval/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/openagenthq/openagent-eval/compare/v0.4.11...v1.0.0
 [0.4.11]: https://github.com/openagenthq/openagent-eval/compare/v0.4.10...v0.4.11

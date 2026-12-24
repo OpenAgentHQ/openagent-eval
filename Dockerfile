@@ -66,5 +66,5 @@ ENTRYPOINT ["oaeval"]
 LABEL \
     org.opencontainers.image.title="openagent-eval" \
     org.opencontainers.image.description="CLI framework for evaluating RAG systems and AI Agents" \
-    org.opencontainers.image.version="1.0.1" \
+    org.opencontainers.image.version="1.1.0" \
     org.opencontainers.image.source="https://github.com/OpenAgentHQ/openagent-eval"
