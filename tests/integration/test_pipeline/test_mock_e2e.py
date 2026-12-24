@@ -7,6 +7,8 @@ stub and that results are actually computed.
 
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
+
 import pytest
 
 from openagent_eval.config.models import (
@@ -19,6 +21,13 @@ from openagent_eval.config.models import (
 )
 from openagent_eval.core.engine import Engine
 from openagent_eval.metrics.base import BaseMetric
+from openagent_eval.metrics.generation.llm_judge import (
+    FAITHFULNESS_CRITERIA,
+    LLMJudgeMetric,
+)
+from openagent_eval.providers.llm.mock import MockLLMProvider
+from openagent_eval.providers.models import Document
+from openagent_eval.providers.retrievers.mock import MockRetriever
 
 
 class _FailingMetric(BaseMetric):
@@ -100,6 +109,59 @@ async def test_pipeline_runs_end_to_end(
     assert report.result.results[0].metrics["context_recall"] == 1.0
     assert report.result.results[0].metrics["recall_at_k"] == 1.0
     engine.shutdown()
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_faithfulness_judge_scores_retrieved_passages_end_to_end(
+    mock_config: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The pipeline must send retrieved evidence and generated answers to the judge."""
+    dataset = [
+        {"question": "Can I rerun now?", "ground_truth": "Save the trace first."},
+        {"question": "What should I log?", "ground_truth": "Record both outcomes."},
+    ]
+    upload = "CI uploads the original trace."
+    attach = "Attach a copy to the ticket before rerunning."
+    record = "Log both the timeout and the passing retry in the ticket."
+    passages = [[upload, "  ", attach], [record]]
+    answers = ["Attach the trace before retrying.", "Log the passing retry."]
+
+    # The stock mocks echo reference data. Keep retrieval and generation independent.
+    retriever = MockRetriever()
+    documents = [[Document(content=text) for text in row] for row in passages]
+    retrieve = AsyncMock(side_effect=documents)
+    monkeypatch.setattr(retriever, "retrieve", retrieve)
+    generator = MockLLMProvider()
+    monkeypatch.setattr(generator, "generate", AsyncMock(side_effect=answers))
+    judge_provider = MockLLMProvider()
+    grade = AsyncMock(side_effect=['{"score": 0.85}', '{"score": 0.65}'])
+    monkeypatch.setattr(judge_provider, "generate", grade)
+
+    judge = LLMJudgeMetric(provider=judge_provider, criteria=FAITHFULNESS_CRITERIA)
+    engine = Engine(
+        mock_config, retriever=retriever, llm=generator, metrics=[(judge.name, judge)]
+    )
+    try:
+        report = await engine.run(dataset)
+    finally:
+        engine.shutdown()
+
+    results = report.result.results
+    assert report.summary["retrieval_failures"] == 0
+    assert report.summary["metric_errors"] == {}
+    assert [call.args[0] for call in retrieve.await_args_list] == [
+        item["question"] for item in dataset
+    ]
+    assert [item.contexts for item in results] == passages
+    assert [item.answer for item in results] == answers
+    template = FAITHFULNESS_CRITERIA.scoring_prompt
+    assert [call.args[0] for call in grade.await_args_list] == [
+        template.format(premise=f"{upload}\n\n{attach}", hypothesis=answers[0]),
+        template.format(premise=record, hypothesis=answers[1]),
+    ]
+    assert [item.metrics[judge.name] for item in results] == [0.85, 0.65]
+    assert report.summary["metrics_summary"] == {judge.name: pytest.approx(0.75)}
 
 
 @pytest.mark.asyncio

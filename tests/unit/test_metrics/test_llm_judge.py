@@ -15,13 +15,17 @@ import pytest
 
 from openagent_eval.exceptions.metric import MetricExecutionError
 from openagent_eval.metrics.generation.llm_judge import (
+    COMPREHENSIVENESS_CRITERIA,
+    FAITHFULNESS_CRITERIA,
     RELEVANCY_CRITERIA,
     AsyncLLMJudgeMetric,
+    JudgeCriteria,
     LLMJudgeMetric,
 )
+from openagent_eval.providers.base.llm import LLMProvider
 
 
-class _AsyncProvider:
+class _AsyncProvider(LLMProvider):
     """Minimal async LLM provider whose ``generate`` returns a coroutine."""
 
     name = "async_stub"
@@ -30,9 +34,11 @@ class _AsyncProvider:
     def __init__(self, reply: str = "0.9") -> None:
         self._reply = reply
         self.calls = 0
+        self.prompts: list[str] = []
 
     async def generate(self, prompt: str, **kwargs: object) -> str:
         self.calls += 1
+        self.prompts.append(prompt)
         return self._reply
 
     async def get_token_count(self, text: str) -> int:  # pragma: no cover
@@ -55,8 +61,10 @@ class _SyncProvider:
         return len(text.split())
 
 
-def _judge(provider: object) -> LLMJudgeMetric:
-    return LLMJudgeMetric(provider=provider, criteria=RELEVANCY_CRITERIA)
+def _judge(
+    provider: object, criteria: JudgeCriteria = RELEVANCY_CRITERIA
+) -> LLMJudgeMetric:
+    return LLMJudgeMetric(provider=provider, criteria=criteria)
 
 
 def test_evaluate_async_provider_from_sync_context() -> None:
@@ -104,6 +112,281 @@ def test_evaluate_sync_provider_from_sync_context() -> None:
 
     assert result.score == 0.8
     assert result.reason.startswith("LLM judge (relevancy)")
+
+
+def test_faithfulness_uses_all_pipeline_contexts_and_answer() -> None:
+    """Keep retrieved passages in order with a blank line between them."""
+    provider = _AsyncProvider(reply='{"score": 0.85}')
+    judge = LLMJudgeMetric(provider=provider, criteria=FAITHFULNESS_CRITERIA)
+    upload_rule = "CI automatically uploads the original Playwright trace."
+    retry_rule = (
+        "Attach a copy of the trace to the investigation ticket before rerunning."
+    )
+    answer = "Attach the original trace to the ticket first, then rerun the job."
+    question = "Can I rerun a timed-out CI job immediately?"
+    ground_truth = "The engineer must preserve the trace on the ticket before retrying."
+
+    result = judge.evaluate(
+        question=question,
+        contexts=[upload_rule, retry_rule],
+        answer=answer,
+        ground_truth=ground_truth,
+    )
+
+    assert len(provider.prompts) == 1, result.reason
+    prompt = provider.prompts[0]
+    assert f"Context: {upload_rule}\n\n{retry_rule}" in prompt
+    assert f"Answer: {answer}" in prompt
+    assert question not in prompt
+    assert ground_truth not in prompt
+    assert result.score == 0.85
+
+
+def test_faithfulness_ignores_blank_passages_between_valid_contexts() -> None:
+    """Only the two usable passages should reach the judge, in retrieval order."""
+    provider = _AsyncProvider(reply='{"score": 0.85}')
+    judge = _judge(provider, criteria=FAITHFULNESS_CRITERIA)
+    # Preserve the indentation and trailing spaces in nonblank passages.
+    upload_rule = "    CI uploads the original trace."
+    retry_rule = "Attach it to the ticket before rerunning.  "
+    answer = "Attach the trace first."
+
+    result = judge.evaluate(
+        question="Can I rerun the job immediately?",
+        contexts=["", upload_rule, "\t", retry_rule, "   "],
+        answer=answer,
+    )
+
+    expected_prompt = FAITHFULNESS_CRITERIA.scoring_prompt.format(
+        premise=f"{upload_rule}\n\n{retry_rule}", hypothesis=answer
+    )
+    assert result.score == 0.85
+    assert provider.prompts == [expected_prompt]
+
+
+@pytest.mark.parametrize(
+    "contexts",
+    [
+        pytest.param(None, id="none"),
+        pytest.param([], id="no-passages"),
+        pytest.param([""], id="one-empty-passage"),
+        pytest.param(["", ""], id="two-empty-passages"),
+        pytest.param(["   "], id="spaces-only"),
+        pytest.param([" ", "\t"], id="space-and-tab"),
+    ],
+)
+def test_faithfulness_without_usable_context_returns_zero(
+    contexts: list[str] | None,
+) -> None:
+    """Blank passages provide no evidence for the judge to evaluate."""
+    provider = _AsyncProvider(reply='{"score": 0.85}')
+    judge = _judge(provider, criteria=FAITHFULNESS_CRITERIA)
+
+    result = judge.evaluate(
+        question="Can I rerun a timed-out CI job immediately?",
+        contexts=contexts,
+        answer="Attach the original trace to the ticket first, then rerun the job.",
+    )
+
+    assert provider.prompts == []
+    assert result.score == 0.0
+    assert result.reason == "Missing premise or hypothesis"
+    assert result.metadata.get("skipped") is not True
+
+
+@pytest.mark.parametrize(
+    ("criteria", "premise_label"),
+    [
+        pytest.param(RELEVANCY_CRITERIA, "Question", id="relevancy"),
+        pytest.param(COMPREHENSIVENESS_CRITERIA, "Topic", id="comprehensiveness"),
+    ],
+)
+def test_judge_uses_pipeline_question_and_answer(
+    criteria: JudgeCriteria, premise_label: str
+) -> None:
+    """Both criteria should judge the generated answer against the user's question."""
+    provider = _AsyncProvider(reply='{"score": 0.85}')
+    judge = LLMJudgeMetric(provider=provider, criteria=criteria)
+    question = "Can I rerun a timed-out CI job immediately?"
+    answer = "Attach the original trace to the ticket first, then rerun the job."
+    context = "CI automatically uploads the original Playwright trace."
+    ground_truth = "The engineer must preserve the trace on the ticket before retrying."
+
+    result = judge.evaluate(
+        question=question,
+        contexts=[context],
+        answer=answer,
+        ground_truth=ground_truth,
+    )
+
+    assert len(provider.prompts) == 1, result.reason
+    prompt = " ".join(provider.prompts[0].split())
+    assert f"{premise_label}: {question} Answer: {answer}" in prompt
+    assert context not in prompt
+    assert ground_truth not in prompt
+    assert result.score == 0.85
+
+
+@pytest.mark.parametrize("premise_source", ["ground_truh", "answer"])
+def test_judge_criteria_rejects_invalid_premise_source(premise_source: str) -> None:
+    """Reject a misspelt source or a comparison of the answer with itself."""
+    with pytest.raises(ValueError, match=premise_source):
+        JudgeCriteria(
+            name="correctness",
+            description="Compare the generated answer with the reference answer.",
+            scoring_prompt="Reference: {premise}\nGenerated answer: {hypothesis}",
+            # Deliberately pass an invalid source to test runtime validation.
+            premise_source=premise_source,  # type: ignore[arg-type]
+        )
+
+
+def _correctness_criteria() -> JudgeCriteria:
+    return JudgeCriteria(
+        name="correctness",
+        description="Whether the generated answer agrees with the reference answer.",
+        scoring_prompt="Reference: {premise}\nGenerated answer: {hypothesis}",
+        premise_source="ground_truth",
+    )
+
+
+def test_custom_criterion_uses_ground_truth_as_premise() -> None:
+    """A custom criterion can compare the generated answer with a reference answer."""
+    provider = _AsyncProvider(reply='{"score": 0.85}')
+    judge = LLMJudgeMetric(provider=provider, criteria=_correctness_criteria())
+    ground_truth = "The engineer must preserve the trace on the ticket before retrying."
+    answer = "Attach the original trace to the ticket first, then rerun the job."
+
+    result = judge.evaluate(
+        question="Can I rerun a timed-out CI job immediately?",
+        contexts=["CI automatically uploads the original Playwright trace."],
+        answer=answer,
+        ground_truth=ground_truth,
+    )
+
+    expected_prompt = f"Reference: {ground_truth}\nGenerated answer: {answer}"
+    assert provider.prompts == [expected_prompt], result.reason
+    assert result.score == 0.85
+
+
+@pytest.mark.parametrize(
+    "reference_inputs",
+    [
+        pytest.param({}, id="omitted"),
+        pytest.param({"ground_truth": None}, id="pipeline-none"),
+    ],
+)
+def test_custom_criterion_missing_ground_truth_returns_zero(
+    reference_inputs: dict[str, str | None],
+) -> None:
+    """Neither the question nor the retrieved context can replace a missing reference."""
+    provider = _AsyncProvider()
+    judge = LLMJudgeMetric(provider=provider, criteria=_correctness_criteria())
+
+    result = judge.evaluate(
+        question="Can I rerun a timed-out CI job immediately?",
+        contexts=["CI automatically uploads the original Playwright trace."],
+        answer="Attach the original trace to the ticket first, then rerun the job.",
+        **reference_inputs,
+    )
+
+    assert result.score == 0.0
+    assert result.reason == "Missing premise or hypothesis"
+    assert result.metadata.get("skipped") is not True
+    assert provider.prompts == []
+
+
+def test_custom_criterion_without_premise_source_requires_explicit_premise() -> None:
+    """A custom criterion must opt in to using a pipeline field as its premise."""
+    criteria = JudgeCriteria(
+        name="runbook_compliance",
+        description="Whether the answer follows the supplied runbook rule.",
+        scoring_prompt="Rule: {premise}\nAnswer: {hypothesis}",
+    )
+    provider = _AsyncProvider(reply='{"score": 0.85}')
+    judge = _judge(provider, criteria=criteria)
+    answer = "Attach the trace to the ticket before retrying."
+    inputs = {
+        "question": "Can I rerun a timed-out CI job immediately?",
+        "contexts": ["CI automatically uploads the original Playwright trace."],
+        "ground_truth": "Save a copy of the trace before rerunning.",
+        "answer": answer,
+    }
+
+    result = judge.evaluate(**inputs)
+
+    assert provider.prompts == []
+    assert result.score == 0.0
+    assert result.reason == "Missing premise or hypothesis"
+    assert result.metadata.get("skipped") is not True
+
+    rule = "Attach the original trace to the ticket before rerunning."
+    explicit = judge.evaluate(premise=rule, **inputs)
+
+    assert provider.prompts == [f"Rule: {rule}\nAnswer: {answer}"]
+    assert explicit.score == 0.85
+
+
+@pytest.mark.parametrize(
+    ("explicit_inputs", "expected_premise", "expected_hypothesis"),
+    [
+        pytest.param(
+            {"premise": "Can I retry now?", "hypothesis": "Attach the trace first."},
+            "Can I retry now?",
+            "Attach the trace first.",
+            id="both-explicit",
+        ),
+        pytest.param(
+            {"premise": "Can I retry now?"},
+            "Can I retry now?",
+            "Open a ticket first.",
+            id="explicit-premise-only",
+        ),
+        pytest.param(
+            {"hypothesis": "Attach the trace first."},
+            "What should I do before rerunning?",
+            "Attach the trace first.",
+            id="explicit-hypothesis-only",
+        ),
+    ],
+)
+def test_judge_prefers_explicit_inputs_over_pipeline_values(
+    explicit_inputs: dict[str, str], expected_premise: str, expected_hypothesis: str
+) -> None:
+    """Only omitted inputs should be filled from the pipeline."""
+    provider = _AsyncProvider(reply='{"score": 0.85}')
+    result = _judge(provider).evaluate(
+        question="What should I do before rerunning?",
+        answer="Open a ticket first.",
+        **explicit_inputs,
+    )
+
+    expected_prompt = RELEVANCY_CRITERIA.scoring_prompt.format(
+        premise=expected_premise, hypothesis=expected_hypothesis
+    )
+    assert provider.prompts == [expected_prompt], result.reason
+    assert result.score == 0.85
+
+
+@pytest.mark.parametrize(
+    ("premise", "hypothesis"),
+    [
+        pytest.param("", "Attach the trace first.", id="empty-premise"),
+        pytest.param("Can I retry now?", "", id="empty-hypothesis"),
+    ],
+)
+def test_judge_preserves_explicit_empty_inputs(premise: str, hypothesis: str) -> None:
+    """An explicitly empty input should still prevent a call to the provider."""
+    provider = _AsyncProvider()
+    result = _judge(provider).evaluate(
+        premise=premise,
+        hypothesis=hypothesis,
+        question="What should I do before rerunning?",
+        answer="Open a ticket first.",
+    )
+
+    assert result.score == 0.0
+    assert result.reason == "Missing premise or hypothesis"
+    assert provider.prompts == []
 
 
 def test_evaluate_missing_inputs_returns_zero() -> None:
