@@ -391,12 +391,19 @@ class Pipeline:
         """Return the item's own metadata, safe to merge into its result.
 
         Reports read run status from keys such as ``failed``, so a dataset
-        field with a reserved name is kept as ``dataset_<name>``.
+        field with a reserved name is kept as ``dataset_<name>``. If the item
+        already has a field with that name, the prefix is repeated.
         """
-        return {
-            f"dataset_{key}" if key in self._RESERVED_METADATA_KEYS else key: value
-            for key, value in (item.get("metadata") or {}).items()
-        }
+        metadata = item.get("metadata") or {}
+        renamed = {}
+        for key, value in metadata.items():
+            name = key
+            if key in self._RESERVED_METADATA_KEYS:
+                name = f"dataset_{key}"
+                while name in metadata:
+                    name = f"dataset_{name}"
+            renamed[name] = value
+        return renamed
 
     def _failed_result(
         self, item: dict[str, Any], result: PipelineResult, error: Exception

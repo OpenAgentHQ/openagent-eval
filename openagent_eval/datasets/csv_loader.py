@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import json
+import threading
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
@@ -23,15 +24,19 @@ if TYPE_CHECKING:
 # largest limit every platform accepts (a C long is 32 bits on Windows).
 _MAX_FIELD_SIZE = 2**31 - 1
 
+# The limit is shared by the whole process, so only one load may change it at a time
+_FIELD_LIMIT_LOCK = threading.Lock()
+
 
 @contextmanager
 def _long_fields_allowed() -> Iterator[None]:
     """Raise the csv module's process-wide field limit, then restore it."""
-    previous = csv.field_size_limit(_MAX_FIELD_SIZE)
-    try:
-        yield
-    finally:
-        csv.field_size_limit(previous)
+    with _FIELD_LIMIT_LOCK:
+        previous = csv.field_size_limit(_MAX_FIELD_SIZE)
+        try:
+            yield
+        finally:
+            csv.field_size_limit(previous)
 
 
 class CSVDatasetLoader(BaseDatasetLoader):

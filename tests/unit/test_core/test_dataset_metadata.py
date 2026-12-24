@@ -120,3 +120,18 @@ async def test_a_failed_agent_item_does_not_report_the_dataset_calls() -> None:
     _assert_dataset_fields_kept(metadata)
     assert metadata["failed"] is True
     assert extract_trace({"metadata": metadata}).actual == []
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {"dataset_failed": "source", "failed": False},
+        {"failed": False, "dataset_failed": "source"},
+    ],
+)
+def test_renaming_keeps_a_field_that_already_has_the_new_name(
+    metadata: dict[str, Any],
+) -> None:
+    renamed = _pipeline(MockLLMProvider())._dataset_metadata({"metadata": metadata})
+
+    assert renamed == {"dataset_failed": "source", "dataset_dataset_failed": False}
