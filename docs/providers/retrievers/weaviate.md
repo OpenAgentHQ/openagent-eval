@@ -89,6 +89,8 @@ print(report.summary["metrics_summary"])
 | `url` | `str \| null` | `null` | Falls back to `WEAVIATE_URL`. |
 | `api_key` | `str \| null` | `null` | Falls back to `WEAVIATE_API_KEY`. |
 
+`WEAVIATE_API_KEY` is also sent to a configured `http://` host, unencrypted.
+
 ## Troubleshooting
 
 - **Connection failed** — set `WEAVIATE_URL` / `WEAVIATE_API_KEY` or pass them.

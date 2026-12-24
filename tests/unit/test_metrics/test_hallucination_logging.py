@@ -15,6 +15,7 @@ import logging
 import pytest
 from loguru import logger
 
+from openagent_eval.metrics.generation import hallucination
 from openagent_eval.metrics.generation.hallucination import HallucinationDetection
 
 
@@ -35,6 +36,16 @@ def loguru_caplog(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
     )
     yield caplog
     logger.remove(handler_id)
+
+
+@pytest.fixture(autouse=True)
+def _no_nli(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the NLI model out of these tests, even when it is installed."""
+
+    def _missing(*_: object) -> None:
+        raise ImportError("No module named 'transformers'")
+
+    monkeypatch.setattr(hallucination, "check_claims", _missing)
 
 
 def _raise_runtime_error(*_args: object, **_kwargs: object) -> None:

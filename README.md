@@ -45,9 +45,23 @@ pip install openagent-eval
 The `evaluation` and `all` extras no longer install Ragas automatically. Its
 dependency tree includes packages with unresolved advisories. The optional
 adapter is still available to environments that already provide Ragas.
-Without it, faithfulness and answer relevancy use the NLI backend when
-available and fall back to word overlap. Check the scoring method before
-comparing results across environments.
+The adapter works with Ragas 0.4. Without Ragas, the `nli` and `evaluation`
+extras let faithfulness check each claim and answer relevancy compare the meaning
+of the question and answer. An answer that only repeats the question can still
+score high on relevancy. A correct answer whose wording differs from the question
+can score low, such as a short answer, a list of steps or an explanation: in our
+checks "No." scored 0.11, a list of three steps 0.29 and a 34-word explanation 0.38.
+Try thresholds on answers you know are good. The 0.5 in our docs is only an example.
+Without Ragas or these extras, both metrics use word overlap. Check the scoring
+method before comparing results across environments.
+
+Two optional scorers need their own install:
+
+- `pip install openagent-eval "deepeval>=4.2"` lets `hallucination` use DeepEval,
+  which needs an OpenAI key. Use an environment without the `evaluation`, `nli` and
+  `all` extras: DeepEval and `transformers` need different versions of `click`.
+- `pip install bert-score` lets `bertscore` use BERTScore, which downloads a
+  1.4 GB model on first use.
 
 Reports keep questions and answers in local history. Rendered exports honor
 `report.include_examples`. Configuration snapshots omit API keys, cache URLs
@@ -172,7 +186,7 @@ New to the project? [CONTRIBUTING.md](CONTRIBUTING.md) walks through setup, the 
 | **Beautiful Reports** | Terminal, Markdown, HTML, and JSON output formats |
 | **Failure Analysis** | Identify why evaluations fail, not just that they failed |
 | **Corpus Health Auditor** | Detect contradictions, staleness, and duplicates before evaluation |
-| **LLM-as-Judge Metrics** | NLI-based scoring for faithfulness and relevancy |
+| **LLM-as-Judge Metrics** | Score answers on your own criteria with an LLM; faithfulness uses an NLI model and relevancy uses embeddings |
 | **Component Diagnosis** | Blame attribution — retrieval vs generation vs chunking |
 | **Synthetic Test Data** | Auto-generate test cases from your knowledge base |
 
@@ -195,7 +209,7 @@ New to the project? [CONTRIBUTING.md](CONTRIBUTING.md) walks through setup, the 
 <summary><strong>Generation Metrics</strong></summary>
 
 - Faithfulness (NLI-based)
-- Answer Relevancy (NLI-based)
+- Answer Relevancy (embedding-based)
 - Hallucination Detection
 - Semantic Similarity
 - Exact Match & F1 Score

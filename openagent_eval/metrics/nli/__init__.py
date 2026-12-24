@@ -1,7 +1,7 @@
 """NLI-based scoring module for OpenAgent Eval.
 
-Provides Natural Language Inference (NLI) based metrics for more accurate
-faithfulness and relevancy scoring. Uses DeBERTa NLI model to determine
+Provides the Natural Language Inference (NLI) components behind faithfulness,
+hallucination and safety scoring. Uses DeBERTa NLI model to determine
 whether claims are entailed by context, replacing simple word-overlap.
 
 Components:

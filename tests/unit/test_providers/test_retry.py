@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -460,8 +461,19 @@ class TestProviderUniformRetryIntegration:
         assert result.usage.total_tokens == 8
 
 
+def _http_module(provider_kind: str) -> Any:
+    """Return the HTTP library the provider's installed SDK is built on.
+
+    Newer Anthropic SDKs use ``httpx2`` and reject an ``httpx`` client.
+    """
+    if provider_kind != "anthropic":
+        return httpx
+    base_client = pytest.importorskip("anthropic._base_client")
+    return getattr(base_client, "httpx2", httpx)
+
+
 def _make_transport_provider(
-    provider_kind: str, http_client: httpx.AsyncClient
+    provider_kind: str, http_client: Any
 ) -> tuple[OpenAIProvider | Anthropic | Groq, dict[str, object]]:
     """Construct a real SDK provider swapping only the underlying httpx transport."""
     if provider_kind == "openai":
@@ -528,15 +540,16 @@ class TestTransportRetryOwnership:
     async def test_first_request_success_sends_single_http_request(
         self, provider_kind: str
     ) -> None:
+        http = _http_module(provider_kind)
         request_count = 0
 
-        def handler(request: httpx.Request) -> httpx.Response:
+        def handler(request: Any) -> Any:
             nonlocal request_count
             request_count += 1
-            return httpx.Response(200, json=ok_body)
+            return http.Response(200, json=ok_body)
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(handler)
+        async with http.AsyncClient(
+            transport=http.MockTransport(handler)
         ) as http_client:
             provider, ok_body = _make_transport_provider(provider_kind, http_client)
             result = await provider.generate("hello")
@@ -550,12 +563,13 @@ class TestTransportRetryOwnership:
     async def test_persistent_429_leaves_retries_to_the_shared_loop(
         self, provider_kind: str, max_attempts: int | None
     ) -> None:
+        http = _http_module(provider_kind)
         request_count = 0
 
-        def handler(request: httpx.Request) -> httpx.Response:
+        def handler(request: Any) -> Any:
             nonlocal request_count
             request_count += 1
-            return httpx.Response(
+            return http.Response(
                 429,
                 json={
                     "type": "error",
@@ -563,8 +577,8 @@ class TestTransportRetryOwnership:
                 },
             )
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(handler)
+        async with http.AsyncClient(
+            transport=http.MockTransport(handler)
         ) as http_client:
             provider, _ = _make_transport_provider(provider_kind, http_client)
             if max_attempts is not None:
@@ -585,23 +599,24 @@ class TestTransportRetryOwnership:
     async def test_409_conflict_retries_once_then_succeeds(
         self, provider_kind: str
     ) -> None:
+        http = _http_module(provider_kind)
         request_count = 0
 
-        def handler(request: httpx.Request) -> httpx.Response:
+        def handler(request: Any) -> Any:
             nonlocal request_count
             request_count += 1
             if request_count == 1:
-                return httpx.Response(
+                return http.Response(
                     409,
                     json={
                         "type": "error",
                         "error": {"type": "conflict_error", "message": "conflict"},
                     },
                 )
-            return httpx.Response(200, json=ok_body)
+            return http.Response(200, json=ok_body)
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(handler)
+        async with http.AsyncClient(
+            transport=http.MockTransport(handler)
         ) as http_client:
             provider, ok_body = _make_transport_provider(provider_kind, http_client)
             with patch(
@@ -617,13 +632,14 @@ class TestTransportRetryOwnership:
     async def test_anthropic_token_count_retries_once_through_shared_loop(
         self,
     ) -> None:
+        http = _http_module("anthropic")
         request_count = 0
 
-        def handler(request: httpx.Request) -> httpx.Response:
+        def handler(request: Any) -> Any:
             nonlocal request_count
             request_count += 1
             if request_count == 1:
-                return httpx.Response(
+                return http.Response(
                     429,
                     json={
                         "type": "error",
@@ -633,10 +649,10 @@ class TestTransportRetryOwnership:
                         },
                     },
                 )
-            return httpx.Response(200, json={"input_tokens": 7})
+            return http.Response(200, json={"input_tokens": 7})
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(handler)
+        async with http.AsyncClient(
+            transport=http.MockTransport(handler)
         ) as http_client:
             provider, _ = _make_transport_provider("anthropic", http_client)
             assert isinstance(provider, Anthropic)
@@ -657,13 +673,14 @@ class TestTransportRetryOwnership:
     async def test_anthropic_529_overload_and_retry_after_header_honored(
         self, retry_after: str, retry_after_ms: str, expected_delays: list[float]
     ) -> None:
+        http = _http_module("anthropic")
         request_count = 0
 
-        def handler(request: httpx.Request) -> httpx.Response:
+        def handler(request: Any) -> Any:
             nonlocal request_count
             request_count += 1
             if request_count == 1:
-                return httpx.Response(
+                return http.Response(
                     529,
                     headers={"retry-after": retry_after},
                     json={
@@ -675,7 +692,7 @@ class TestTransportRetryOwnership:
                     },
                 )
             if request_count == 2:
-                return httpx.Response(
+                return http.Response(
                     429,
                     headers={"retry-after-ms": retry_after_ms},
                     json={
@@ -686,7 +703,7 @@ class TestTransportRetryOwnership:
                         },
                     },
                 )
-            return httpx.Response(
+            return http.Response(
                 200,
                 json={
                     "id": "msg_529",
@@ -699,8 +716,8 @@ class TestTransportRetryOwnership:
                 },
             )
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(handler)
+        async with http.AsyncClient(
+            transport=http.MockTransport(handler)
         ) as http_client:
             provider, _ = _make_transport_provider("anthropic", http_client)
             with patch(

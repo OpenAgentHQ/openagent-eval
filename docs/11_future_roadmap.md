@@ -27,7 +27,7 @@ OpenAgent Eval is designed to evolve over time. This roadmap outlines planned fe
 - ✅ Corpus Health Auditor (contradiction, staleness, duplicates, coverage)
 - ✅ Component Diagnosis (blame attribution, failure modes)
 - ✅ Synthetic Test Data (question generation, adversarial cases)
-- ✅ NLI-based metrics (DeBERTa faithfulness, relevancy scoring)
+- ✅ NLI-based metrics (DeBERTa scoring for faithfulness, hallucination and safety)
 - ✅ 11 retriever providers (Chroma, Qdrant, Pinecone, Weaviate, FAISS, pgvector, Elasticsearch, BM25, HTTP, Memory, Mock)
 - ✅ Embedder abstraction (Sentence Transformers, Mock)
 - ✅ PDF dataset loader

@@ -42,7 +42,7 @@ llm:
     The Llama models are now limited to Groq enterprise accounts.
 
 GPT-OSS models reason before answering. A low `max_tokens` can be used up by
-the reasoning and leave the answer empty.
+the reasoning before any answer is written, which fails the item.
 
 ## Step 4 — Run
 
@@ -78,12 +78,14 @@ print(report.summary["metrics_summary"])
 | `model` | `str` | `openai/gpt-oss-120b` | Any Groq-served model id. |
 | `temperature` | `float` | `0.0` | `0.0`–`2.0`. |
 | `api_key` | `str \| null` | `null` | Falls back to `GROQ_API_KEY`. |
-| `max_tokens` | `int \| null` | `null` | Caps completion length. |
+| `max_tokens` | `int \| null` | `null` | Caps completion length. Reasoning tokens count towards it. |
 
 ## Troubleshooting
 
 - **`ProviderConnectionError: Groq API key not provided`** — set `GROQ_API_KEY`
   or pass `api_key`.
+- **`Groq returned no answer because the model used up its token limit first`** —
+  the model spent `max_tokens` on reasoning; raise `llm.max_tokens`.
 - **`ProviderError: ... groq ...`** — the `groq` package is missing; run
   `pip install "openagent-eval[providers]"`.
 

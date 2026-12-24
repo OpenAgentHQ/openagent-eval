@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import os
+from unittest.mock import patch
 
 import pytest
 
@@ -18,6 +18,7 @@ from openagent_eval.metrics.generation import (
     SchemaConformance,
     SemanticSimilarity,
 )
+from openagent_eval.metrics.generation._claims import ClaimSupport
 
 
 class TestExactMatch:
@@ -554,7 +555,16 @@ class TestSemanticSimilarity:
 
 
 class TestFaithfulness:
-    """Tests for Faithfulness metric."""
+    """Tests for Faithfulness metric, without the NLI model."""
+
+    @pytest.fixture(autouse=True)
+    def no_nli_model(self):
+        """Make the metric fall back to word overlap."""
+        with patch(
+            "openagent_eval.metrics.generation.faithfulness.check_claims",
+            side_effect=ImportError,
+        ):
+            yield
 
     def setup_method(self):
         self.metric = Faithfulness()
@@ -585,7 +595,16 @@ class TestFaithfulness:
 
 
 class TestAnswerRelevancy:
-    """Tests for AnswerRelevancy metric."""
+    """Tests for AnswerRelevancy metric, without the embedding model."""
+
+    @pytest.fixture(autouse=True)
+    def no_embedding_model(self):
+        """Make the metric fall back to word overlap."""
+        with patch(
+            "openagent_eval.metrics.generation.relevancy.cosine",
+            side_effect=ImportError,
+        ):
+            yield
 
     def setup_method(self):
         self.metric = AnswerRelevancy()
@@ -623,29 +642,42 @@ class TestHallucinationDetection:
     def setup_method(self):
         self.metric = HallucinationDetection()
 
-    @pytest.mark.skipif(
-        "OPENAI_API_KEY" not in os.environ,
-        reason="HallucinationDetection uses DeepEval (OpenAI) and needs OPENAI_API_KEY",
-    )
+    def evaluate_with_claims(self, supported: int, total: int, **kwargs):
+        """Evaluate with a fixed claim check, without DeepEval or the NLI model."""
+        claims = ClaimSupport(supported=supported, total=total, model="test-model")
+        with (
+            patch.object(
+                self.metric, "_evaluate_with_deepeval", side_effect=ImportError
+            ),
+            patch(
+                "openagent_eval.metrics.generation.hallucination.check_claims",
+                return_value=claims,
+            ) as check,
+        ):
+            result = self.metric.evaluate(**kwargs)
+        check.assert_called_once_with(kwargs["answer"], kwargs["contexts"])
+        return result
+
     def test_grounded_answer(self):
         """Answer grounded in context."""
-        result = self.metric.evaluate(
+        result = self.evaluate_with_claims(
+            supported=1,
+            total=1,
             answer="Python is a language",
             contexts=["Python is a programming language"],
         )
-        assert result.score < 0.5
+        assert result.score == 0.0
+        assert result.metadata["method"] == "nli"
 
-    @pytest.mark.skipif(
-        "OPENAI_API_KEY" not in os.environ,
-        reason="HallucinationDetection uses DeepEval (OpenAI) and needs OPENAI_API_KEY",
-    )
     def test_hallucinated_answer(self):
         """Answer not in context."""
-        result = self.metric.evaluate(
+        result = self.evaluate_with_claims(
+            supported=1,
+            total=4,
             answer="Python was created in 1800",
             contexts=["Python is a programming language"],
         )
-        assert result.score > 0.5
+        assert result.score == 0.75
 
     def test_no_contexts(self):
         """No contexts means cannot verify."""
@@ -657,7 +689,16 @@ class TestHallucinationDetection:
 
 
 class TestBERTScore:
-    """Tests for BERTScore metric."""
+    """Tests for BERTScore metric, without the embedding model."""
+
+    @pytest.fixture(autouse=True)
+    def no_embedding_model(self):
+        """Make the metric fall back to word overlap."""
+        with patch(
+            "openagent_eval.metrics.generation.bertscore.cosine",
+            side_effect=ImportError,
+        ):
+            yield
 
     def setup_method(self):
         self.metric = BERTScore()

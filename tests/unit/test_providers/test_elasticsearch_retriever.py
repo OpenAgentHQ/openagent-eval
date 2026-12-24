@@ -17,6 +17,13 @@ from openagent_eval.providers.embedders.base import Embedder
 from openagent_eval.providers.retrievers.elasticsearch import ElasticsearchRetriever
 
 
+@pytest.fixture(autouse=True)
+def _no_elasticsearch_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep a developer's environment variables out of these tests."""
+    monkeypatch.delenv("ELASTICSEARCH_HOSTS", raising=False)
+    monkeypatch.delenv("ELASTICSEARCH_API_KEY", raising=False)
+
+
 class _FakeEmbedder(Embedder):
     name = "fake"
     description = "fake embedder for tests"

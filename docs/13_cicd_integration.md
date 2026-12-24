@@ -49,12 +49,17 @@ oaeval test config.yaml -t faithfulness:gte:0.8
 # Multiple thresholds
 oaeval test config.yaml \
   -t faithfulness:gte:0.8 \
-  -t answer_relevancy:gte:0.7 \
+  -t answer_relevancy:gte:0.5 \
   -t latency:gte:0.5
 
 # JSON output for CI/CD parsing
 oaeval test config.yaml -t faithfulness:gte:0.8 --json
 ```
+
+The 0.5 for `answer_relevancy` is only an example. The right threshold depends on the
+scoring method and on your answers: a correct answer whose wording differs from the
+question can score low, such as a short answer, a list of steps or an explanation.
+Check the threshold against answers you know are good.
 
 ### Exit Codes
 
@@ -140,7 +145,7 @@ jobs:
         run: |
           oaeval test config.yaml \
             -t faithfulness:gte:0.8 \
-            -t answer_relevancy:gte:0.7 \
+            -t answer_relevancy:gte:0.5 \
             --json > eval-results.json
 
       - name: Upload results
@@ -216,7 +221,7 @@ jobs:
         run: |
           oaeval test config.yaml \
             -t faithfulness:gte:0.85 \
-            -t answer_relevancy:gte:0.75 \
+            -t answer_relevancy:gte:0.5 \
             -t hallucination:lt:0.05 \
             --json > eval-results.json
       
@@ -298,7 +303,7 @@ def test_rag_comprehensive():
         config_path="config.yaml",
         thresholds=[
             "faithfulness:gte:0.8",
-            "answer_relevancy:gte:0.7",
+            "answer_relevancy:gte:0.5",
             "hallucination:lt:0.05",
             "latency:gte:0.5",
         ],
@@ -323,7 +328,7 @@ pytest tests/test_rag_evaluation.py -v
 pytest tests/test_rag_evaluation.py -v \
   --oaeval-config config.yaml \
   --oaeval-threshold "faithfulness:gte:0.8" \
-  --oaeval-threshold "answer_relevancy:gte:0.7"
+  --oaeval-threshold "answer_relevancy:gte:0.5"
 ```
 
 ## GitLab CI Integration
@@ -340,7 +345,7 @@ rag-evaluation:
     - |
       oaeval test config.yaml \
         -t faithfulness:gte:0.8 \
-        -t answer_relevancy:gte:0.7 \
+        -t answer_relevancy:gte:0.5 \
         --json > eval-results.json
   artifacts:
     paths:
@@ -373,7 +378,7 @@ jobs:
           command: |
             oaeval test config.yaml \
               -t faithfulness:gte:0.8 \
-              -t answer_relevancy:gte:0.7 \
+              -t answer_relevancy:gte:0.5 \
               --json > eval-results.json
       - store_artifacts:
           path: eval-results.json
@@ -411,7 +416,7 @@ Don't rely on a single metric. Check multiple aspects:
 ```bash
 oaeval test config.yaml \
   -t faithfulness:gte:0.8 \
-  -t answer_relevancy:gte:0.7 \
+  -t answer_relevancy:gte:0.5 \
   -t hallucination:lt:0.05 \
   -t latency:gte:0.5
 ```
