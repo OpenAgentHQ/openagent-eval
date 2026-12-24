@@ -125,6 +125,52 @@ class TestClaimExtractor:
         # Should split on ", and"
         assert len(claims) >= 1
 
+    @pytest.mark.parametrize(
+        "answer",
+        [
+            "The app supports English, Hindi, and Tamil",
+            "The app supports **English, Hindi, and Tamil**",
+            "Delivery is available in Delhi, Mumbai, and Navi Mumbai",
+            "English, Hindi, and Tamil are supported",
+            "The plan includes email, chat, and support that is open all day",
+            "Orders of 5,000 dollars, 10,000 dollars, and 20,000 dollars are reviewed",
+            "It imports the data, trains a model, and exports the results",
+            "The account is locked, logged, and will be closed",
+            "The plan is fast, but expensive",
+        ],
+    )
+    def test_extract_keeps_lists_in_one_claim(self, answer):
+        """A list item on its own is not a claim that a context can support."""
+        assert [c.text for c in self.extractor.extract(f"{answer}.")] == [answer]
+
+    @pytest.mark.parametrize(
+        ("answer", "expected"),
+        [
+            (
+                "Python is popular, and it is easy to learn.",
+                ["Python is popular", "it is easy to learn"],
+            ),
+            (
+                "Returns are free, but refunds take five days.",
+                ["Returns are free", "refunds take five days"],
+            ),
+            (
+                "It supports English, Hindi, and Tamil, and it is free.",
+                ["It supports English, Hindi, and Tamil", "it is free"],
+            ),
+            (
+                "Returns are free in Delhi, Mumbai, and Pune, but shipping is not free.",
+                ["Returns are free in Delhi, Mumbai, and Pune", "shipping is not free"],
+            ),
+            (
+                "In 1991, Python was released, and the project is still active.",
+                ["In 1991, Python was released", "the project is still active"],
+            ),
+        ],
+    )
+    def test_extract_still_splits_joined_statements(self, answer, expected):
+        assert [c.text for c in self.extractor.extract(answer)] == expected
+
     def test_extract_claims_have_indices(self):
         text = "First claim. Second claim. Third claim."
         claims = self.extractor.extract(text)
