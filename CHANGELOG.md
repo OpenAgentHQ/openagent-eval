@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
-- The README lists contributors with their photos, and its metrics, retrievers, commands and SDK example match the current release. (@himanshu231204)
+- The README lists contributors with their photos, and its metrics, retrievers, commands and SDK example match the current release. It also says what's new in 1.1.0 and which Python version is required. (@himanshu231204)
 
 ### Fixed
 

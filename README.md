@@ -38,11 +38,15 @@ Evaluating RAG systems shouldn't require a PhD or a cloud account. OpenAgent Eva
 
 ## Installation
 
+Requires Python 3.11 or later.
+
 ```bash
 pip install openagent-eval
 ```
 
-The `evaluation` and `all` extras no longer install Ragas automatically. Its
+To upgrade to the latest release, run `pip install --upgrade openagent-eval`, then check it with `oaeval --version`.
+
+The `evaluation` and `all` extras don't install Ragas. Its
 dependency tree includes packages with unresolved advisories. The optional
 adapter is still available to environments that already provide Ragas.
 The adapter works with Ragas 0.4. Without Ragas, the `nli` and `evaluation`
@@ -75,6 +79,19 @@ git clone https://github.com/OpenAgentHQ/openagent-eval.git
 cd openagent-eval
 uv sync --extra corpus --extra bm25
 ```
+
+---
+
+## What's New in 1.1.0
+
+Released on 25 December 2026.
+
+- **More reliable scores** — `answer_relevancy`, `safety` and `hallucination` use better scoring methods, and `compare` no longer treats more hallucination as an improvement.
+- **Retriever fixes** — `pgvector` works on Windows and reconnects after a dropped connection. `elasticsearch` works with version 8 and 9 servers.
+- **Clearer reports** — failed retrievals are shown with the reason, and lower-is-better metrics are marked.
+- **Easier setup** — `oaeval validate` loads your dataset and reports problems, and `oaeval run` accepts every format that `oaeval synth` writes.
+
+**Upgrading from 1.0?** Some scores change, so check your CI thresholds first. The [changelog](CHANGELOG.md) has the full list.
 
 ---
 
