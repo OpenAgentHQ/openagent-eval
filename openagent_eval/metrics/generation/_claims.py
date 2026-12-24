@@ -53,7 +53,9 @@ def _strip_citations(answer: str, contexts: list[str]) -> str:
             _cites_contexts(group, len(contexts))
             for group in re.findall(_CITATION, match[0])
         )
-        line = answer[: match.start()].rpartition("\n")[2]
+        # Only the last words matter, and scanning a very long line would be slow
+        before = answer[max(0, match.start() - 50) : match.start()]
+        line = before.rpartition("\n")[2]
         return "" if cited and not _UNFINISHED.search(line) else match[0]
 
     return _CITATIONS.sub(replace, answer)
