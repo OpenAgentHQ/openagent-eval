@@ -214,6 +214,28 @@ class TestDoctorCommandImprovements:
         output = strip_ansi(result.output).lower()
         assert "check-api" in output or "check_api" in output
 
+    def test_doctor_reports_elasticsearch_without_aiohttp(self, tmp_path: Path):
+        """Test that doctor checks for the async client's aiohttp dependency."""
+        config = tmp_path / "config.yaml"
+        config.write_text(
+            "dataset: {path: q.json}\n"
+            "llm: {provider: mock, model: mock}\n"
+            "retriever: {provider: elasticsearch, settings: {index: docs}}\n"
+            "metrics: {generation: [exact_match]}\n",
+            encoding="utf-8",
+        )
+
+        with patch(
+            "openagent_eval.cli.commands.doctor.importlib.util.find_spec",
+            side_effect=lambda name: None if name == "aiohttp" else MagicMock(),
+        ):
+            result = runner.invoke(app, ["doctor"], env={"OAEVAL_CONFIG": str(config)})
+
+        assert result.exit_code == 0
+        output = strip_ansi(result.output)
+        assert "Retriever: elasticsearch" in output
+        assert "openagent-eval[elasticsearch]" in output
+
 
 class TestListCommandImprovements:
     """Tests for list command improvements."""

@@ -9,6 +9,7 @@ vector.
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING, Any
 
 from openagent_eval.exceptions.provider import (
@@ -18,9 +19,22 @@ from openagent_eval.exceptions.provider import (
 from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document
 from openagent_eval.providers.retrievers._scoring import minmax_normalize
+from openagent_eval.providers.retrievers._urls import hidden_cause_error, split_url
 
 if TYPE_CHECKING:
     from openagent_eval.providers.embedders.base import Embedder
+
+
+def _hosts_from_env() -> list[str] | None:
+    """Return the comma-separated ``ELASTICSEARCH_HOSTS``, or None if unset."""
+    value = os.environ.get("ELASTICSEARCH_HOSTS", "")
+    return [host.strip() for host in value.split(",") if host.strip()] or None
+
+
+def _host_urls(hosts: str | list[str] | None) -> list[str]:
+    """Return the hosts given as URLs. The client also accepts dictionaries."""
+    listed = [hosts] if isinstance(hosts, str) else hosts or []
+    return [host for host in listed if isinstance(host, str)]
 
 
 class ElasticsearchRetriever(Retriever):
@@ -61,7 +75,8 @@ class ElasticsearchRetriever(Retriever):
             index: Elasticsearch index name.
             embedder: Required only for ``mode="knn"``.
             hosts: ES host(s) (or ``ELASTICSEARCH_HOSTS`` env).
-            api_key: ES API key (or ``ELASTICSEARCH_API_KEY`` env).
+            api_key: ES API key (or ``ELASTICSEARCH_API_KEY`` env, unless
+                ``hosts`` contains credentials).
             vector_field: Field holding the dense vector (knn mode).
             content_field: Field holding document text.
             mode: ``"lexical"`` (default, BM25) or ``"knn"``.
@@ -85,9 +100,23 @@ class ElasticsearchRetriever(Retriever):
                 "Install it with: pip install openagent-eval[elasticsearch]"
             ) from exc
 
+        # The client prefers a key over credentials in a URL, so the environment
+        # key would override the ones in the config.
+        if not api_key and not any("@" in url for url in _host_urls(hosts)):
+            api_key = os.environ.get("ELASTICSEARCH_API_KEY")
+        hosts = hosts or _hosts_from_env()
+        urls = _host_urls(hosts)
+        for url in urls:
+            split_url(url, self.name)
+
         try:
-            self._client = AsyncElasticsearch(hosts=hosts, api_key=api_key)
+            self._client = AsyncElasticsearch(
+                hosts=hosts,
+                api_key=api_key,
+            )
         except Exception as exc:
+            if any("@" in url for url in urls):
+                raise hidden_cause_error(exc, self.name) from None
             raise ProviderConnectionError(
                 message=f"Failed to connect to Elasticsearch: {exc}",
                 provider_name=self.name,

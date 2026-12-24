@@ -182,6 +182,25 @@ class Groq(LLMProvider):
         return request_params
 
     @staticmethod
+    def _extract_content(response: Any) -> str:
+        """Return the answer text, or raise if it was cut off before any text.
+
+        Reasoning models can spend all of ``max_tokens`` thinking.
+        """
+        choice = response.choices[0]
+        content = choice.message.content or ""
+        if not content.strip() and choice.finish_reason == "length":
+            raise ProviderExecutionError(
+                message=(
+                    "Groq returned no answer because the model used up its token "
+                    "limit first. Raise llm.max_tokens"
+                ),
+                provider_name="groq",
+                details={"finish_reason": "length"},
+            )
+        return content
+
+    @staticmethod
     def _raise_mapped_error(exc: Exception) -> NoReturn:
         """Translate Groq SDK exceptions into provider hierarchy."""
         if isinstance(exc, groq.APIConnectionError):
@@ -249,7 +268,7 @@ class Groq(LLMProvider):
                     details={"response": response.model_dump()},
                 )
 
-            content = response.choices[0].message.content or ""
+            content = self._extract_content(response)
 
             return content
 
@@ -331,7 +350,7 @@ class Groq(LLMProvider):
                     details={"response": response.model_dump()},
                 )
 
-            content = response.choices[0].message.content or ""
+            content = self._extract_content(response)
             usage = response.usage
             token_usage = TokenUsage(
                 prompt_tokens=usage.prompt_tokens if usage else 0,

@@ -367,3 +367,37 @@ def test_current_models_are_priced(model: str, prices: tuple[float, float]):
     assert pricing.to_per_1m() == pytest.approx(
         {"input": prices[0], "output": prices[1]}
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["generate", "generate_with_usage"])
+@pytest.mark.parametrize("content", [None, "", "  "])
+async def test_answer_cut_off_before_any_text_raises(
+    provider_with_key: Groq, mock_groq_client, method: str, content: str | None
+) -> None:
+    """A reasoning model that runs out of tokens is a failure, not a "" answer."""
+    completion = MagicMock()
+    completion.choices = [
+        MagicMock(message=MagicMock(content=content), finish_reason="length")
+    ]
+    create = AsyncMock(return_value=completion)
+    mock_groq_client.chat.completions.create = create
+
+    with pytest.raises(ProviderExecutionError, match="max_tokens"):
+        await getattr(provider_with_key, method)("Test prompt")
+
+    assert create.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_partial_answer_is_kept(
+    provider_with_key: Groq, mock_groq_client
+) -> None:
+    """Text that was cut short is still an answer."""
+    completion = MagicMock()
+    completion.choices = [
+        MagicMock(message=MagicMock(content="Paris is"), finish_reason="length")
+    ]
+    mock_groq_client.chat.completions.create = AsyncMock(return_value=completion)
+
+    assert await provider_with_key.generate("Test prompt") == "Paris is"
