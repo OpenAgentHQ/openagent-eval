@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import csv
 import json
+import threading
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 from openagent_eval.datasets.base import BaseDatasetLoader, Dataset, DatasetItem
@@ -15,7 +17,26 @@ from openagent_eval.datasets.models import DatasetItemModel
 from openagent_eval.exceptions import DatasetValidationError, InvalidDatasetError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
+
+# The csv module rejects fields over 131,072 characters by default. This is the
+# largest limit every platform accepts (a C long is 32 bits on Windows).
+_MAX_FIELD_SIZE = 2**31 - 1
+
+# The limit is shared by the whole process, so only one load may change it at a time
+_FIELD_LIMIT_LOCK = threading.Lock()
+
+
+@contextmanager
+def _long_fields_allowed() -> Iterator[None]:
+    """Raise the csv module's process-wide field limit, then restore it."""
+    with _FIELD_LIMIT_LOCK:
+        previous = csv.field_size_limit(_MAX_FIELD_SIZE)
+        try:
+            yield
+        finally:
+            csv.field_size_limit(previous)
 
 
 class CSVDatasetLoader(BaseDatasetLoader):
@@ -63,9 +84,14 @@ class CSVDatasetLoader(BaseDatasetLoader):
         self._validate_path(path)
 
         try:
-            with open(path, encoding="utf-8-sig", newline="") as f:
+            with (
+                _long_fields_allowed(),
+                open(path, encoding="utf-8-sig", newline="") as f,
+            ):
                 reader = csv.DictReader(f)
                 rows = list(reader)
+        except UnicodeDecodeError as e:
+            raise self._not_utf8(path, "csv") from e
         except csv.Error as e:
             raise InvalidDatasetError(
                 message=f"Invalid CSV format: {e}",

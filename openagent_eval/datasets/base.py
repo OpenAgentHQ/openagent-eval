@@ -10,6 +10,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from openagent_eval.exceptions import InvalidDatasetError
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
@@ -182,6 +184,17 @@ class BaseDatasetLoader(ABC):
             DatasetValidationError: If validation fails with details.
         """
         ...
+
+    def _not_utf8(self, path: Path, data_format: str) -> InvalidDatasetError:
+        """Build the error for a text dataset that isn't UTF-8."""
+        return InvalidDatasetError(
+            message=(
+                "The file is not valid UTF-8. "
+                "Save it with UTF-8 encoding and try again."
+            ),
+            dataset_path=str(path),
+            data_format=data_format,
+        )
 
     def _validate_path(self, path: Path) -> None:
         """Validate that the path exists and is a file.

@@ -10,6 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- JSONL datasets now load when a text contains a Unicode line separator, such as U+2028. The loader used to split the record there and report invalid JSON. (#460) (@himanshu231204)
+- CSV datasets can now have fields longer than 131,072 characters. (#460) (@himanshu231204)
+- Hugging Face datasets with number or true/false answers now keep them as the ground truth, including `0` and `False`. They used to be dropped. (#460) (@himanshu231204)
+- A dataset file that isn't UTF-8 and a password-protected PDF now give a clear error instead of a raw Python one. (#460) (@himanshu231204)
+- A dataset item with its own `failed` or `error` metadata is no longer counted as failed by the benchmark payload. Metadata fields that share a name with the run's own fields are now kept as `dataset_<name>`. (#460) (@himanshu231204)
 - The Groq provider now fails an item, and says to raise `max_tokens`, when a reasoning model runs out of tokens before writing an answer. It used to score an empty answer. If you use `cache: true`, clear the cache: empty answers cached by earlier versions are still returned. (#460) (@himanshu231204)
 - The retry tests now pass with current Anthropic SDK releases, which use `httpx2`. The provider itself already worked with them. (#460) (@himanshu231204)
 - The `elasticsearch` extra now installs `aiohttp`, which the retriever needs. Every query used to fail without it, and `oaeval doctor` now reports when it is missing. (#460) (@himanshu231204)

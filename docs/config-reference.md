@@ -346,7 +346,7 @@ Set `pipeline: agent` to evaluate a multi-step, tool-calling agent instead of th
 
 A tool that doesn't exist or raises doesn't fail the item: the error is recorded on the step as `tool_error`, and the agent sees it on its next step. An exception from the agent itself fails the item.
 
-Each result's metadata adds `steps`, `stop_reason`, `trajectory` and `actual_tool_calls`.
+Each result's metadata adds `steps`, `stop_reason`, `trajectory` and `actual_tool_calls`. A dataset metadata field with the same name as one OpenAgent Eval writes is kept as `dataset_<name>`.
 
 Sync tools run in a worker thread, so a slow tool doesn't hold up other items when `parallel` is on, and `timeout` still applies to it. An agent that runs a tool itself sets `tool_output` or `tool_error` on its step (even to `null`), and OpenAgent Eval doesn't run that tool again.
 

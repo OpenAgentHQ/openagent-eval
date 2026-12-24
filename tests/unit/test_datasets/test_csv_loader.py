@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import csv
+import threading
 from typing import TYPE_CHECKING
 
 import pytest
 
-from openagent_eval.datasets.csv_loader import CSVDatasetLoader
+from openagent_eval.datasets.csv_loader import (
+    CSVDatasetLoader,
+    _long_fields_allowed,
+)
 from openagent_eval.exceptions import (
     DatasetNotFoundError,
     DatasetValidationError,
@@ -176,3 +180,36 @@ class TestCSVDatasetLoader:
 
         assert dataset.metadata["format"] == "csv"
         assert dataset.metadata["source"] == str(csv_path)
+
+
+def test_field_longer_than_the_csv_default_limit(tmp_path: Path) -> None:
+    """Long contexts load, and the process-wide csv limit is left unchanged."""
+    limit = csv.field_size_limit()
+    context = "x" * (limit + 1)
+    path = tmp_path / "long.csv"
+    path.write_text(f"question,context\nWhat?,{context}\n", encoding="utf-8")
+
+    dataset = CSVDatasetLoader().load(path)
+
+    assert dataset.items[0].context == context
+    assert csv.field_size_limit() == limit
+
+
+def test_overlapping_loads_do_not_change_the_csv_limit() -> None:
+    """A second load waits, so neither restores the other's limit (#460)."""
+    limit = csv.field_size_limit()
+    entered = threading.Event()
+
+    def second_load() -> None:
+        with _long_fields_allowed():
+            entered.set()
+
+    thread = threading.Thread(target=second_load)
+    with _long_fields_allowed():
+        thread.start()
+        overlapped = entered.wait(timeout=0.2)
+    thread.join(timeout=5)
+
+    assert not overlapped
+    assert entered.is_set()
+    assert csv.field_size_limit() == limit
