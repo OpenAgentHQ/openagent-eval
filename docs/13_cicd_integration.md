@@ -56,9 +56,10 @@ oaeval test config.yaml \
 oaeval test config.yaml -t faithfulness:gte:0.8 --json
 ```
 
-The right `answer_relevancy` threshold depends on the scoring method and on answer length:
-short correct answers can score low. Check the scores of a few good answers before
-you choose one.
+The 0.5 for `answer_relevancy` is only an example. The right threshold depends on the
+scoring method and on your answers: a correct answer whose wording differs from the
+question can score low, such as a short answer, a list of steps or an explanation.
+Check the threshold against answers you know are good.
 
 ### Exit Codes
 

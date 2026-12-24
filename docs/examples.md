@@ -261,7 +261,7 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 ```
 
-Threshold format is `metric:operator:value` with operators `gt`, `gte`, `lt`, `lte`, `eq`, `neq`. The right `answer_relevancy` threshold depends on the scoring method and on answer length, because short correct answers can score low. For offline CI runs (no external APIs), use the `mock` providers from the [offline dry-run](#offline-dry-run-no-api-keys) section.
+Threshold format is `metric:operator:value` with operators `gt`, `gte`, `lt`, `lte`, `eq`, `neq`. The 0.5 for `answer_relevancy` is only an example: the right threshold depends on the scoring method and on your answers. A correct answer whose wording differs from the question can score low, such as a short answer, a list of steps or an explanation, so check the threshold against answers you know are good. For offline CI runs (no external APIs), use the `mock` providers from the [offline dry-run](#offline-dry-run-no-api-keys) section.
 
 If you prefer pytest, the built-in plugin gives the same gating as a test:
 

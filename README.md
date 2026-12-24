@@ -48,10 +48,12 @@ adapter is still available to environments that already provide Ragas.
 The adapter works with Ragas 0.4. Without Ragas, the `nli` and `evaluation`
 extras let faithfulness check each claim and answer relevancy compare the meaning
 of the question and answer. An answer that only repeats the question can still
-score high on relevancy, and a short correct answer can score low: "No." scored
-0.11 and "Paris." 0.60 in our checks. Without Ragas or these extras, both use word
-overlap. Check the scoring method before comparing results across environments or
-choosing thresholds.
+score high on relevancy. A correct answer whose wording differs from the question
+can score low, such as a short answer, a list of steps or an explanation: in our
+checks "No." scored 0.11, a list of three steps 0.29 and a 34-word explanation 0.38.
+Try thresholds on answers you know are good. The 0.5 in our docs is only an example.
+Without Ragas or these extras, both metrics use word overlap. Check the scoring
+method before comparing results across environments.
 
 Two optional scorers need their own install:
 
