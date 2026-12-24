@@ -10,7 +10,7 @@ OpenAgent Eval is designed to evolve over time. This roadmap outlines planned fe
 
 **Focus:** RAG Evaluation Core
 
-### Current (v1.1.0)
+### Current (v1.1.1)
 
 - ✅ RAG evaluation pipeline
 - ✅ Retrieval metrics (precision, recall, MRR, NDCG, hit rate)

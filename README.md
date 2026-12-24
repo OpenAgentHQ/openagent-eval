@@ -82,9 +82,14 @@ uv sync --extra corpus --extra bm25
 
 ---
 
-## What's New in 1.1.0
+## What's New in 1.1.1
 
 Released on 25 December 2026.
+
+- **Lists are scored correctly** — `faithfulness` and `hallucination` no longer mark a correct answer such as "English, Hindi, and Tamil" as made up.
+- **LLM judge works in evaluation runs** — `LLMJudgeMetric` now scores pipeline answers, and custom criteria can compare them with a reference answer.
+
+**Also new since 1.0:**
 
 - **More reliable scores** — `answer_relevancy`, `safety` and `hallucination` use better scoring methods, and `compare` no longer treats more hallucination as an improvement.
 - **Retriever fixes** — `pgvector` works on Windows and reconnects after a dropped connection. `elasticsearch` works with version 8 and 9 servers.

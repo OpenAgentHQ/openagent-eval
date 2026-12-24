@@ -8,9 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+---
+
+## [1.1.1] - 2026-12-25
+
+**Scores can change** for `faithfulness` and `hallucination` on answers with lists, and for `LLMJudgeMetric` in evaluation runs, where it used to score 0.0. Check your thresholds if you use them.
+
 ### Changed
 
-- The README lists contributors with their photos, and its metrics, retrievers, commands and SDK example match the current release. It also says what's new in 1.1.0 and which Python version is required. (@himanshu231204)
+- The README lists contributors with their photos, and its metrics, retrievers, commands and SDK example match the current release. It also says what's new and which Python version is required. (@himanshu231204)
 
 ### Fixed
 
@@ -746,7 +752,8 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ## Links
 
-[Unreleased]: https://github.com/openagenthq/openagent-eval/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/openagenthq/openagent-eval/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/openagenthq/openagent-eval/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/openagenthq/openagent-eval/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/openagenthq/openagent-eval/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/openagenthq/openagent-eval/compare/v0.4.11...v1.0.0
