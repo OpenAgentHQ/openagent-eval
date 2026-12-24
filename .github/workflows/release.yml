@@ -1,6 +1,7 @@
 # Release Workflow for OpenAgent Eval
 # Triggered by GitHub Release publish or version tag push
 # Builds package and publishes to PyPI using Trusted Publishing (OIDC)
+# Then publishes a Docker image tagged with the version (docker.yml publishes `latest`)
 
 name: Release
 
@@ -87,3 +88,54 @@ jobs:
             dist/*.tar.gz
           draft: false
           prerelease: false
+
+  # ──────────────────────────────────────────────────────────────
+  # Publish the Docker image for this version
+  # ──────────────────────────────────────────────────────────────
+  docker:
+    name: Publish Docker Image
+    runs-on: ubuntu-latest
+    needs: publish
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # v1.1.1 becomes ghcr.io/openagenthq/openagent-eval:1.1.1
+      - name: Choose the image name and version
+        id: image
+        run: |
+          echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER@L}/openagent-eval" >> "$GITHUB_OUTPUT"
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Build image for smoke test
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          load: true
+          tags: openagent-eval:smoke-test
+
+      - name: Check that the image reports this version
+        env:
+          VERSION: ${{ steps.image.outputs.version }}
+        run: docker run --rm openagent-eval:smoke-test --version | grep -Fx "openagent-eval $VERSION"
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.image.outputs.name }}:${{ steps.image.outputs.version }}

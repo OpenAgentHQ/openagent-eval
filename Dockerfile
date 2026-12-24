@@ -17,10 +17,11 @@ WORKDIR /app
 # Copy project manifest files (README.md is required by hatchling metadata)
 COPY pyproject.toml uv.lock* README.md ./
 
-# Install the base `dependencies` from pyproject.toml first (cached layer — only
-# re-runs when the files copied above change).
+# Install the base `dependencies`, the hosted LLM clients and BM25 from
+# pyproject.toml first (cached layer — only re-runs when the files copied above
+# change).
 # To include all extras instead, add: --all-extras
-RUN uv pip install --system --no-cache -r pyproject.toml
+RUN uv pip install --system --no-cache -r pyproject.toml --extra providers --extra bm25
 
 # Copy source code into the image
 COPY openagent_eval/ /app/openagent_eval/
@@ -66,5 +67,5 @@ ENTRYPOINT ["oaeval"]
 LABEL \
     org.opencontainers.image.title="openagent-eval" \
     org.opencontainers.image.description="CLI framework for evaluating RAG systems and AI Agents" \
-    org.opencontainers.image.version="1.1.0" \
+    org.opencontainers.image.version="1.1.1" \
     org.opencontainers.image.source="https://github.com/OpenAgentHQ/openagent-eval"

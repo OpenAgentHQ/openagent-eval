@@ -72,7 +72,18 @@ Reports keep questions and answers in local history. Rendered exports honor
 and free-form provider settings except numeric retrieval depth (`k`). Review
 older history files and dataset content before sharing them.
 
-For development:
+### Docker
+
+The image includes the OpenAI, Anthropic, Gemini and Groq clients and the BM25 retriever. Run it from the folder with your config and dataset:
+
+```bash
+docker run --rm -v "$PWD:/work" -w /work -e GROQ_API_KEY \
+  ghcr.io/openagenthq/openagent-eval:latest run config.yaml
+```
+
+`latest` follows the `main` branch. For a fixed version, use a release tag such as `1.1.1`.
+
+### Development
 
 ```bash
 git clone https://github.com/OpenAgentHQ/openagent-eval.git
@@ -82,9 +93,14 @@ uv sync --extra corpus --extra bm25
 
 ---
 
-## What's New in 1.1.0
+## What's New in 1.1.1
 
 Released on 25 December 2026.
+
+- **Lists are scored correctly** — `faithfulness` and `hallucination` no longer mark a correct answer such as "English, Hindi, and Tamil" as made up.
+- **LLM judge works in evaluation runs** — `LLMJudgeMetric` now scores pipeline answers, and custom criteria can compare them with a reference answer.
+
+**Also new since 1.0:**
 
 - **More reliable scores** — `answer_relevancy`, `safety` and `hallucination` use better scoring methods, and `compare` no longer treats more hallucination as an improvement.
 - **Retriever fixes** — `pgvector` works on Windows and reconnects after a dropped connection. `elasticsearch` works with version 8 and 9 servers.
