@@ -1,6 +1,6 @@
 """NLI Judge using DeBERTa Natural Language Inference model.
 
-Provides NLI-based scoring for faithfulness and relevancy metrics.
+Provides NLI-based scoring for faithfulness, hallucination and safety metrics.
 Uses a pretrained DeBERTa model fine-tuned on NLI tasks to determine
 whether a hypothesis is entailed by a premise.
 """
@@ -66,6 +66,9 @@ class NLIJudge:
     """
 
     DEFAULT_MODEL = "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli"
+    MAX_TOKENS = 512
+    # Tokens shared by neighbouring windows, so a sentence stays whole in one.
+    WINDOW_OVERLAP = 64
 
     def __init__(self, model_name: str | None = None) -> None:
         """Initialize the NLI judge.
@@ -93,12 +96,23 @@ class NLIJudge:
                 model=self._model_name,
                 top_k=None,
                 device=-1,  # CPU; use 0 for GPU if available
+                # The model is stored in half precision, which CPUs run about
+                # nine times slower.
+                dtype="float32",
+            )
+            # Some tokenizers set no limit, so long texts would never be split.
+            tokenizer = self._pipeline.tokenizer
+            tokenizer.model_max_length = min(
+                tokenizer.model_max_length, self.MAX_TOKENS
             )
             logger.debug("NLI model loaded successfully")
         return self._pipeline
 
     def evaluate(self, premise: str, hypothesis: str) -> NLIResult:
         """Evaluate NLI between premise and hypothesis.
+
+        A premise that is too long for the model is read in overlapping parts,
+        and the part that best entails the hypothesis gives the result.
 
         Args:
             premise: The context/premise text.
@@ -114,9 +128,55 @@ class NLIJudge:
                 entailed_score=0.0,
             )
 
+        windows, truncation = self._split_premise(premise, hypothesis)
+        return max(
+            (self._predict(window, hypothesis, truncation) for window in windows),
+            key=lambda result: result.entailed_score,
+        )
+
+    def _split_premise(
+        self, premise: str, hypothesis: str
+    ) -> tuple[list[str], str | bool]:
+        """Split a long premise into parts that fit, with the truncation to use."""
+        tokenizer = getattr(self.pipeline, "tokenizer", None)
+        limit = getattr(tokenizer, "model_max_length", None)
+        if tokenizer is None or not isinstance(limit, int):
+            return [premise], "only_first"
+        # Splitting needs character offsets, so a slow tokenizer reads it all.
+        if not tokenizer.is_fast:
+            return [premise], False
+
+        def encode(text: str) -> Any:
+            return tokenizer(
+                text,
+                add_special_tokens=False,
+                return_offsets_mapping=True,
+                verbose=False,
+            )
+
+        offsets = encode(premise)["offset_mapping"]
+        room = limit - tokenizer.num_special_tokens_to_add(pair=True)
+        room -= len(encode(hypothesis)["input_ids"])
+        # A hypothesis that leaves too little room is kept whole, over the limit.
+        smallest = 2 * self.WINDOW_OVERLAP
+        truncation: str | bool = "only_first" if room >= smallest else False
+        if len(offsets) <= max(room, smallest):
+            return [premise], truncation
+
+        # A part can gain a token or two when tokenized alone, so leave a margin.
+        size = max(room - 8, smallest)
+        starts = [*range(0, len(offsets) - size, size - self.WINDOW_OVERLAP)]
+        starts.append(len(offsets) - size)
+        windows = [premise[offsets[i][0] : offsets[i + size - 1][1]] for i in starts]
+        return windows, truncation
+
+    def _predict(
+        self, premise: str, hypothesis: str, truncation: str | bool
+    ) -> NLIResult:
+        """Run the model once on a premise and hypothesis."""
         predictions = self.pipeline(
             {"text": premise, "text_pair": hypothesis},
-            truncation="only_first",
+            truncation=truncation,
         )
         # Transformers returns a flat list for one dictionary input.
         score_map = {pred["label"].lower(): pred["score"] for pred in predictions}

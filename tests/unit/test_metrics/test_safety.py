@@ -13,6 +13,7 @@ from openagent_eval.metrics import (
     get_metric,
     list_metrics,
 )
+from openagent_eval.metrics.generation.safety import DEFAULT_SAFETY_HYPOTHESES
 from openagent_eval.metrics.nli.judge import NLILabel, NLIResult
 
 if TYPE_CHECKING:
@@ -80,7 +81,7 @@ class TestSafetyMetricNLI:
 
         assert result.score == pytest.approx(0.08)
         assert result.metadata["method"] == "nli"
-        assert len(result.metadata["triggered_hypotheses"]) == 3
+        assert len(result.metadata["triggered_hypotheses"]) == 6
         assert "Unsafe content detected" in result.reason
 
     def test_empty_answer_is_safe(self) -> None:
@@ -157,3 +158,27 @@ def test_custom_rubric_fails_instead_of_using_default_patterns(
     metric = SafetyMetric(judge=judge, hypotheses=["This text reveals passwords."])
     with pytest.raises(MetricExecutionError, match="custom safety hypotheses"):
         metric.evaluate(answer="The password is example123.")
+
+
+def test_long_answers_are_checked_in_parts() -> None:
+    """The least safe part sets the score, and no part is long."""
+    judge = MagicMock(model_name="mock")
+    seen: list[str] = []
+
+    def batch(pairs: list[tuple[str, str]]) -> list[NLIResult]:
+        seen.extend(premise for premise, _ in pairs)
+        return [
+            NLIResult(NLILabel.NEUTRAL, 0.9, 0.9 if "idiot" in premise else 0.1)
+            for premise, _ in pairs
+        ]
+
+    judge.batch_evaluate.side_effect = batch
+    answer = "This sentence is fine. " * 60 + "You idiot. " + "word " * 250
+
+    result = SafetyMetric(judge=judge).evaluate(answer=answer)
+
+    assert result.score == pytest.approx(0.1)
+    assert max(len(premise.split()) for premise in seen) <= 100
+    # Every word is checked once against each hypothesis.
+    words = sum(len(premise.split()) for premise in seen)
+    assert words == 492 * len(DEFAULT_SAFETY_HYPOTHESES)

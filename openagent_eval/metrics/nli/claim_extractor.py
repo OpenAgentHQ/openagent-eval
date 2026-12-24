@@ -29,6 +29,8 @@ class ClaimExtractor:
     Splits an answer into individual factual statements that can each
     be independently verified against context using NLI scoring.
 
+    List markers are removed. Citations such as "[2]" stay in the claims.
+
     Example:
         ```python
         extractor = ClaimExtractor()
@@ -40,8 +42,23 @@ class ClaimExtractor:
         ```
     """
 
+    # Marks where a numbered list item starts
+    _ITEM_BREAK = "\x1e"
+
     # Sentence-ending patterns
-    _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
+    _SENTENCE_SPLIT = re.compile(rf"(?<=[.!?])\s+|\s*{_ITEM_BREAK}\s*")
+
+    # "1.", "1)", "-", "*" or "•" at the start of a line or after a sentence end.
+    # A list can also start after a colon: "Steps: 1. Open Settings. 2. Click Reset."
+    _LIST_MARKER = re.compile(
+        r"(^[ \t]*|(?<=[.!?])\s+|(?<=:)\s+(?=1[.)]))(?:(\d{1,2})[.)]|[-*\u2022])\s+(?=\S)",
+        re.MULTILINE,
+    )
+
+    # A number after one of these is part of the sentence: "Dec. 1", "No. 1"
+    _ABBREVIATION = re.compile(
+        r"\b(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec|No|Fig|Vol)\.$"
+    )
 
     def extract(self, answer: str) -> list[Claim]:
         """Extract atomic claims from an answer.
@@ -56,7 +73,7 @@ class ClaimExtractor:
             return []
 
         # Split into sentences
-        sentences = self._split_sentences(answer)
+        sentences = self._split_sentences(self._strip_formatting(answer))
 
         # Further split compound sentences
         claims: list[Claim] = []
@@ -68,6 +85,43 @@ class ClaimExtractor:
                     claims.append(Claim(text=cleaned, index=len(claims)))
 
         return claims
+
+    def _strip_formatting(self, text: str) -> str:
+        """Remove list markers, which are not part of any claim."""
+        markers = [
+            match
+            for match in self._LIST_MARKER.finditer(text)
+            if "\n" in match[1]
+            or not self._ABBREVIATION.search(text[: match.start()][-6:])
+        ]
+        numbers = {int(match[2]) for match in markers if match[2]}
+
+        parts: list[str] = []
+        end = 0
+        for match in markers:
+            if match[2] and not self._is_list_number(match, numbers):
+                continue
+            starts_item = match[2] and int(match[2]) > 1
+            parts += [
+                text[end : match.start()],
+                self._ITEM_BREAK if starts_item else " ",
+            ]
+            end = match.end()
+        stripped = "".join(parts) + text[end:]
+        return stripped
+
+    def _is_list_number(self, match: re.Match[str], numbers: set[int]) -> bool:
+        """Tell a list number from an answer such as "8. They orbit the Sun."
+
+        A list number starts a line as 1, or has a neighbour in the same list.
+        """
+        number = int(match[2])
+        before = match.string[: match.start()]
+        starts_line = not before or before.endswith("\n") or "\n" in match[1]
+        if starts_line and number == 1:
+            return True
+        has_neighbour = number - 1 in numbers or number + 1 in numbers
+        return has_neighbour and (starts_line or 1 in numbers)
 
     def _split_sentences(self, text: str) -> list[str]:
         """Split text into sentences."""
