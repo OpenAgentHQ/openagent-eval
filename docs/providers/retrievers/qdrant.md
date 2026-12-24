@@ -14,7 +14,7 @@ Use it when you already run Qdrant in production or need a scalable vector store
   pip install "openagent-eval[qdrant]"
   ```
 - An embedder (e.g. `sentence_transformers`) — **required**.
-- A Qdrant instance (local `:memory:`, Docker, or Cloud).
+- A Qdrant instance (Docker or Cloud).
 
 ## Step 1 — Install
 
@@ -79,7 +79,7 @@ print(report.summary["metrics_summary"])
 |--------|------|---------|-------------|
 | `collection_name` | `str` | — | **Required.** Qdrant collection. |
 | `embedder` | `Embedder` | — | **Required.** Injected automatically from `retriever.embedder`. |
-| `url` | `str \| null` | `null` | Qdrant URL; `null` → in-memory `:memory:`. |
+| `url` | `str \| null` | `null` | Qdrant URL; `null` connects to `http://localhost:6333`. |
 | `api_key` | `str \| null` | `null` | For Qdrant Cloud. |
 | `prefer_grpc` | `bool` | `False` | Use gRPC transport. |
 | `distance` | `str` | `Cosine` | `Cosine`, `Euclid`, or `Dot`. |

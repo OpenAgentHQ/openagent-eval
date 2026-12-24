@@ -65,6 +65,8 @@ class JSONDatasetLoader(BaseDatasetLoader):
 
         try:
             raw_data = json.loads(path.read_text(encoding="utf-8-sig"))
+        except UnicodeDecodeError as e:
+            raise self._not_utf8(path, "json") from e
         except json.JSONDecodeError as e:
             raise InvalidDatasetError(
                 message=f"Invalid JSON in file: {e}",

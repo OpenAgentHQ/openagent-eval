@@ -1,7 +1,7 @@
 """Qdrant retriever adapter for OpenAgent Eval.
 
-Connects to a Qdrant vector store (local ``:memory:``, gRPC/REST URL, or
-Qdrant Cloud) and performs similarity search. Documents/queries are embedded
+Connects to a Qdrant vector store (gRPC/REST URL or Qdrant Cloud) and performs
+similarity search. Documents/queries are embedded
 locally with the configured
 :class:`~openagent_eval.providers.embedders.base.Embedder`.
 """
@@ -49,7 +49,7 @@ class QdrantRetriever(Retriever):
         Args:
             collection_name: Qdrant collection to query.
             embedder: Required embedder for query/document vectors.
-            url: Qdrant URL (omit for in-memory ``:memory:``).
+            url: Qdrant URL (omit to connect to ``http://localhost:6333``).
             api_key: API key for Qdrant Cloud.
             prefer_grpc: Use gRPC transport.
             distance: Distance metric for collection creation (Cosine/Euclid/Dot).

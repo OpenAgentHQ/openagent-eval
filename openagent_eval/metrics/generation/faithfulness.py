@@ -13,7 +13,9 @@ from typing import Any
 from loguru import logger
 
 from openagent_eval.metrics.base import BaseMetric, MetricResult
+from openagent_eval.metrics.generation._claims import check_claims
 from openagent_eval.metrics.generation._negation import contradicts_by_negation
+from openagent_eval.metrics.generation._ragas import ragas_score
 
 
 class Faithfulness(BaseMetric):
@@ -27,6 +29,10 @@ class Faithfulness(BaseMetric):
     1. Ragas (if available) — most accurate
     2. NLI-based (if transformers available) — accurate claim verification
     3. Simple word overlap — fast fallback
+
+    The NLI check has two limits. A closing line such as "Let me know if you have
+    other questions!" counts as an unsupported claim, and so can a sentence that
+    combines facts from two contexts.
     """
 
     name = "faithfulness"
@@ -61,7 +67,9 @@ class Faithfulness(BaseMetric):
 
         # Try Ragas if available
         try:
-            return self._evaluate_with_ragas(answer, contexts)
+            return self._evaluate_with_ragas(
+                kwargs.get("question") or "", answer, contexts
+            )
         except ImportError:
             pass
         except Exception as e:
@@ -101,19 +109,16 @@ class Faithfulness(BaseMetric):
             self._cached_ragas_faith = ragas_faithfulness
         return self._cached_ragas_faith
 
-    def _evaluate_with_ragas(self, answer: str, contexts: list[str]) -> MetricResult:
+    def _evaluate_with_ragas(
+        self, question: str, answer: str, contexts: list[str]
+    ) -> MetricResult:
         """Evaluate using Ragas faithfulness."""
-        from datasets import Dataset
-
-        data = {
-            "question": [""],
-            "answer": [answer],
-            "contexts": [contexts],
-            "ground_truth": [""],
-        }
-        dataset = Dataset.from_dict(data)
-        result = self._ragas_faithfulness_metric.evaluate(dataset)
-        score = result["faithfulness"]
+        score = ragas_score(
+            self._ragas_faithfulness_metric,
+            question=question,
+            answer=answer,
+            contexts=contexts,
+        )
 
         return MetricResult(
             score=score,
@@ -123,35 +128,21 @@ class Faithfulness(BaseMetric):
 
     def _evaluate_with_nli(self, answer: str, contexts: list[str]) -> MetricResult:
         """Evaluate using NLI-based claim verification."""
-        from openagent_eval.metrics.nli import ClaimExtractor, EvidenceFinder
-        from openagent_eval.metrics.nli.judge import get_default_judge
-
-        judge = get_default_judge()
-        extractor = ClaimExtractor()
-        finder = EvidenceFinder(judge)
-
-        claims = extractor.extract(answer)
-        if not claims:
+        claims = check_claims(answer, contexts)
+        if not claims.total:
             return MetricResult(
                 score=0.0,
                 reason="No claims to verify (empty or unstructured answer)",
                 metadata={"method": "nli", "claims_total": 0, "claims_supported": 0},
             )
-
-        score, matches = finder.score_faithfulness(claims, contexts)
-
-        supported = sum(
-            1 for m in matches if m is not None and m.nli_result.entailed_score >= 0.5
-        )
-
         return MetricResult(
-            score=score,
-            reason=f"NLI faithfulness: {supported}/{len(claims)} claims supported",
+            score=claims.supported / claims.total,
+            reason=f"NLI faithfulness: {claims.supported}/{claims.total} claims supported",
             metadata={
                 "method": "nli",
-                "claims_total": len(claims),
-                "claims_supported": supported,
-                "model": judge.model_name,
+                "claims_total": claims.total,
+                "claims_supported": claims.supported,
+                "model": claims.model,
             },
         )
 

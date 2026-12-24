@@ -20,7 +20,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 
 from openagent_eval.core.cache import ResponseCache, build_response_cache
 from openagent_eval.core.executor import TokenBucketRateLimiter
@@ -114,6 +114,25 @@ class _RunScorer:
 
 class Pipeline:
     """Evaluation pipeline that orchestrates the evaluation process."""
+
+    #: Result metadata keys the pipeline writes itself.
+    _RESERVED_METADATA_KEYS: ClassVar[frozenset[str]] = frozenset(
+        {
+            "failed",
+            "error",
+            "error_type",
+            "retrieval_error",
+            "latency_ms",
+            "prompt_tokens",
+            "completion_tokens",
+            "total_tokens",
+            "estimated_cost_usd",
+            "cached",
+            "metric_errors",
+            "metric_methods",
+            "metric_skipped",
+        }
+    )
 
     def __init__(
         self,
@@ -303,7 +322,7 @@ class Pipeline:
                 contexts=contexts,
                 metrics=metrics,
                 metadata={
-                    **item.get("metadata", {}),
+                    **self._dataset_metadata(item),
                     # Kept so `oaeval diagnose` can find the failing step.
                     **{
                         trace: item[trace]
@@ -369,6 +388,24 @@ class Pipeline:
         generated = await self._generate(question, contexts, ground_truth, cache_stats)
         return contexts, retrieval_error, generated
 
+    def _dataset_metadata(self, item: dict[str, Any]) -> dict[str, Any]:
+        """Return the item's own metadata, safe to merge into its result.
+
+        Reports read run status from keys such as ``failed``, so a dataset
+        field with a reserved name is kept as ``dataset_<name>``. If the item
+        already has a field with that name, the prefix is repeated.
+        """
+        metadata = item.get("metadata") or {}
+        renamed = {}
+        for key, value in metadata.items():
+            name = key
+            if key in self._RESERVED_METADATA_KEYS:
+                name = f"dataset_{key}"
+                while name in metadata:
+                    name = f"dataset_{name}"
+            renamed[name] = value
+        return renamed
+
     def _failed_result(
         self, item: dict[str, Any], result: PipelineResult, error: Exception
     ) -> EvaluationResult:
@@ -397,9 +434,7 @@ class Pipeline:
                 if name not in call_metrics
             },
             metadata={
-                # Item metadata goes first so a dataset field can't hide
-                # the failure markers.
-                **item.get("metadata", {}),
+                **self._dataset_metadata(item),
                 "failed": True,
                 "error": str(error),
                 "error_type": type(error).__name__,

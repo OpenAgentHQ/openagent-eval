@@ -81,7 +81,11 @@ def test_command(
         Raises typer.Exit(code=2) if configuration loading, threshold arguments, or operators are invalid.
 
     Example:
-        $ oaeval test config.yaml -t faithfulness:gte:0.8 -t answer_relevancy:gte:0.7 --json
+        $ oaeval test config.yaml -t faithfulness:gte:0.8 -t answer_relevancy:gte:0.5 --json
+
+        The 0.5 for answer_relevancy is only an example. A correct answer whose
+        wording differs from the question can score low, such as a short answer, a
+        list of steps or an explanation. Check it against answers you know are good.
     """
     from openagent_eval.cli.utils.discovery import get_config_path
 

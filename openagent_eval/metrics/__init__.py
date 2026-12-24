@@ -3,7 +3,7 @@
 This package provides all evaluation metrics organized by category:
 - Retrieval metrics: Context precision, recall, MRR, NDCG, etc.
 - Generation metrics: Faithfulness, relevancy, hallucination, BLEU, ROUGE, etc.
-- NLI metrics: NLI-based scoring for faithfulness and relevancy
+- NLI components: Claim checking for faithfulness, hallucination and safety
 - Performance metrics: Latency tracking
 - Cost metrics: Token counting and cost estimation
 
