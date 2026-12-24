@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from openagent_eval.metrics.nli._citations import strip_citations
+
 
 @dataclass(frozen=True)
 class Claim:
@@ -29,6 +31,13 @@ class ClaimExtractor:
     Splits an answer into individual factual statements that can each
     be independently verified against context using NLI scoring.
 
+    List markers are removed, and so are citations such as "[2]" where the text
+    before them is clearly complete. A bracket that could be a value, as in
+    "returns [2]", stays in the claim, so some correct cited answers still score
+    low: "Refunds are paid [2] to the card." or "Customers get refunds [2]." In rare
+    cases a value can still be taken for a citation, for example when it stands
+    alone after a full stop.
+
     Example:
         ```python
         extractor = ClaimExtractor()
@@ -45,9 +54,6 @@ class ClaimExtractor:
 
     # Sentence-ending patterns
     _SENTENCE_SPLIT = re.compile(rf"(?<=[.!?])\s+|\s*{_ITEM_BREAK}\s*")
-
-    # [2], [1, 3] or [1-3], but not a year, a list index [0] or a Markdown link
-    _CITATION = re.compile(r"[ \t]*\[[1-9]\d{0,2}(?:\s*[,\u2013-]\s*\d{1,3})*\](?!\()")
 
     # "1.", "1)", "-", "*" or "•" at the start of a line or after a sentence end.
     # A list can also start after a colon: "Steps: 1. Open Settings. 2. Click Reset."
@@ -89,7 +95,7 @@ class ClaimExtractor:
 
     def _strip_formatting(self, answer: str) -> str:
         """Remove citations and list markers, which are not part of any claim."""
-        text = self._CITATION.sub("", answer)
+        text = strip_citations(answer)
         markers = [
             match
             for match in self._LIST_MARKER.finditer(text)
@@ -110,8 +116,7 @@ class ClaimExtractor:
             ]
             end = match.end()
         stripped = "".join(parts) + text[end:]
-        # An answer such as "[1, 2]" is content, not a citation
-        return stripped if re.search(r"\w", stripped) else answer
+        return stripped
 
     def _is_list_number(self, match: re.Match[str], numbers: set[int]) -> bool:
         """Tell a list number from an answer such as "8. They orbit the Sun."

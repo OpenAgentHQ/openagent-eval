@@ -157,11 +157,18 @@ class TestClaimExtractor:
             ("Alpha. - Beta. \u2022 Gamma.", ["Alpha", "Beta", "Gamma"]),
             # Citations
             ("Refunds are paid [2].", ["Refunds are paid"]),
+            ("Paid to the card [2].", ["Paid to the card"]),
+            ("Paid to the original card [1, 3].", ["Paid to the original card"]),
+            ("Paid to the card. [2]", ["Paid to the card"]),
             (
-                "Alpha [1, 3]. Beta[1-3]. Gamma.[1][2] Delta.",
-                ["Alpha", "Beta", "Gamma", "Delta"],
+                "Refunds are paid [2]; it is free [1][3].",
+                ["Refunds are paid", "it is free"],
             ),
-            ("[1] Alpha is first.", ["Alpha is first"]),
+            ("Alpha.[1] [2] Beta. [1-3] Gamma.", ["Alpha", "Beta", "Gamma"]),
+            ("It is in Paris [1].", ["It is in Paris"]),
+            ("The CEO is Ann Lee [1].", ["The CEO is Ann Lee"]),
+            ("It opened in 1998 [1].", ["It opened in 1998"]),
+            ("Refunds take 30 days [2].", ["Refunds take 30 days"]),
         ],
     )
     def test_extract_ignores_list_markers_and_citations(self, answer, expected):
@@ -195,6 +202,60 @@ class TestClaimExtractor:
     def test_extract_keeps_numbers_and_brackets(self, answer, expected):
         claims = [claim.text for claim in self.extractor.extract(answer)]
         assert claims == expected
+
+    @pytest.mark.parametrize(
+        "sentence",
+        [
+            # Values after a verb, a preposition or a symbol
+            "The function returns [1, 2, 3]",
+            "The function returned [4]",
+            "In Python this returns [2]",
+            "The call will print [1, 2]",
+            "The valid range is [1, 10]",
+            "The limit is about [5]",
+            "The retries setting accepts values in [1, 10]",
+            "The function was given [3]",
+            "Its value is x = [7]",
+            # Values after the noun they belong to
+            "Pick a number in the range [1, 5]",
+            "The server listens on port [80]",
+            "The rule is in Section [4]",
+            "The answer is option [2]",
+            "Pass to the function [1, 2]",
+            # Order, intervals and lists that citations don't use
+            "Sorting the sample list prints [9, 5, 1]",
+            "sorted([3, 1, 2]) returns [3, 2, 1]",
+            "Points lie on the line [1, 2, 3]",
+            "The mean was 14 [12, 18]",
+            "The median was 14 days [12-18]",
+            "The normal range is [10-20] mg",
+            # Indexes and brackets inside a clause
+            "The answer is stored in row[2]",
+            "The bug is in items[3]",
+            "Moves [2] places left",
+            "[1, 2] is the output",
+            # Citations that can't be told from values, so they stay too
+            "Refunds are paid [2] to the card",
+            "Customers get refunds [2]",
+        ],
+    )
+    def test_extract_keeps_unclear_brackets(self, sentence):
+        claims = [claim.text for claim in self.extractor.extract(f"{sentence}.")]
+        assert claims == [sentence]
+
+    @pytest.mark.parametrize(
+        "answer",
+        [
+            "Which one is prime? [7]",
+            "It takes approx. [5] days.",
+            "The output is below. [3, 5]",
+            "Here is what it prints. [3, 5]",
+            "It prints this:\n[3, 5]",
+        ],
+    )
+    def test_extract_keeps_values_after_punctuation(self, answer):
+        claims = " ".join(claim.text for claim in self.extractor.extract(answer))
+        assert answer[answer.index("[") : answer.index("]") + 1] in claims
 
 
 # ============================================================
