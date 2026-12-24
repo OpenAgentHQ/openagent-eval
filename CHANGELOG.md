@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- `faithfulness` and `hallucination` no longer treat the last item of a list as a claim of its own when they use the NLI check. A correct answer such as "The app supports English, Hindi, and Tamil" used to be scored as partly or fully made up. Scores can change for answers with lists. (#477) (@himanshu231204)
 - `LLMJudgeMetric` now scores pipeline answers against the question or retrieved passages. It previously returned `0.0` without calling the judge. Custom criteria can use `premise_source="ground_truth"` to compare answers with a reference. (#460) (@TraceAndTinker)
 
 ---
