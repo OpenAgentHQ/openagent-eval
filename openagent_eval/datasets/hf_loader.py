@@ -9,6 +9,7 @@ Note: This loader is optional and requires the `datasets` extra:
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Any
 
 from openagent_eval.datasets.base import BaseDatasetLoader, Dataset, DatasetItem
@@ -36,8 +37,9 @@ def _answer_text(value: Any) -> str | None:
         if isinstance(value, dict):
             value = value.get("text")
     if isinstance(value, bool | int | float):
-        # A missing number arrives as NaN, the only value unequal to itself.
-        return str(value) if value == value else None
+        # A missing number arrives as NaN
+        missing = isinstance(value, float) and math.isnan(value)
+        return None if missing else str(value)
     return value if isinstance(value, str) and value else None
 
 
