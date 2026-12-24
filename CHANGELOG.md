@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The README lists contributors with their photos, and its metrics, retrievers, commands and SDK example match the current release. It also says what's new in 1.1.0 and which Python version is required. (@himanshu231204)
+
 ### Fixed
 
 - `faithfulness` and `hallucination` no longer treat the last item of a list as a claim of its own when they use the NLI check. A correct answer such as "The app supports English, Hindi, and Tamil" used to be scored as partly or fully made up. Scores can change for answers with lists. (#477) (@himanshu231204)
