@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
+- Each release now publishes a Docker image with its version as the tag, such as `ghcr.io/openagenthq/openagent-eval:1.1.1`. The image also includes the OpenAI, Anthropic, Gemini and Groq clients and the BM25 retriever, so it can run real evaluations. (@himanshu231204)
 - The README lists contributors with their photos, and its metrics, retrievers, commands and SDK example match the current release. It also says what's new and which Python version is required. (@himanshu231204)
 
 ### Fixed

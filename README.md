@@ -72,7 +72,18 @@ Reports keep questions and answers in local history. Rendered exports honor
 and free-form provider settings except numeric retrieval depth (`k`). Review
 older history files and dataset content before sharing them.
 
-For development:
+### Docker
+
+The image includes the OpenAI, Anthropic, Gemini and Groq clients and the BM25 retriever. Run it from the folder with your config and dataset:
+
+```bash
+docker run --rm -v "$PWD:/work" -w /work -e GROQ_API_KEY \
+  ghcr.io/openagenthq/openagent-eval:latest run config.yaml
+```
+
+`latest` follows the `main` branch. For a fixed version, use a release tag such as `1.1.1`.
+
+### Development
 
 ```bash
 git clone https://github.com/OpenAgentHQ/openagent-eval.git
