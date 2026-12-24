@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from openagent_eval.metrics.base import MetricResult
+from openagent_eval.metrics.generation._claims import ClaimSupport
 from openagent_eval.metrics.generation.faithfulness import Faithfulness
 from openagent_eval.metrics.generation.relevancy import AnswerRelevancy
 from openagent_eval.metrics.nli import (
@@ -226,7 +227,7 @@ class TestFaithfulnessNLIIntegration:
 # ============================================================
 
 
-class TestAnswerRelevancyNLIIntegration:
+class TestAnswerRelevancyEmbeddingIntegration:
     """Integration tests for AnswerRelevancy metric with embedding fallback."""
 
     def test_relevancy_empty_question(self):
@@ -332,7 +333,12 @@ class TestNLIPipelineIntegration:
     def test_metric_result_format(self):
         """Ensure all NLI-based metrics return proper MetricResult."""
         metric = Faithfulness()
-        result = metric.evaluate(answer="test", contexts=["test context"])
+        claims = ClaimSupport(supported=1, total=2, model="test-model")
+        with patch(
+            "openagent_eval.metrics.generation.faithfulness.check_claims",
+            return_value=claims,
+        ):
+            result = metric.evaluate(answer="test", contexts=["test context"])
         assert isinstance(result, MetricResult)
         assert 0.0 <= result.score <= 1.0
         assert isinstance(result.reason, str)
@@ -341,7 +347,10 @@ class TestNLIPipelineIntegration:
     def test_relevancy_metric_result_format(self):
         """Ensure relevancy metric returns proper MetricResult."""
         metric = AnswerRelevancy()
-        result = metric.evaluate(question="test question", answer="test answer")
+        with patch(
+            "openagent_eval.metrics.generation.relevancy.cosine", return_value=0.5
+        ):
+            result = metric.evaluate(question="test question", answer="test answer")
         assert isinstance(result, MetricResult)
         assert 0.0 <= result.score <= 1.0
         assert isinstance(result.reason, str)
