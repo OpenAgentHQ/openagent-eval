@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import TYPE_CHECKING
 
 from rich.console import Console
@@ -36,5 +37,6 @@ def test_direction_marker_does_not_wrap(
     result = CliRunner().invoke(app, ["compare", "a", "b", "-d", str(tmp_path)])
 
     assert result.exit_code == 0, result.output
-    row = next(r for r in result.output.splitlines() if "hallucination" in r)
+    output = re.sub(r"\x1b\[[0-9;]*m", "", result.output)  # CI forces colours on
+    row = next(r for r in output.splitlines() if "hallucination" in r)
     assert row.endswith("(lower is better)")

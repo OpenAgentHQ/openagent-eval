@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -12,6 +13,11 @@ from openagent_eval.cli.main import app
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+def _plain(text: str) -> str:
+    """Drop colour codes, which CI forces on."""
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
 
 
 def _validate(tmp_path: Path, content: str) -> tuple[int, str]:
@@ -25,7 +31,7 @@ def _validate(tmp_path: Path, content: str) -> tuple[int, str]:
         encoding="utf-8",
     )
     result = CliRunner().invoke(app, ["validate", str(config)])
-    return result.exit_code, " ".join(result.output.split())
+    return result.exit_code, " ".join(_plain(result.output).split())
 
 
 def test_valid_dataset_reports_its_size(tmp_path: Path) -> None:
@@ -95,7 +101,7 @@ def _validate_config(tmp_path: Path, **sections: Any) -> tuple[int, str]:
     result = CliRunner().invoke(app, ["validate", str(config)])
     assert result.exception is None or isinstance(result.exception, SystemExit)
     # Rich wraps long lines, so compare without whitespace
-    return result.exit_code, "".join(result.output.split())
+    return result.exit_code, "".join(_plain(result.output).split())
 
 
 def test_dataset_path_with_brackets_is_printed_literally(tmp_path: Path) -> None:
@@ -124,7 +130,7 @@ def test_config_error_is_printed_literally(tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ["validate", str(config)])
 
     assert result.exit_code == 2
-    step_1 = "".join(result.output.split()).split("FAILED", 1)[1]
+    step_1 = "".join(_plain(result.output).split()).split("FAILED", 1)[1]
     assert "config[red].txt" in step_1.split("Summary:", 1)[0]
 
 
