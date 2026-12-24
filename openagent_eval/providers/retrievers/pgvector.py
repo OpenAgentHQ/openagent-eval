@@ -151,13 +151,32 @@ class PGVectorRetriever(Retriever):
             ) from None
 
     def _fetch_rows(self, sql: str, params: tuple[Any, ...]) -> list[Any]:
-        """Connect if needed and run one query. Runs in a worker thread."""
-        # One lock acquisition, so close() can't run between the two steps.
+        """Run one query, reconnecting if needed. Runs in a worker thread.
+
+        If the server dropped a connection that worked before, for example in a
+        restart, the query is repeated once on a new one.
+        """
+        # One lock acquisition, so close() can't run between the steps.
         with self._lock:
-            self._connect()
+            reused = self._conn is not None
+            try:
+                return self._run_query(sql, params)
+            except Exception:
+                if not reused or self._conn is not None:
+                    raise
+            return self._run_query(sql, params)
+
+    def _run_query(self, sql: str, params: tuple[Any, ...]) -> list[Any]:
+        """Connect if needed and run one query. The caller holds the lock."""
+        self._connect()
+        try:
             with self._conn.cursor() as cur:
                 cur.execute(sql, params)
                 return list(cur.fetchall())
+        except Exception:
+            if self._conn.closed:
+                self._conn = None
+            raise
 
     def _close(self) -> None:
         """Close the connection after any running query. Runs in a worker thread."""

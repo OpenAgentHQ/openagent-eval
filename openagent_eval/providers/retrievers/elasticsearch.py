@@ -148,6 +148,8 @@ class ElasticsearchRetriever(Retriever):
                         "k": k,
                         "num_candidates": max(50, k * 10),
                     },
+                    # Without it, Elasticsearch returns at most 10 hits.
+                    "size": k,
                     "_source": [self._content_field],
                 }
             else:

@@ -98,6 +98,19 @@ class TestElasticsearchAsyncClient:
         assert kwargs["knn"]["query_vector"] == [0.1, 0.2, 0.3]
         assert len(docs) == 1
 
+    @pytest.mark.parametrize("mode", ["lexical", "knn"])
+    async def test_search_asks_for_k_hits(self, mode: str) -> None:
+        """Elasticsearch returns only 10 hits unless ``size`` is set."""
+        es_module, client = _make_es_mock()
+
+        with patch.dict("sys.modules", {"elasticsearch": es_module}):
+            retriever = _build_retriever(
+                mode=mode, embedder=_FakeEmbedder(), vector_field="embedding"
+            )
+            await retriever.retrieve("hello", k=12)
+
+        assert client.search.call_args.kwargs["size"] == 12
+
     async def test_construction_failure_raises_typed_error(self):
         es_module = MagicMock()
         es_module.AsyncElasticsearch = MagicMock(side_effect=RuntimeError("bad config"))

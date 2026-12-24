@@ -10,10 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
+- The `elasticsearch` extra now installs the version 8 client, which works with Elasticsearch 8 and 9 servers. Version 8 servers rejected every query from the version 9 client that pip used to install. (#469) (@himanshu231204)
 - `CLAUDE.md` now says that failed items and metrics that raise get the metric's worst score, not always 0.0. (#460) (@himanshu231204)
 
 ### Fixed
 
+- The `elasticsearch` retriever now returns `k` documents in `knn` mode when `k` is above 10. It used to stop at 10 without a warning. (#470) (@himanshu231204)
+- The `pgvector` retriever now reconnects and repeats the query when the server has dropped the connection, for example in a restart. Before, every later query in the run failed. (#471) (@himanshu231204)
 - Metrics can now say that a lower score is better, with `higher_is_better = False` on the metric class. `hallucination` does, and each run's summary lists such metrics. (#460) (@himanshu231204)
 - `oaeval compare` and variant rankings no longer count more hallucination as an improvement. Lower-is-better metrics are marked, and count as `1 - score` in the overall score. This also fixes comparisons of reports saved by older versions. `oaeval list --sort score` ranks runs the same way. (#460) (@himanshu231204)
 - Failed items and metrics that raise an error now count as the metric's worst score: 0.0, or 1.0 where lower is better. Failed items still get no latency, token count or cost score. Before, they counted as 0.0, so a run where every LLM call failed got a perfect `hallucination` score. As a result, a gate such as `hallucination:lt:0.05` with `--no-fail-on-error` now fails when enough items failed, instead of passing. (#460) (@himanshu231204)
