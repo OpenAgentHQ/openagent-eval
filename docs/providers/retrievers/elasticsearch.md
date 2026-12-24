@@ -11,7 +11,9 @@ baseline; kNN mode adds semantic search with an embedder.
 
 ## Prerequisites
 
-- A running Elasticsearch cluster
+- A running Elasticsearch 8 or 9 cluster. The extra installs the version 8
+  client, which works with both. The version 9 client can't query version 8
+  servers.
 - Install the client:
   ```bash
   pip install "openagent-eval[elasticsearch]"

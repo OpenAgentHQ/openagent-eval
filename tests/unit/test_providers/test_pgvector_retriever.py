@@ -20,7 +20,10 @@ import pytest
 
 from openagent_eval.config.models import Config
 from openagent_eval.core.engine import Engine
-from openagent_eval.exceptions.provider import ProviderConnectionError
+from openagent_eval.exceptions.provider import (
+    ProviderConnectionError,
+    ProviderExecutionError,
+)
 from openagent_eval.providers.embedders.base import Embedder
 from openagent_eval.providers.retrievers.pgvector import PGVectorRetriever
 from openagent_eval.reports.manager import ReportManager
@@ -44,7 +47,7 @@ class _FakeEmbedder(Embedder):
 
 def _make_psycopg_mock() -> MagicMock:
     """Build a fake ``psycopg`` whose async connection fails, as on Windows."""
-    conn = MagicMock()
+    conn = MagicMock(closed=False)
     cursor = conn.cursor.return_value.__enter__.return_value
     cursor.fetchall.return_value = [("doc text", 0.95)]
 
@@ -188,6 +191,86 @@ class TestPGVectorConnection:
         assert len(docs) == 1
         assert psycopg.connect.call_count == 2
         psycopg.connect.return_value.close.assert_called_once()
+
+
+def _break_connection(conn: MagicMock) -> None:
+    """Make the next query fail and close *conn*, as when the server drops it."""
+
+    def drop(*_: Any) -> None:
+        conn.closed = True
+        raise RuntimeError("terminating connection")
+
+    conn.cursor.return_value.__enter__.return_value.execute.side_effect = drop
+
+
+class TestDroppedConnection:
+    """The server can close the connection between or during queries (#471)."""
+
+    async def test_reconnects_and_repeats_the_query(self) -> None:
+        psycopg = _make_psycopg_mock()
+        dropped = psycopg.connect.return_value
+        fresh = _make_psycopg_mock().connect.return_value
+        psycopg.connect.side_effect = [dropped, fresh]
+
+        with patch.dict("sys.modules", {"psycopg": psycopg}):
+            retriever = _build_retriever()
+            await retriever.retrieve("q1")
+            _break_connection(dropped)
+            results = await asyncio.gather(
+                *(retriever.retrieve(f"q{i}") for i in range(5))
+            )
+
+        assert all(len(docs) == 1 for docs in results)
+        assert psycopg.connect.call_count == 2
+
+    async def test_new_connection_that_drops_is_not_repeated(self) -> None:
+        psycopg = _make_psycopg_mock()
+        dropped = psycopg.connect.return_value
+        fresh = _make_psycopg_mock().connect.return_value
+        psycopg.connect.side_effect = [dropped, fresh]
+        _break_connection(dropped)
+
+        with patch.dict("sys.modules", {"psycopg": psycopg}):
+            retriever = _build_retriever()
+            with pytest.raises(ProviderExecutionError, match="terminating connection"):
+                await retriever.retrieve("q1")
+            psycopg.connect.assert_called_once()
+            docs = await retriever.retrieve("q2")
+
+        assert len(docs) == 1
+
+    async def test_works_again_once_the_server_is_back(self) -> None:
+        psycopg = _make_psycopg_mock()
+        dropped = psycopg.connect.return_value
+        fresh = _make_psycopg_mock().connect.return_value
+        refused = OSError("connection refused")
+        psycopg.connect.side_effect = [dropped, refused, fresh]
+
+        with patch.dict("sys.modules", {"psycopg": psycopg}):
+            retriever = _build_retriever()
+            await retriever.retrieve("q1")
+            _break_connection(dropped)
+            with pytest.raises(ProviderConnectionError, match="connection refused"):
+                await retriever.retrieve("q2")
+            docs = await retriever.retrieve("q3")
+
+        assert len(docs) == 1
+
+    async def test_other_query_errors_keep_the_connection(self) -> None:
+        psycopg = _make_psycopg_mock()
+        conn = psycopg.connect.return_value
+        execute = conn.cursor.return_value.__enter__.return_value.execute
+
+        with patch.dict("sys.modules", {"psycopg": psycopg}):
+            retriever = _build_retriever()
+            await retriever.retrieve("q1")
+            execute.reset_mock()
+            execute.side_effect = RuntimeError('relation "docs" does not exist')
+            with pytest.raises(ProviderExecutionError, match="does not exist"):
+                await retriever.retrieve("q2")
+
+        execute.assert_called_once()
+        psycopg.connect.assert_called_once()
 
 
 async def _connection_error(psycopg: Any, dsn: str) -> ProviderConnectionError:
