@@ -60,6 +60,28 @@ class ClaimExtractor:
         r"\b(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec|No|Fig|Vol)\.$"
     )
 
+    _CONJUNCTION = re.compile(
+        r",\s*(?:and|but|also|moreover|furthermore|however)\s+", re.IGNORECASE
+    )
+
+    _SUBJECT_PRONOUNS = frozenset(
+        {"i", "you", "he", "she", "it", "we", "they", "there"}
+    )
+
+    # Common verbs that show a statement rather than a list item
+    # fmt: off
+    _VERBS = frozenset({
+        "is", "are", "was", "were", "has", "have", "had", "does",
+        "do", "did", "can", "could", "will", "would", "shall", "should",
+        "may", "might", "must", "isn't", "aren't", "wasn't", "weren't", "hasn't",
+        "haven't", "hadn't", "doesn't", "don't", "didn't", "can't", "cannot", "couldn't",
+        "won't", "wouldn't", "shouldn't",
+    })
+    # fmt: on
+
+    # A verb after one of these describes the list item: "support that is free"
+    _RELATIVE_WORDS = frozenset({"that", "which", "who", "whose", "where", "when"})
+
     def extract(self, answer: str) -> list[Claim]:
         """Extract atomic claims from an answer.
 
@@ -129,22 +151,51 @@ class ClaimExtractor:
         return [s.strip() for s in sentences if s.strip()]
 
     def _split_compound(self, sentence: str) -> list[str]:
-        """Split compound sentences into simpler claims.
+        """Split a sentence that joins several statements into one claim each.
 
-        Handles conjunctions like 'and', 'but', 'also'.
+        Splits at a comma and a conjunction such as "and" or "but", unless the
+        text after it only continues a list. Otherwise splits at semicolons.
         """
-        # Split on coordinating conjunctions preceded by comma
-        parts = re.split(
-            r",\s*(?:and|but|also|moreover|furthermore|however)\s+",
-            sentence,
-            flags=re.IGNORECASE,
+        parts: list[str] = []
+        start = 0
+        for match in self._CONJUNCTION.finditer(sentence):
+            left = sentence[start : match.start()]
+            if self._joins_statements(left, sentence[match.end() :]):
+                parts.append(left)
+                start = match.end()
+        if parts:
+            return [*parts, sentence[start:]]
+        return re.split(r";\s*", sentence)
+
+    def _joins_statements(self, left: str, right: str) -> bool:
+        """Tell "it is fast, and it is free" from "English, Hindi, and Tamil".
+
+        When unsure, the text stays together: part of a list is not a claim, so
+        checking it alone would mark a correct answer as unsupported.
+        """
+        words = self._words_before_clause_end(right)
+        if words and words[0] in self._SUBJECT_PRONOUNS:
+            return True
+        if not re.search(r",\s", left):
+            # No list so far. One or two words can't be a statement of their own.
+            return len(words) > 2
+        # After a list, both sides need a verb, and the right one a subject too.
+        has_verb = not self._VERBS.isdisjoint(re.findall(r"[a-z']+", left.lower()))
+        return (
+            has_verb
+            and not self._VERBS.isdisjoint(words[1:])
+            and (words[0] not in self._VERBS)
         )
 
-        # If no split happened, try splitting on semicolons
-        if len(parts) == 1:
-            parts = re.split(r";\s*", sentence)
-
-        return parts if len(parts) > 1 else [sentence]
+    def _words_before_clause_end(self, text: str) -> list[str]:
+        """Return the lowercase words before a comma or a word such as "which"."""
+        words: list[str] = []
+        for word in re.split(r"[,;]\s", text, maxsplit=1)[0].lower().split():
+            word = word.replace("\u2019", "'").strip("*_`\"'.:!?()")
+            if word in self._RELATIVE_WORDS:
+                break
+            words.append(word)
+        return words
 
     def _clean_claim(self, text: str) -> str:
         """Clean and normalize a claim string."""
