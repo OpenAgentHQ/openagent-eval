@@ -29,6 +29,7 @@ from openagent_eval.metrics.generation.llm_judge import (
     LLMJudgeMetric,
 )
 from openagent_eval.providers.base.agent import Agent
+from openagent_eval.providers.llm.mock import MockLLMProvider
 from openagent_eval.types.agent import AgentStep, AgentTask
 
 if TYPE_CHECKING:
@@ -230,20 +231,17 @@ async def test_metrics_see_the_callers_context_variables() -> None:
 
 
 async def test_llm_judge_works_from_the_scoring_thread() -> None:
-    class JudgeLLM:
+    prompts: list[str] = []
+
+    class JudgeLLM(MockLLMProvider):
         name = "judge-llm"
 
         async def generate(self, prompt: str, **kwargs: Any) -> str:
+            prompts.append(prompt)
             await asyncio.sleep(0)
             return '{"score": 0.8, "reason": "relevant"}'
 
-    class AnswerJudge(LLMJudgeMetric):
-        def evaluate(self, **kwargs: Any) -> MetricResult:
-            return super().evaluate(
-                premise=kwargs["question"], hypothesis=kwargs["answer"]
-            )
-
-    judge = AnswerJudge(provider=JudgeLLM(), criteria=RELEVANCY_CRITERIA)
+    judge = LLMJudgeMetric(provider=JudgeLLM(), criteria=RELEVANCY_CRITERIA)
     pipeline = Pipeline(
         _config(), llm=TimedLLM(), metrics=[("judge", judge)], executor=Executor()
     )
@@ -252,6 +250,13 @@ async def test_llm_judge_works_from_the_scoring_thread() -> None:
 
     assert [r.metadata["metric_errors"] for r in result.results] == [{}, {}]
     assert [r.metrics for r in result.results] == [{"judge": 0.8}] * 2
+    # Either answer can finish generating first.
+    assert sorted(prompts) == sorted(
+        RELEVANCY_CRITERIA.scoring_prompt.format(
+            premise=question, hypothesis=f"answer {question}"
+        )
+        for question in ("q0", "q1")
+    )
 
 
 async def test_abort_does_not_wait_for_scoring_and_drops_queued_items() -> None:
