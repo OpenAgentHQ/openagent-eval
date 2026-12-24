@@ -323,7 +323,7 @@ Contributed but not listed? Open a pull request to add yourself.
 |---------|-------------|
 | `oaeval init` | Create configuration file (interactive wizard) |
 | `oaeval run <config>` | Run evaluation pipeline |
-| `oaeval test <config>` | Run an evaluation as a CI check with score thresholds |
+| `oaeval test <config> --threshold faithfulness:gte:0.8` | Run an evaluation as a CI check that fails below a score |
 | `oaeval report <id>` | View evaluation reports |
 | `oaeval compare <a> <b>` | Compare two experiments |
 | `oaeval list` | List previous evaluations |
