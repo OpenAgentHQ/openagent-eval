@@ -33,6 +33,17 @@ RETRIEVER_PROVIDERS = [
     ("memory", "In-memory (testing)"),
 ]
 
+# Retrievers that search a document file you provide
+_LOCAL_RETRIEVERS = frozenset({"bm25", "faiss", "memory"})
+# Retrievers whose config must name an embedder
+_EMBEDDER_RETRIEVERS = frozenset({"faiss", "memory", "pinecone", "qdrant"})
+_DEFAULT_DOCUMENTS_PATH = "data/corpus.json"
+_REMOTE_SETTINGS = {
+    "pinecone": {"index_name": "my-index"},
+    "qdrant": {"collection_name": "my_collection", "url": "http://localhost:6333"},
+    "weaviate": {"collection": "MyCollection", "url": "http://localhost:8080"},
+}
+
 # Model options per provider
 MODEL_OPTIONS = {
     "openai": [
@@ -209,6 +220,12 @@ def _interactive_wizard() -> str:
         choices=[str(i) for i in range(1, len(RETRIEVER_PROVIDERS) + 1)],
     )
     retriever_name = RETRIEVER_PROVIDERS[int(retriever_idx) - 1][0]
+    documents_path = None
+    if retriever_name in _LOCAL_RETRIEVERS:
+        documents_path = Prompt.ask(
+            "  Path to the documents to search (JSON or JSONL)",
+            default=_DEFAULT_DOCUMENTS_PATH,
+        )
 
     # 5. Metrics
     console.print("\n[bold]5. Metrics[/bold]")
@@ -244,10 +261,27 @@ def _interactive_wizard() -> str:
         retriever_provider=retriever_name,
         metrics=metrics,
         output_format=output_format,
+        documents_path=documents_path,
     )
 
     console.print("\n[dim]Configuration generated successfully![/dim]")
     return config
+
+
+def _retriever_section(provider: str, documents_path: str | None) -> dict[str, object]:
+    """Build a retriever section with the settings that provider needs."""
+    settings: dict[str, str]
+    if provider in _LOCAL_RETRIEVERS:
+        settings = {"documents_path": documents_path or _DEFAULT_DOCUMENTS_PATH}
+    else:
+        settings = _REMOTE_SETTINGS.get(provider, {"collection_name": "my_collection"})
+    section: dict[str, object] = {"provider": provider, "settings": dict(settings)}
+    if provider in _EMBEDDER_RETRIEVERS:
+        section["embedder"] = {
+            "provider": "sentence_transformers",
+            "model": "all-MiniLM-L6-v2",
+        }
+    return section
 
 
 def _build_config(
@@ -257,6 +291,7 @@ def _build_config(
     retriever_provider: str,
     metrics: dict[str, list[str]],
     output_format: str,
+    documents_path: str | None = None,
 ) -> str:
     """Build YAML configuration string.
 
@@ -267,6 +302,7 @@ def _build_config(
         retriever_provider: Retriever provider name.
         metrics: Metrics configuration dict.
         output_format: Output format.
+        documents_path: Documents file for a retriever that searches one.
 
     Returns:
         YAML configuration string.
@@ -283,10 +319,7 @@ def _build_config(
     config = {
         "dataset": {"path": dataset_path},
         "llm": {"provider": llm_provider, "model": model, "temperature": 0.0},
-        "retriever": {
-            "provider": retriever_provider,
-            "settings": {"collection_name": "my_collection"},
-        },
+        "retriever": _retriever_section(retriever_provider, documents_path),
         "metrics": metrics,
         "report": {"output": output_format, "output_dir": "./reports"},
     }

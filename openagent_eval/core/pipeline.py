@@ -27,6 +27,7 @@ from openagent_eval.core.executor import TokenBucketRateLimiter
 from openagent_eval.exceptions import CacheError, MetricExecutionError
 from openagent_eval.providers.models import TokenUsage
 from openagent_eval.providers.pricing import get_model_pricing
+from openagent_eval.utils.metric_direction import worst_score
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -44,9 +45,9 @@ _T = TypeVar("_T")
 _CACHE_HIT_USAGE = TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
 
 # Metrics that measure the model call itself. A failed item made no usable
-# call, so these give it no score instead of a 0.0 placeholder that a gate
-# would read as a real (very fast, very cheap) measurement. The configured
-# ``performance`` and ``cost`` metrics are treated the same way.
+# call, so these give it no score instead of a placeholder that a gate could
+# read as a real measurement. The configured ``performance`` and ``cost``
+# metrics are treated the same way.
 _CALL_METRICS = frozenset({"latency", "token_count", "cost_estimate"})
 _RETRIEVAL_FAILED_SKIP_REASON = "Not scored: retrieval failed"
 _FAILED_ITEM_SKIP_REASON = "Not scored: item failed"
@@ -410,10 +411,11 @@ class Pipeline:
     ) -> EvaluationResult:
         """Record a failed item and return its placeholder result.
 
-        Quality metrics score 0.0 and metrics of the model call itself are
-        skipped, since a failed item made no usable call.
+        Quality metrics get their worst score and metrics of the model call
+        itself are skipped, since a failed item made no usable call.
         """
         call_metrics = self._call_metric_names()
+        lower = self._lower_is_better_metrics()
         result.errors.append(
             {
                 "item": {k: v for k, v in item.items() if k != "metadata"},
@@ -427,7 +429,9 @@ class Pipeline:
             ground_truth=item.get("ground_truth"),
             contexts=[],
             metrics={
-                name: 0.0 for name, _ in self._metrics if name not in call_metrics
+                name: worst_score(name, lower)
+                for name, _ in self._metrics
+                if name not in call_metrics
             },
             metadata={
                 **self._dataset_metadata(item),
@@ -690,6 +694,7 @@ class Pipeline:
         A metric that returns ``metadata["skipped"] = True`` gives no score
         for the item: it is left out of ``scores`` (and so out of the run
         averages and threshold gates) and its reason is kept in ``skipped``.
+        A metric that raises gets its worst score.
 
         Returns:
             Scores, errors, scoring methods and skip reasons keyed by metric
@@ -747,7 +752,7 @@ class Pipeline:
                 if isinstance(method, str):
                     methods[name] = method
             except Exception as e:
-                scores[name] = 0.0
+                scores[name] = worst_score(name, self._lower_is_better_metrics())
                 errors[name] = str(e)
 
         return scores, errors, methods, skipped
@@ -816,6 +821,7 @@ class Pipeline:
                 "metric_errors": {},
                 "retrieval_failures": 0,
                 "retrieval_error": None,
+                "lower_is_better_metrics": self._lower_is_better_metrics(),
             }
 
         metric_sums: dict[str, float] = {}
@@ -885,7 +891,16 @@ class Pipeline:
             "metric_errors": metric_errors,
             "retrieval_failures": len(retrieval_errors),
             "retrieval_error": retrieval_errors[0] if retrieval_errors else None,
+            "lower_is_better_metrics": self._lower_is_better_metrics(),
         }
+
+    def _lower_is_better_metrics(self) -> list[str]:
+        """Names of configured metrics for which 0.0 is the best score."""
+        return sorted(
+            name
+            for name, metric in self._metrics
+            if getattr(metric, "higher_is_better", True) is False
+        )
 
     def _result_cost_usd(self, result: EvaluationResult) -> float | None:
         """Return the item's USD cost, or None when it can't be priced."""

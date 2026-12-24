@@ -12,6 +12,10 @@ from openagent_eval.cli.context import get_context
 from openagent_eval.cli.utils.constants import DEFAULT_OUTPUT_DIR
 from openagent_eval.cli.utils.display import display_report_list
 from openagent_eval.reports.manager import ReportManager
+from openagent_eval.utils.metric_direction import (
+    average_quality,
+    lower_is_better_metrics,
+)
 
 console = Console()
 
@@ -211,13 +215,12 @@ def _sort_reports(
             data = manager.load_report(report["report_id"], output_dir)
             summary = data.get("summary", {})
             if sort_by == "score":
-                # Get average score from metrics
+                # Rank by quality, so less of a lower-is-better metric wins
                 metrics = summary.get(
                     "metrics_summary", summary.get("metrics", data.get("metrics", {}))
                 )
-                if metrics:
-                    return float(sum(metrics.values()) / len(metrics))
-                return 0.0
+                lower = lower_is_better_metrics(summary)
+                return float(average_quality(metrics or {}, lower) or 0.0)
             elif sort_by == "cost":
                 # Get total cost
                 return float(

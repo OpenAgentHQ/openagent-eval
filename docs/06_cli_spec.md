@@ -141,7 +141,7 @@ oaeval validate [CONFIG_PATH]
 - Validates YAML syntax
 - Checks configuration schema
 - Verifies API key availability
-- Validates dataset file existence
+- Loads the dataset and reports invalid items (Hugging Face Hub datasets are not downloaded or checked)
 - Shows warnings and recommendations
 
 **Example output:**
@@ -160,8 +160,7 @@ Config: config.yaml
   OK All required API keys configured
 
 4. Checking dataset...
-  OK Dataset found: data/questions.json
-  Size: 12.5 KB
+  OK Dataset loaded: data/questions.json (120 items)
 
 5. Checking output directory...
   OK Output directory exists: ./reports

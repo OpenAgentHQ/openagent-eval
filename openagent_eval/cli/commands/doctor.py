@@ -16,6 +16,7 @@ from rich.table import Table
 from openagent_eval import __version__
 from openagent_eval.cli.context import get_context
 from openagent_eval.cli.utils.discovery import find_config_file
+from openagent_eval.cli.utils.logs import configure_logging
 from openagent_eval.config.loader import load_config
 from openagent_eval.exceptions import ConfigurationError
 
@@ -73,6 +74,7 @@ def doctor_command(
 
     if verbose:
         ctx.verbose = True
+        configure_logging(verbose=True)
 
     console.print("[bold blue]OpenAgent Eval[/bold blue] - Environment Check\n")
 

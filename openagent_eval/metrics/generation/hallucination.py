@@ -66,6 +66,7 @@ class HallucinationDetection(BaseMetric):
 
     name = "hallucination"
     description = "Detects information in the answer not present in contexts"
+    higher_is_better = False
 
     def evaluate(self, **kwargs: Any) -> MetricResult:
         """Evaluate hallucination.

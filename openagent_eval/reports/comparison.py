@@ -17,6 +17,11 @@ from openagent_eval.reports.base import (
     MultiExperimentComparison,
     ReportGenerator,
 )
+from openagent_eval.utils.metric_direction import (
+    average_quality,
+    lower_is_better_metrics,
+    quality,
+)
 
 
 @dataclass(frozen=True)
@@ -26,8 +31,9 @@ class RankedExperiment:
     Attributes:
         rank: 1 for the best run. Runs with equal overall scores share a rank.
         name: The run's label.
-        overall: Mean of the metrics every run scored, or ``None`` if there
-            are none.
+        overall: Mean quality over the metrics every run scored, from 0.0 to
+            1.0 (best). A lower-is-better metric counts as ``1 - score``.
+            ``None`` if no metric was scored by every run.
         metrics: Average score per metric for this run.
         errors: Number of failed items.
         items: Number of evaluated items.
@@ -67,16 +73,17 @@ def rank_experiments(
     metric_averages: list[dict[str, float]],
     errors: list[int],
     items: list[int],
+    lower_is_better: frozenset[str] = frozenset(),
 ) -> list[RankedExperiment]:
     """Rank runs by their mean score over the metrics they all scored.
 
-    Higher is better for every metric, since all scores are in [0, 1] with 1
-    best. Ties are broken by fewer failed items, then by run order. Runs
-    with no common metrics come last, unranked by score.
+    A metric in ``lower_is_better`` counts as ``1 - score``, so a higher
+    overall is always better. Ties are broken by fewer failed items, then by
+    run order. Runs with no common metrics come last, unranked by score.
     """
     shared = common_metrics(metric_averages)
     overall = [
-        sum(averages[m] for m in shared) / len(shared) if shared else None
+        average_quality({m: averages[m] for m in shared}, lower_is_better)
         for averages in metric_averages
     ]
     order = sorted(
@@ -158,6 +165,10 @@ class ComparisonReport(ReportGenerator):
         baseline_metrics = self._extract_metric_averages(report.baseline_results)
         experiment_metrics = self._extract_metric_averages(report.experiment_results)
 
+        lower = lower_is_better_metrics(
+            report.baseline_results.summary
+        ) | lower_is_better_metrics(report.experiment_results.summary)
+
         # All metric names
         all_metrics = sorted(set(baseline_metrics) | set(experiment_metrics))
 
@@ -174,6 +185,7 @@ class ComparisonReport(ReportGenerator):
             regressed = 0
             not_compared = 0
             for metric_name in all_metrics:
+                note = "  (lower is better)" if metric_name in lower else ""
                 base_opt = baseline_metrics.get(metric_name)
                 exp_opt = experiment_metrics.get(metric_name)
                 if base_opt is None or exp_opt is None:
@@ -184,17 +196,21 @@ class ComparisonReport(ReportGenerator):
                     base_txt = "n/a" if base_opt is None else f"{base_opt:.4f}"
                     exp_txt = "n/a" if exp_opt is None else f"{exp_opt:.4f}"
                     lines.append(
-                        f"  {metric_name:<30} {base_txt:>10} {exp_txt:>10} {'n/a':>10}"
+                        f"  {metric_name:<30} {base_txt:>10} {exp_txt:>10} "
+                        f"{'n/a':>10}{note}"
                     )
                     continue
                 base_val = base_opt
                 exp_val = exp_opt
                 delta = exp_val - base_val
+                gain = quality(metric_name, exp_val, lower) - quality(
+                    metric_name, base_val, lower
+                )
 
-                if delta > 0.001:
+                if gain > 0.001:
                     indicator = "+"
                     improved += 1
-                elif delta < -0.001:
+                elif gain < -0.001:
                     indicator = ""
                     regressed += 1
                 else:
@@ -202,7 +218,7 @@ class ComparisonReport(ReportGenerator):
 
                 lines.append(
                     f"  {metric_name:<30} {base_val:>10.4f} {exp_val:>10.4f} "
-                    f"{indicator}{delta:>+9.4f}"
+                    f"{indicator:<1}{delta:>+9.4f}{note}"
                 )
 
             lines.append("")
@@ -220,42 +236,9 @@ class ComparisonReport(ReportGenerator):
                 lines.append(f"  Not compared:      {not_compared}")
             lines.append("")
 
-            # Overall scores (common metrics only for fair comparison)
-            if baseline_metrics and experiment_metrics:
-                common_metrics = sorted(set(baseline_metrics) & set(experiment_metrics))
-                if common_metrics:
-                    base_overall = sum(
-                        baseline_metrics[m] for m in common_metrics
-                    ) / len(common_metrics)
-                    exp_overall = sum(
-                        experiment_metrics[m] for m in common_metrics
-                    ) / len(common_metrics)
-                    lines.append(f"  Baseline overall:    {base_overall:.4f}")
-                    lines.append(f"  Experiment overall:  {exp_overall:.4f}")
-                    overall_delta = exp_overall - base_overall
-                    lines.append(f"  Overall delta:       {overall_delta:+.4f}")
-                    lines.append("")
-
-                    # Winner
-                    if exp_overall > base_overall:
-                        lines.append(f"  >> WINNER: {report.experiment_name}")
-                    elif exp_overall < base_overall:
-                        lines.append(f"  >> WINNER: {report.baseline_name}")
-                    else:
-                        lines.append("  >> TIE")
-                else:
-                    lines.append("  No common metrics to compare overall scores.")
-                    lines.append("")
-            elif baseline_metrics:
-                lines.append(
-                    f"  Baseline overall:    {sum(baseline_metrics.values()) / len(baseline_metrics):.4f}"
-                )
-                lines.append("")
-            elif experiment_metrics:
-                lines.append(
-                    f"  Experiment overall:  {sum(experiment_metrics.values()) / len(experiment_metrics):.4f}"
-                )
-                lines.append("")
+            lines.extend(
+                self._overall_lines(report, baseline_metrics, experiment_metrics, lower)
+            )
         else:
             lines.append("  No metrics available for comparison.")
             lines.append("")
@@ -280,6 +263,39 @@ class ComparisonReport(ReportGenerator):
 
         return "\n".join(lines)
 
+    @staticmethod
+    def _overall_lines(
+        report: ExperimentComparison,
+        baseline: dict[str, float],
+        experiment: dict[str, float],
+        lower: frozenset[str],
+    ) -> list[str]:
+        """Overall scores and the winner, from metrics both runs scored."""
+        shared = common_metrics([baseline, experiment])
+        base = average_quality({m: baseline[m] for m in shared}, lower)
+        exp = average_quality({m: experiment[m] for m in shared}, lower)
+        if base is None or exp is None:
+            if baseline and experiment:
+                return ["  No common metrics to compare overall scores.", ""]
+            label, only = (
+                ("Baseline overall:   ", baseline)
+                if baseline
+                else ("Experiment overall: ", experiment)
+            )
+            return [f"  {label} {average_quality(only, lower) or 0.0:.4f}", ""]
+        lines = [
+            f"  Baseline overall:    {base:.4f}",
+            f"  Experiment overall:  {exp:.4f}",
+            f"  Overall delta:       {exp - base:+.4f}",
+        ]
+        if any(m in lower for m in shared):
+            lines.append("  Lower-is-better metrics count as 1 - score.")
+        lines.append("")
+        if exp == base:
+            return [*lines, "  >> TIE"]
+        winner = report.experiment_name if exp > base else report.baseline_name
+        return [*lines, f"  >> WINNER: {winner}"]
+
     def rank(self, report: MultiExperimentComparison) -> list[RankedExperiment]:
         """Rank the runs of a multi-run comparison, best first."""
         return rank_experiments(
@@ -287,6 +303,14 @@ class ComparisonReport(ReportGenerator):
             [self._extract_metric_averages(r) for r in report.results],
             [len(r.errors) for r in report.results],
             [len(r.results) for r in report.results],
+            self._lower_is_better(report),
+        )
+
+    @staticmethod
+    def _lower_is_better(report: MultiExperimentComparison) -> frozenset[str]:
+        """Lower-is-better metrics of any compared run."""
+        return frozenset().union(
+            *(lower_is_better_metrics(r.summary) for r in report.results)
         )
 
     def _generate_multi(self, report: MultiExperimentComparison) -> str:
@@ -318,7 +342,8 @@ class ComparisonReport(ReportGenerator):
         if all_metrics:
             lines.append("METRICS")
             lines.append("-" * 60)
-            lines.extend(self._metric_rows(ranked, all_metrics, shared))
+            lower = self._lower_is_better(report)
+            lines.extend(self._metric_rows(ranked, all_metrics, shared, lower))
             lines.append("")
         lines.append(self._winner_line(ranked))
         lines.append("=" * 60)
@@ -326,7 +351,10 @@ class ComparisonReport(ReportGenerator):
 
     @staticmethod
     def _metric_rows(
-        ranked: list[RankedExperiment], all_metrics: list[str], shared: list[str]
+        ranked: list[RankedExperiment],
+        all_metrics: list[str],
+        shared: list[str],
+        lower: frozenset[str],
     ) -> list[str]:
         """One row per metric, one column per variant in rank order."""
         name_width = max(len("Metric"), *(len(m) for m in all_metrics))
@@ -337,13 +365,15 @@ class ComparisonReport(ReportGenerator):
         rows = [header]
         for metric in all_metrics:
             scores = [r.metrics.get(metric) for r in ranked]
-            best = max((v for v in scores if v is not None), default=None)
+            pick = min if metric in lower else max
+            best = pick((v for v in scores if v is not None), default=None)
             cells = ""
             for value, w in zip(scores, widths, strict=True):
                 text = "n/a" if value is None else f"{value:.4f}"
                 text += "*" if value is not None and value == best else " "
                 cells += f"  {text:>{w}}"
-            marker = "" if metric in shared else "  (not in overall)"
+            marker = "  (lower is better)" if metric in lower else ""
+            marker += "" if metric in shared else "  (not in overall)"
             rows.append(f"  {metric:<{name_width}}{cells}{marker}")
         rows.append("  * best for that metric")
         return rows

@@ -23,6 +23,7 @@ from rich.table import Table
 from openagent_eval import __version__
 from openagent_eval.cli.context import get_context
 from openagent_eval.cli.utils.helpers import load_config_from_path
+from openagent_eval.cli.utils.logs import configure_logging
 from openagent_eval.config.models import LLMConfig
 from openagent_eval.corpus.auditor import CorpusAuditor
 from openagent_eval.corpus.models import AuditReport, IssueSeverity
@@ -211,6 +212,7 @@ def audit_command(
 
     if verbose:
         ctx.verbose = True
+        configure_logging(verbose=True)
 
     # Load the optional corpus config section from a config file. Explicit CLI
     # flags take precedence over the file's values (see _resolve_audit_settings).

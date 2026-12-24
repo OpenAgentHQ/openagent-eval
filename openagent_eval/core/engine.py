@@ -141,6 +141,9 @@ class Engine:
             "metric_errors": result.summary.get("metric_errors", {}),
             "retrieval_failures": result.summary.get("retrieval_failures", 0),
             "retrieval_error": result.summary.get("retrieval_error"),
+            "lower_is_better_metrics": result.summary.get(
+                "lower_is_better_metrics", []
+            ),
         }
 
         return EvaluationReport(

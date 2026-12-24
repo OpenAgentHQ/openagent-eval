@@ -3,16 +3,29 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
 from openagent_eval.cli.utils.discovery import get_config_path
 from openagent_eval.config.loader import load_config
 from openagent_eval.config.validator import validate_api_keys, validate_config
-from openagent_eval.exceptions import ConfigurationError
+from openagent_eval.datasets.factory import load_dataset
+from openagent_eval.exceptions import (
+    ConfigurationError,
+    DatasetValidationError,
+    OpenAgentEvalError,
+)
+
+if TYPE_CHECKING:
+    from openagent_eval.config.models import Config
 
 console = Console()
+
+# How many invalid dataset entries to list
+_MAX_DATASET_ERRORS = 3
 
 
 def validate_command(
@@ -42,7 +55,7 @@ def validate_command(
         raise typer.Exit(code=2) from exc
 
     console.print("[bold blue]OpenAgent Eval[/bold blue] - Configuration Validator")
-    console.print(f"[dim]Config: {path}[/dim]\n")
+    console.print(f"[dim]Config: {escape(str(path))}[/dim]\n")
 
     # Track validation state
     has_errors = False
@@ -55,7 +68,7 @@ def validate_command(
         config = load_config(path)
         console.print("  [green]OK[/green] YAML syntax valid")
     except ConfigurationError as e:
-        console.print(f"  [red]FAILED[/red] {e.message}")
+        console.print(f"  [red]FAILED[/red] {escape(e.message)}")
         errors.append(e.message)
         has_errors = True
         # Can't continue without valid config
@@ -69,7 +82,7 @@ def validate_command(
         warnings.extend(config_warnings)
         console.print("  [green]OK[/green] Configuration schema valid")
     except ConfigurationError as e:
-        console.print(f"  [red]FAILED[/red] {e.message}")
+        console.print(f"  [red]FAILED[/red] {escape(e.message)}")
         errors.append(e.message)
         has_errors = True
 
@@ -80,54 +93,36 @@ def validate_command(
         for key in missing_keys:
             msg = f"Missing API key: {key}"
             warnings.append(msg)
-            console.print(f"  [yellow]WARNING[/yellow] {msg}")
+            console.print(f"  [yellow]WARNING[/yellow] {escape(msg)}")
     else:
         console.print("  [green]OK[/green] All required API keys configured")
 
     # 4. Validate dataset path
     console.print("\n[bold]4. Checking dataset...[/bold]")
-    dataset_path = Path(config.dataset.path)
-    if config.dataset.is_hub_dataset:
-        console.print(
-            f"  Hugging Face Hub dataset: {config.dataset.path} (not downloaded)"
-        )
-    elif dataset_path.exists():
-        console.print(f"  [green]OK[/green] Dataset found: {config.dataset.path}")
-        # Show dataset size
-        try:
-            size = dataset_path.stat().st_size
-            if size < 1024:
-                size_str = f"{size} B"
-            elif size < 1024 * 1024:
-                size_str = f"{size / 1024:.1f} KB"
-            else:
-                size_str = f"{size / (1024 * 1024):.1f} MB"
-            console.print(f"  [dim]Size: {size_str}[/dim]")
-        except OSError:
-            pass
-    else:
-        msg = f"Dataset file not found: {config.dataset.path}"
-        errors.append(msg)
+    dataset_errors = _check_dataset(config)
+    if dataset_errors:
+        errors.extend(dataset_errors)
         has_errors = True
-        console.print(f"  [red]FAILED[/red] {msg}")
 
     # 5. Validate output directory
     console.print("\n[bold]5. Checking output directory...[/bold]")
     output_dir = Path(config.report.output_dir)
     if output_dir.exists():
         console.print(
-            f"  [green]OK[/green] Output directory exists: {config.report.output_dir}"
+            "  [green]OK[/green] Output directory exists: "
+            f"{escape(config.report.output_dir)}"
         )
     else:
         warnings.append(f"Output directory will be created: {config.report.output_dir}")
         console.print(
-            f"  [yellow]NOTE[/yellow] Will create: {config.report.output_dir}"
+            f"  [yellow]NOTE[/yellow] Will create: {escape(config.report.output_dir)}"
         )
 
     # 6. Check provider configuration
     console.print("\n[bold]6. Checking provider configuration...[/bold]")
-    console.print(f"  [dim]LLM: {config.llm.provider} ({config.llm.model})[/dim]")
-    console.print(f"  [dim]Retriever: {config.retriever.provider}[/dim]")
+    llm = escape(f"{config.llm.provider} ({config.llm.model})")
+    console.print(f"  [dim]LLM: {llm}[/dim]")
+    console.print(f"  [dim]Retriever: {escape(config.retriever.provider)}[/dim]")
 
     # 7. Check metrics
     console.print("\n[bold]7. Checking metrics...[/bold]")
@@ -139,25 +134,52 @@ def validate_command(
         + config.metrics.agent
     )
     console.print(f"  [dim]Configured: {len(all_metrics)} metrics[/dim]")
-    if config.metrics.retrieval:
-        console.print(
-            f"    [dim]Retrieval: {', '.join(config.metrics.retrieval)}[/dim]"
-        )
-    if config.metrics.generation:
-        console.print(
-            f"    [dim]Generation: {', '.join(config.metrics.generation)}[/dim]"
-        )
-    if config.metrics.performance:
-        console.print(
-            f"    [dim]Performance: {', '.join(config.metrics.performance)}[/dim]"
-        )
-    if config.metrics.cost:
-        console.print(f"    [dim]Cost: {', '.join(config.metrics.cost)}[/dim]")
-    if config.metrics.agent:
-        console.print(f"    [dim]Agent: {', '.join(config.metrics.agent)}[/dim]")
+    for label, names in (
+        ("Retrieval", config.metrics.retrieval),
+        ("Generation", config.metrics.generation),
+        ("Performance", config.metrics.performance),
+        ("Cost", config.metrics.cost),
+        ("Agent", config.metrics.agent),
+    ):
+        if names:
+            console.print(f"    [dim]{label}: {escape(', '.join(names))}[/dim]")
 
     # Print summary
     _print_summary(has_errors, warnings, errors)
+
+
+def _dataset_problems(error: OpenAgentEvalError | OSError) -> list[str]:
+    """Describe why a dataset failed to load, listing a few item errors if any."""
+    if not isinstance(error, OpenAgentEvalError):
+        return [str(error)]
+    problems = [error.message]
+    if isinstance(error, DatasetValidationError):
+        problems += error.validation_errors[:_MAX_DATASET_ERRORS]
+    return problems
+
+
+def _check_dataset(config: Config) -> list[str]:
+    """Load the dataset as ``oaeval run`` would and return any errors.
+
+    Hub datasets are not checked, because loading one downloads it.
+    """
+    if config.dataset.is_hub_dataset:
+        console.print(
+            f"  Hugging Face Hub dataset: {escape(config.dataset.path)} "
+            "(not downloaded)"
+        )
+        return []
+    try:
+        items = load_dataset(config.dataset)
+    except (OpenAgentEvalError, OSError) as e:
+        message = "Dataset can't be loaded: " + "; ".join(_dataset_problems(e))
+        console.print(f"  [red]FAILED[/red] {escape(message)}")
+        return [message]
+    console.print(
+        f"  [green]OK[/green] Dataset loaded: {escape(config.dataset.path)} "
+        f"({len(items)} items)"
+    )
+    return []
 
 
 def _print_summary(has_errors: bool, warnings: list[str], errors: list[str]) -> None:
@@ -173,7 +195,7 @@ def _print_summary(has_errors: bool, warnings: list[str], errors: list[str]) -> 
     if has_errors:
         console.print(f"[red]FAILED[/red] {len(errors)} error(s) found")
         for error in errors:
-            console.print(f"  [red]- {error}[/red]")
+            console.print(f"  [red]- {escape(error)}[/red]")
         console.print("\n[dim]Fix the errors above and try again.[/dim]")
         raise typer.Exit(code=2)
     else:
@@ -181,5 +203,5 @@ def _print_summary(has_errors: bool, warnings: list[str], errors: list[str]) -> 
         if warnings:
             console.print(f"[yellow]WARNING[/yellow] {len(warnings)} warning(s)")
             for warning in warnings:
-                console.print(f"  [yellow]- {warning}[/yellow]")
+                console.print(f"  [yellow]- {escape(warning)}[/yellow]")
         console.print("\n[dim]Ready to run: oaeval run <config>[/dim]")

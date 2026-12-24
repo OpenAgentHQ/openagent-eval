@@ -25,6 +25,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from openagent_eval.cli.context import get_context
+from openagent_eval.cli.utils.logs import configure_logging
 from openagent_eval.config.models import LLMConfig
 from openagent_eval.exceptions.synthesis import SynthesisError
 from openagent_eval.providers.factory import get_llm_provider
@@ -162,6 +163,8 @@ def synth_command(
         $ oaeval synth --corpus ./kb/ --count 20 --adversarial --output dataset.json
     """
     ctx = get_context()
+    if verbose:
+        configure_logging(verbose=True)
 
     # Validate inputs
     if not corpus and not text:

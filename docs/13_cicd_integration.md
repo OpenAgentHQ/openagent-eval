@@ -67,6 +67,9 @@ Check the threshold against answers you know are good.
 - **1** — One or more required thresholds failed, or the run couldn't measure
   everything: an item failed, the configured retriever failed, or a metric
   raised an error. `--no-fail-on-error` checks the thresholds only.
+  Failed items and metrics that raised an error still count as the worst score:
+  0.0, or 1.0 for a metric where lower is better, such as `hallucination`.
+  `latency`, `token_count` and `cost_estimate` don't score failed items.
 - **2** — Configuration error
 
 ## Threshold Configuration

@@ -27,6 +27,7 @@ from openagent_eval.cli.commands.synth import synth_command
 from openagent_eval.cli.commands.test import test_command
 from openagent_eval.cli.commands.validate import validate_command
 from openagent_eval.cli.context import CLIContext, set_context
+from openagent_eval.cli.utils.logs import configure_logging
 from openagent_eval.exceptions import OpenAgentEvalError
 
 # Error code mapping for different exception types
@@ -113,6 +114,7 @@ def main(
         verbose=verbose,
     )
     set_context(cli_ctx)
+    configure_logging(verbose=verbose)
 
     # Show banner when invoked without a subcommand (help display)
     try:

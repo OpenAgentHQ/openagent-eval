@@ -149,6 +149,16 @@ class ReportGenerator(ABC):
         path.parent.mkdir(parents=True, exist_ok=True)
         return path
 
+    @staticmethod
+    def _format_retrieval_failures(summary: dict[str, Any]) -> str | None:
+        """Describe failed retrievals, or return None if there were none."""
+        count = summary.get("retrieval_failures") or 0
+        if not count:
+            return None
+        items = "item" if count == 1 else "items"
+        reason = " ".join(str(summary.get("retrieval_error") or "unknown").split())
+        return f"{count} {items}. First reason: {reason}"
+
     def _extract_metric_averages(self, result: PipelineResult) -> dict[str, float]:
         """Extract average metric scores from pipeline results.
 
@@ -218,7 +228,7 @@ class ReportGenerator(ABC):
 
     @staticmethod
     def _format_metric_errors(summary: dict[str, Any]) -> str | None:
-        """Describe metrics that raised, whose 0.0 is a placeholder."""
+        """Describe metrics that raised, which count as the worst score."""
         errors = summary.get("metric_errors") or {}
         if not errors:
             return None
