@@ -9,8 +9,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from openagent_eval.metrics.nli._citations import strip_citations
-
 
 @dataclass(frozen=True)
 class Claim:
@@ -31,12 +29,7 @@ class ClaimExtractor:
     Splits an answer into individual factual statements that can each
     be independently verified against context using NLI scoring.
 
-    List markers are removed, and so are citations such as "[2]" where the text
-    before them is clearly complete. A bracket that could be a value, as in
-    "returns [2]", stays in the claim, so some correct cited answers still score
-    low: "Refunds are paid [2] to the card." or "Customers get refunds [2]." In rare
-    cases a value can still be taken for a citation, for example when it stands
-    alone after a full stop.
+    List markers are removed. Citations such as "[2]" stay in the claims.
 
     Example:
         ```python
@@ -93,9 +86,8 @@ class ClaimExtractor:
 
         return claims
 
-    def _strip_formatting(self, answer: str) -> str:
-        """Remove citations and list markers, which are not part of any claim."""
-        text = strip_citations(answer)
+    def _strip_formatting(self, text: str) -> str:
+        """Remove list markers, which are not part of any claim."""
         markers = [
             match
             for match in self._LIST_MARKER.finditer(text)

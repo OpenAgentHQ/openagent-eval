@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from openagent_eval.exceptions.metric import MetricExecutionError
+from openagent_eval.metrics.generation._claims import check_claims
 from openagent_eval.metrics.generation.llm_judge import (
     FAITHFULNESS_CRITERIA,
     RELEVANCY_CRITERIA,
@@ -155,23 +156,9 @@ class TestClaimExtractor:
             ("Sure! 1. Alpha. 2. Beta.", ["Sure", "Alpha", "Beta"]),
             ("Steps: 1. Alpha. 2. Beta.", ["Steps: Alpha", "Beta"]),
             ("Alpha. - Beta. \u2022 Gamma.", ["Alpha", "Beta", "Gamma"]),
-            # Citations
-            ("Refunds are paid [2].", ["Refunds are paid"]),
-            ("Paid to the card [2].", ["Paid to the card"]),
-            ("Paid to the original card [1, 3].", ["Paid to the original card"]),
-            ("Paid to the card. [2]", ["Paid to the card"]),
-            (
-                "Refunds are paid [2]; it is free [1][3].",
-                ["Refunds are paid", "it is free"],
-            ),
-            ("Alpha.[1] [2] Beta. [1-3] Gamma.", ["Alpha", "Beta", "Gamma"]),
-            ("It is in Paris [1].", ["It is in Paris"]),
-            ("The CEO is Ann Lee [1].", ["The CEO is Ann Lee"]),
-            ("It opened in 1998 [1].", ["It opened in 1998"]),
-            ("Refunds take 30 days [2].", ["Refunds take 30 days"]),
         ],
     )
-    def test_extract_ignores_list_markers_and_citations(self, answer, expected):
+    def test_extract_ignores_list_markers(self, answer, expected):
         claims = [claim.text for claim in self.extractor.extract(answer)]
         assert claims == expected
 
@@ -197,65 +184,133 @@ class TestClaimExtractor:
             ("Prices [in USD] rose.", ["Prices [in USD] rose"]),
             ("The law [1998] passed.", ["The law [1998] passed"]),
             ("Use items[0] first.", ["Use items[0] first"]),
+            # Citations need the contexts, so check_claims handles them
+            ("Refunds are paid [2].", ["Refunds are paid [2]"]),
         ],
     )
     def test_extract_keeps_numbers_and_brackets(self, answer, expected):
         claims = [claim.text for claim in self.extractor.extract(answer)]
         assert claims == expected
 
+
+# ============================================================
+# check_claims Tests (with mocked NLI)
+# ============================================================
+
+
+def _checked_claims(answer: str, contexts: list[str]) -> list[str]:
+    """Return the claims that check_claims passes to the NLI model."""
+    with (
+        patch("openagent_eval.metrics.nli.judge.get_default_judge"),
+        patch.object(EvidenceFinder, "score_faithfulness") as score,
+    ):
+        score.return_value = (0.0, [])
+        check_claims(answer, contexts)
+    return [claim.text for claim in score.call_args.args[0]]
+
+
+class TestCheckClaimsCitations:
+    """check_claims removes citations of its contexts, but not bracketed values."""
+
+    CONTEXTS = [
+        "Shipping is free.",
+        "Refunds are paid to the original card.",
+        "Refunds take from 1 to 5 days.",
+    ]
+
     @pytest.mark.parametrize(
-        "sentence",
+        ("answer", "source"),
         [
-            # Values after a verb, a preposition or a symbol
-            "The function returns [1, 2, 3]",
-            "The function returned [4]",
-            "In Python this returns [2]",
-            "The call will print [1, 2]",
-            "The valid range is [1, 10]",
-            "The limit is about [5]",
-            "The retries setting accepts values in [1, 10]",
-            "The function was given [3]",
-            "Its value is x = [7]",
-            # Values after the noun they belong to
-            "Pick a number in the range [1, 5]",
-            "The server listens on port [80]",
-            "The rule is in Section [4]",
-            "The answer is option [2]",
-            "Pass to the function [1, 2]",
-            # Order, intervals and lists that citations don't use
-            "Sorting the sample list prints [9, 5, 1]",
-            "sorted([3, 1, 2]) returns [3, 2, 1]",
-            "Points lie on the line [1, 2, 3]",
-            "The mean was 14 [12, 18]",
-            "The median was 14 days [12-18]",
-            "The normal range is [10-20] mg",
-            # Indexes and brackets inside a clause
-            "The answer is stored in row[2]",
-            "The bug is in items[3]",
-            "Moves [2] places left",
-            "[1, 2] is the output",
-            # Citations that can't be told from values, so they stay too
-            "Refunds are paid [2] to the card",
-            "Customers get refunds [2]",
+            ("The function returns [1, 2, 3].", "The function returns [1, 2]."),
+            ("The valid range is [1, 10].", "The valid range is [1, 5]."),
+            (
+                "The retries setting accepts values in [1, 10].",
+                "The retries setting accepts values in [1, 5].",
+            ),
+            (
+                "Sorting the sample list prints [9, 5, 1].",
+                "Sorting the sample list prints [1, 5, 9].",
+            ),
+            (
+                "sorted([3, 1, 2]) returns [3, 2, 1].",
+                "sorted([3, 1, 2]) returns [1, 2, 3].",
+            ),
+            ("The answer is stored in row[2].", "The answer is stored in row[1]."),
+            ("The bug is in items[3].", "The bug is in items[1]."),
+            ("The normal range is [10-20] mg.", "The normal range is [5-8] mg."),
+            ("The function returns [1].", "The function returns [ -0.5, 2 ]."),
         ],
     )
-    def test_extract_keeps_unclear_brackets(self, sentence):
-        claims = [claim.text for claim in self.extractor.extract(f"{sentence}.")]
-        assert claims == [sentence]
+    def test_keeps_values_when_a_context_has_brackets(self, answer, source):
+        contexts = ["Unrelated text.", "More text.", source]
+        assert _checked_claims(answer, contexts) == [answer.rstrip(".")]
 
     @pytest.mark.parametrize(
         "answer",
         [
-            "Which one is prime? [7]",
-            "It takes approx. [5] days.",
-            "The output is below. [3, 5]",
-            "Here is what it prints. [3, 5]",
-            "It prints this:\n[3, 5]",
+            # Numbers that no context has, or in an order citations don't use
+            "The valid range is [1, 10].",
+            "The retries setting accepts values in [1, 10].",
+            "The normal range is [10-20] mg.",
+            "Sorting the sample list prints [9, 5, 1].",
+            "sorted([3, 1, 2]) returns [3, 2, 1].",
+            "The function returns [2, 2].",
+            "The function returns [0, 1].",
+            "Refunds are paid [4].",
+            "Refunds are paid [2-4].",
+            "Refunds are paid [1][4].",
+            # Indexes and links
+            "The answer is stored in row[2].",
+            "The bug is in items[3].",
+            "The bug is in grid[2][3].",
+            "The policy [2](https://example.com) applies.",
+            # The text before the bracket can't end there
+            "The valid range is [1, 3].",
+            "It's [2].",
+            "The retries setting accepts values in [1, 3].",
+            "The server picks the [2] option.",
+            "The valid range is **[1, 3]**.",
+            "Its value is x = [3].",
+            "[1, 2] is the output.",
         ],
     )
-    def test_extract_keeps_values_after_punctuation(self, answer):
-        claims = " ".join(claim.text for claim in self.extractor.extract(answer))
-        assert answer[answer.index("[") : answer.index("]") + 1] in claims
+    def test_keeps_values_when_contexts_use_words(self, answer):
+        assert _checked_claims(answer, self.CONTEXTS) == [answer.rstrip(".")]
+
+    @pytest.mark.parametrize(
+        "answer",
+        ["Which one is prime? [2]", "It prints this:\n[2, 3]", "- [2, 3]\n- [1, 3]"],
+    )
+    def test_keeps_values_that_stand_alone(self, answer):
+        claims = " ".join(_checked_claims(answer, self.CONTEXTS))
+        assert re.findall(r"\[.*?\]", claims) == re.findall(r"\[.*?\]", answer)
+
+    @pytest.mark.parametrize(
+        ("answer", "expected"),
+        [
+            (
+                "Refunds are paid to the original card [2].",
+                ["Refunds are paid to the original card"],
+            ),
+            ("Paid to the card. [2]", ["Paid to the card"]),
+            ("Paid to the card.[2] It is free.", ["Paid to the card", "It is free"]),
+            ("Refunds are paid [2] to the card.", ["Refunds are paid to the card"]),
+            ("Customers get refunds [2].", ["Customers get refunds"]),
+            (
+                "Refunds are paid [2], and shipping is free [1][3].",
+                ["Refunds are paid", "shipping is free"],
+            ),
+            ("Paid to the card [1, 3].", ["Paid to the card"]),
+            ("Paid to the card [1-3].", ["Paid to the card"]),
+            ("Paid to the card [1\u20133].", ["Paid to the card"]),
+            (
+                "\u9000\u6b3e\u4f1a\u9000\u56de\u539f\u5361[2]\u3002",
+                ["\u9000\u6b3e\u4f1a\u9000\u56de\u539f\u5361\u3002"],
+            ),
+        ],
+    )
+    def test_removes_citations(self, answer, expected):
+        assert _checked_claims(answer, self.CONTEXTS) == expected
 
 
 # ============================================================
