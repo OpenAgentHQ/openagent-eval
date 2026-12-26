@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Reuse successful NLI pair scores between metrics while scoring one item without retaining the text across items or runs. (#481)
+
 ---
 
 ## [1.1.1] - 2026-12-25
