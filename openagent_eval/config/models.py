@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, SecretStr, field_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
 
 
 class OutputFormat(StrEnum):
@@ -110,6 +110,15 @@ class MetricsConfig(BaseModel):
     agent: list[str] = Field(
         default_factory=list, description="Recorded agent trace metrics"
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _select_metric_groups(cls, data: Any) -> Any:
+        """Keep defaults for an empty section, otherwise enable only named groups."""
+        groups = ("retrieval", "generation", "performance", "cost", "agent")
+        if isinstance(data, dict) and any(group in data for group in groups):
+            return {**{group: [] for group in groups}, **data}
+        return data
 
 
 #: Sections every variant shares, so variants are compared on equal terms.

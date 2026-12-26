@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** Naming any metric group now disables omitted groups. To retain previous scores, explicitly list all desired groups. Missing or empty `metrics` sections keep the defaults. (#480)
+
 ---
 
 ## [1.1.1] - 2026-12-25

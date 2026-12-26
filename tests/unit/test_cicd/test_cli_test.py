@@ -366,3 +366,14 @@ def test_generation_failure_fails_gate_even_when_zero_score_passes(tmp_path):
 
     assert result.exit_code == 1, result.output
     assert "Evaluation failed for 1 item(s)" in _strip_ansi(result.output)
+
+
+def test_gate_for_omitted_generation_metric_fails(tmp_path):
+    path = _write_offline_config(tmp_path)
+    before, _, after = path.read_text().partition("metrics:")
+    path.write_text(before + "metrics:\n  retrieval: [recall_at_k]\nreport:" + after.split("report:")[1])
+    result = runner.invoke(app, ["test", str(path), "-t", "faithfulness:gte:0.5"])
+    output = " ".join(_strip_ansi(result.output).split())
+    assert result.exit_code == 1, output
+    assert "faithfulness" in output and "not found in results" in output
+    assert "enabled" in output
