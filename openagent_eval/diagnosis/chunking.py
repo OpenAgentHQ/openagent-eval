@@ -15,6 +15,7 @@ Metadata keys (optional):
 from __future__ import annotations
 
 import re
+from typing import Any
 
 from openagent_eval.diagnosis.models import ChunkingIssue
 
@@ -61,6 +62,7 @@ class ChunkingQualityAnalyzer:
                 Supported keys:
                 - ``chunk_size``: Expected chunk size in characters.
                 - ``chunk_overlap``: Expected overlap in characters.
+                A value that isn't a number is ignored.
 
         Returns:
             List of detected chunking issues.
@@ -70,17 +72,10 @@ class ChunkingQualityAnalyzer:
         if not contexts:
             return issues
 
-        # Extract metadata values (default to None if not provided)
-        expected_chunk_size = (
-            int(metadata["chunk_size"])
-            if metadata and "chunk_size" in metadata
-            else None
-        )
-        expected_overlap = (
-            int(metadata["chunk_overlap"])
-            if metadata and "chunk_overlap" in metadata
-            else None
-        )
+        # Extract metadata values (None if not provided or not a number)
+        metadata = metadata or {}
+        expected_chunk_size = _whole_number(metadata.get("chunk_size"))
+        expected_overlap = _whole_number(metadata.get("chunk_overlap"))
 
         issues.extend(self._check_overlap(question, contexts, expected_overlap))
         issues.extend(
@@ -378,3 +373,14 @@ class ChunkingQualityAnalyzer:
         union = words_a | words_b
 
         return len(intersection) / len(union)
+
+
+def _whole_number(value: Any) -> int | None:
+    """A metadata value as an int, or None if it can't be read as one.
+
+    Metadata comes from the user's dataset, so it can hold any type.
+    """
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
