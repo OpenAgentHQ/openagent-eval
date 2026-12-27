@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from enum import StrEnum
 from typing import Any, Literal
 
@@ -116,10 +117,10 @@ class MetricsConfig(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _select_metric_groups(cls, data: Any) -> Any:
-        """Keep defaults for an empty section, otherwise enable only named groups."""
+        """Keep defaults for an empty mapping, otherwise enable only named groups."""
         groups = ("retrieval", "generation", "performance", "cost", "agent")
-        if isinstance(data, dict) and any(group in data for group in groups):
-            return {**{group: [] for group in groups}, **data}
+        if isinstance(data, Mapping) and any(group in data for group in groups):
+            return {**{group: [] for group in groups}, **dict(data)}
         return data
 
 

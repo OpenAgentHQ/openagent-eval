@@ -1,10 +1,14 @@
 """Group selection for partial and empty metrics configurations."""
 
 import itertools
+from collections import UserDict
+from collections.abc import Mapping
+from types import MappingProxyType
 
 import pytest
 from pydantic import ValidationError
 
+from openagent_eval.config.loader import load_config
 from openagent_eval.config.models import Config, MetricsConfig
 from openagent_eval.config.validator import validate_metric_selection
 from openagent_eval.exceptions import ConfigurationError
@@ -102,3 +106,76 @@ def test_metric_selection_all_group_states(states):
     else:
         with pytest.raises(ConfigurationError, match="At least one metric"):
             validate_metric_selection(metrics)
+
+
+class _ReadOnlyMapping(Mapping):
+    def __init__(self, data):
+        self._data = dict(data)
+
+    def __getitem__(self, key):
+        return self._data[key]
+
+    def __iter__(self):
+        return iter(self._data)
+
+    def __len__(self):
+        return len(self._data)
+
+
+@pytest.mark.parametrize("mapping_type", [MappingProxyType, UserDict, _ReadOnlyMapping])
+@pytest.mark.parametrize(
+    "data",
+    [
+        {},
+        {"retrieval": ["mrr"]},
+        {"retrieval": []},
+        {"agent": ["tool_call_correctness"]},
+    ],
+)
+def test_mapping_input_matches_dict(mapping_type, data):
+    mapping = mapping_type(data)
+    expected = MetricsConfig.model_validate(data)
+    assert MetricsConfig.model_validate(mapping) == expected
+    assert (
+        Config.model_validate(
+            {
+                "dataset": {"path": "fake.json"},
+                "llm": {"provider": "fake", "model": "fake"},
+                "metrics": mapping,
+            }
+        ).metrics
+        == expected
+    )
+    assert dict(mapping) == data
+
+
+@pytest.mark.parametrize("mapping_type", [MappingProxyType, UserDict, _ReadOnlyMapping])
+@pytest.mark.parametrize(
+    "data", [{"retreival": ["mrr"]}, {"retrieval": [], "retreival": ["mrr"]}]
+)
+def test_mapping_unknown_group_is_rejected(mapping_type, data):
+    with pytest.raises(ValidationError, match="retreival"):
+        MetricsConfig.model_validate(mapping_type(data))
+
+
+@pytest.mark.parametrize("section", ["", "metrics: {}\n"])
+def test_yaml_omitted_or_empty_mapping_keeps_defaults(tmp_path, section):
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        "dataset:\n  path: fake.json\nllm:\n  provider: mock\n  model: mock\n"
+        + section,
+        encoding="utf-8",
+    )
+    assert load_config(config_path).metrics == MetricsConfig()
+
+
+@pytest.mark.parametrize("section", ["metrics:\n", "metrics: null\n", "metrics: ~\n"])
+def test_yaml_null_metrics_is_rejected(tmp_path, section):
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        "dataset:\n  path: fake.json\nllm:\n  provider: mock\n  model: mock\n"
+        + section,
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigurationError, match="metrics"):
+        load_config(config_path)
