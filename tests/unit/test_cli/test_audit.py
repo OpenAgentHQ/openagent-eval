@@ -399,19 +399,24 @@ class TestAuditOutputFormatting:
         assert payload["issues"][0]["type"] == "staleness"
         assert "elapsed_seconds" in payload
 
+    @pytest.mark.parametrize(
+        ("global_args", "audit_args"),
+        [(["--json"], []), ([], ["--output", "json"])],
+        ids=["global-json", "audit-output-json"],
+    )
     @patch("openagent_eval.cli.commands.audit.CorpusAuditor")
-    def test_audit_json_output_without_quiet(self, mock_auditor_cls, corpus_dir):
-        """Without --quiet, a banner is printed before the JSON payload.
-        The JSON itself should still be well-formed once you skip past it.
-        """
+    def test_audit_json_output_without_quiet(
+        self, mock_auditor_cls, corpus_dir, global_args, audit_args
+    ):
+        """Both JSON flags must produce parseable stdout without --quiet."""
         mock_auditor = mock_auditor_cls.return_value
         mock_auditor.audit = AsyncMock(return_value=make_report(health_score=0.75))
 
-        result = runner.invoke(app, ["audit", str(corpus_dir), "--output", "json"])
+        result = runner.invoke(
+            app, [*global_args, "audit", str(corpus_dir), *audit_args]
+        )
 
         assert result.exit_code == 0
-        clean_output = strip_ansi(result.output)
-        json_start = clean_output.index("{")
-        payload = json.loads(clean_output[json_start:])
+        payload = json.loads(result.stdout)
         assert payload["status"] == "success"
         assert payload["health_score"] == pytest.approx(0.75)

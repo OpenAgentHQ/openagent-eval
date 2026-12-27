@@ -18,6 +18,7 @@ oaeval --version
 oaeval --help
 oaeval --quiet run config.yaml
 oaeval --json run config.yaml
+oaeval --json audit ./docs --checks staleness > audit.json
 ```
 
 ## `oaeval init`
