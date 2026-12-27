@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Reject a chunk overlap that is not smaller than the chunk size, which made synthesis hang. (#487) (@pigvar)
+
 ### Changed
 
 - Add the Bityodha Developers Discord invite to the README for community discussions and collaboration. (@himanshu231204)
