@@ -10,7 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
-- Reuse successful NLI pair scores between metrics while scoring one item without retaining the text across items or runs. (#481)
+- Add the Bityodha Developers Discord invite to the README for community discussions and collaboration. (@himanshu231204)
+- Reuse successful NLI pair scores between metrics while scoring one item without retaining the text across items or runs. (#481) (@Harshit-2118)
 
 ---
 

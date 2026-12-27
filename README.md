@@ -11,6 +11,7 @@
 [![Downloads](https://static.pepy.tech/personalized-badge/openagent-eval?period=total&units=INTERNATIONAL_SYSTEM&left_color=grey&right_color=green&left_text=downloads)](https://pepy.tech/projects/openagent-eval)
 [![Code Style](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://docs.astral.sh/ruff/)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+[![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2?logo=discord&logoColor=white)](https://discord.gg/M62QZ7YwPV)
 [![GitHub Stars](https://img.shields.io/github/stars/OpenAgentHQ/openagent-eval?style=social)](https://github.com/OpenAgentHQ/openagent-eval/stargazers)
 [![Forks](https://img.shields.io/github/forks/OpenAgentHQ/openagent-eval?style=social)](https://github.com/OpenAgentHQ/openagent-eval/network/members)
 [![Contributors](https://img.shields.io/github/contributors/OpenAgentHQ/openagent-eval?style=social)](https://github.com/OpenAgentHQ/openagent-eval/graphs/contributors)
@@ -204,6 +205,7 @@ New to the project? [CONTRIBUTING.md](CONTRIBUTING.md) walks through setup, the 
 
 **Where to connect:**
 
+- [Discord — Bityodha Developers](https://discord.gg/M62QZ7YwPV) — connect with fellow developers, discuss AI evaluation and RAG, share ideas, and collaborate on open-source projects
 - [GitHub Discussions](https://github.com/OpenAgentHQ/openagent-eval/discussions) — ask questions, share ideas, and show what you built
 - [GitHub Issues](https://github.com/OpenAgentHQ/openagent-eval/issues) — bug reports and feature requests
 - [Documentation](https://openagenthq.github.io/openagent-eval/) — guides and API reference

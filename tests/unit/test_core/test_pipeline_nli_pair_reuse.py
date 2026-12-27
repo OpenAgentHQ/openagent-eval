@@ -1,4 +1,5 @@
 """NLI pair reuse should be local to scoring one pipeline item."""
+
 from __future__ import annotations
 
 import asyncio
@@ -20,14 +21,21 @@ class _LLM:
     model_name = "fake"
 
     async def generate_with_usage(self, prompt: str, **kwargs: Any) -> LLMResponse:
-        return LLMResponse(content="The sky is blue.", model="fake",
-                           usage=TokenUsage(prompt_tokens=1, completion_tokens=1, total_tokens=2),
-                           provider="fake", latency_ms=1.0)
+        return LLMResponse(
+            content="The sky is blue.",
+            model="fake",
+            usage=TokenUsage(prompt_tokens=1, completion_tokens=1, total_tokens=2),
+            provider="fake",
+            latency_ms=1.0,
+        )
 
 
 class _Retriever:
     async def retrieve(self, question: str, k: int = 5) -> list[str]:
-        return [SimpleNamespace(content="first passage"), SimpleNamespace(content="second passage")]
+        return [
+            SimpleNamespace(content="first passage"),
+            SimpleNamespace(content="second passage"),
+        ]
 
 
 class _Model:
@@ -37,9 +45,11 @@ class _Model:
     def __call__(self, pair: dict[str, str], **kwargs: Any):
         self.calls.append(pair.copy())
         entailment = 0.9 if pair["text"] == "second passage" else 0.1
-        return [{"label": "entailment", "score": entailment},
-                {"label": "contradiction", "score": 1-entailment},
-                {"label": "neutral", "score": 0.0}]
+        return [
+            {"label": "entailment", "score": entailment},
+            {"label": "contradiction", "score": 1 - entailment},
+            {"label": "neutral", "score": 0.0},
+        ]
 
 
 def _unavailable(*args: Any, **kwargs: Any) -> None:
@@ -50,19 +60,31 @@ def test_pipeline_reuses_pairs_and_clears_for_each_item(monkeypatch):
     judge = NLIJudge()
     model = _Model()
     judge._pipeline = model
-    monkeypatch.setattr("openagent_eval.metrics.nli.judge.get_default_judge", lambda: judge)
+    monkeypatch.setattr(
+        "openagent_eval.metrics.nli.judge.get_default_judge", lambda: judge
+    )
     monkeypatch.setattr(Faithfulness, "_evaluate_with_ragas", _unavailable)
     monkeypatch.setattr(HallucinationDetection, "_evaluate_with_deepeval", _unavailable)
     faith, hall = Faithfulness(), HallucinationDetection()
-    config = Config(dataset=DatasetConfig(path="fake.json"),
-                    llm=LLMConfig(provider="fake", model="fake"), parallel=False)
-    pipeline = Pipeline(config, retriever=_Retriever(), llm=_LLM(),
-                        metrics=[("faithfulness", faith), ("hallucination", hall)])
+    config = Config(
+        dataset=DatasetConfig(path="fake.json"),
+        llm=LLMConfig(provider="fake", model="fake"),
+        parallel=False,
+    )
+    pipeline = Pipeline(
+        config,
+        retriever=_Retriever(),
+        llm=_LLM(),
+        metrics=[("faithfulness", faith), ("hallucination", hall)],
+    )
     item = {"question": "What color is the sky?"}
     first = asyncio.run(pipeline.execute([item, item]))
     for result in first.results:
         assert result.metrics == {"faithfulness": 1.0, "hallucination": 0.0}
-        assert result.metadata["metric_methods"] == {"faithfulness": "nli", "hallucination": "nli"}
+        assert result.metadata["metric_methods"] == {
+            "faithfulness": "nli",
+            "hallucination": "nli",
+        }
     assert len(first.results) == 2
     assert len(model.calls) == 4
     again = asyncio.run(pipeline.execute([item]))
@@ -76,8 +98,11 @@ def test_cache_bounds_lifetimes_and_preserves_window_selection(monkeypatch):
     judge = NLIJudge()
     model = _Model()
     judge._pipeline = model
-    monkeypatch.setattr(judge, "_split_premise",
-                        lambda premise, hypothesis: (["first passage", "second passage"], False))
+    monkeypatch.setattr(
+        judge,
+        "_split_premise",
+        lambda premise, hypothesis: (["first passage", "second passage"], False),
+    )
     with nli_item_cache():
         original = judge.evaluate("long", "claim")
         again = judge.evaluate("long", "claim")
@@ -139,22 +164,32 @@ def test_randomized_cached_results_equal_uncached():
     judge = NLIJudge()
     model = _Model()
     judge._pipeline = model
-    pairs = [(randomizer.choice(["first passage", "second passage", " ", "Unicode 雪"]),
-              randomizer.choice(["claim", "other claim", "", "雪"])) for _ in range(1000)]
+    pairs = [
+        (
+            randomizer.choice(["first passage", "second passage", " ", "Unicode 雪"]),
+            randomizer.choice(["claim", "other claim", "", "雪"]),
+        )
+        for _ in range(1000)
+    ]
     expected = [judge.evaluate(*pair) for pair in pairs]
     baseline_calls = len(model.calls)
     model.calls.clear()
     with nli_item_cache():
         actual = judge.batch_evaluate(pairs)
     assert actual == expected
-    assert len(model.calls) == len({(p, h) for p, h in pairs if p.strip() and h.strip()})
+    assert len(model.calls) == len(
+        {(p, h) for p, h in pairs if p.strip() and h.strip()}
+    )
     assert len(model.calls) < baseline_calls
 
 
-@pytest.mark.parametrize("method_name, phase", [
-    ("put", "self.results[key] = result"),
-    ("get", "self.results.move_to_end(key)"),
-])
+@pytest.mark.parametrize(
+    "method_name, phase",
+    [
+        ("put", "self.results[key] = result"),
+        ("get", "self.results.move_to_end(key)"),
+    ],
+)
 def test_copied_context_scope_exit_race(monkeypatch, method_name, phase):
     """A copied context cannot mutate or lose an entry while the scope closes."""
     import inspect
@@ -172,7 +207,8 @@ def test_copied_context_scope_exit_race(monkeypatch, method_name, phase):
 
     judge = NLIJudge()
     monkeypatch.setattr(
-        judge, "_evaluate_uncached",
+        judge,
+        "_evaluate_uncached",
         lambda premise, hypothesis: NLIResult(NLILabel.ENTAILMENT, 0.9, 0.9),
     )
     paused, resume = Event(), Event()
@@ -185,8 +221,11 @@ def test_copied_context_scope_exit_race(monkeypatch, method_name, phase):
             target = next(start + i for i, line in enumerate(source) if phase in line)
 
             def trace(frame, event, arg):
-                if (event == "line" and frame.f_code is method.__code__
-                        and frame.f_lineno == target):
+                if (
+                    event == "line"
+                    and frame.f_code is method.__code__
+                    and frame.f_lineno == target
+                ):
                     paused.set()
                     assert resume.wait(5)
                 return trace
