@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Preserve literal brackets and line breaks when redirecting Markdown and HTML reports, without the terminal header or footer. (@Pybsama)
 - Replace the invalid Discord invite on the documentation site with the working one. (@himanshu231204)
+- Ignore a `chunk_size` or `chunk_overlap` in item metadata that isn't a number, instead of stopping the whole diagnosis. (#503) (@Nabeel-Ahmad07)
 
 ---
 
