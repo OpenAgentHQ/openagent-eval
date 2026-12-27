@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -54,6 +55,7 @@ class RunManager:
                         f"Run {run_id} is still going. Wait for it with get_run, "
                         "or stop it with cancel_run."
                     )
+                self._settle(run_id, run)
             run_id = str(uuid.uuid4())
             request = RunRequest(
                 run_id=run_id,
@@ -73,13 +75,12 @@ class RunManager:
         run = self._get(run_id)
         # Check the process first: events written before it ended are then visible.
         exit_code = run.process.poll()
-        progress: dict[str, Any] = {}
-        for event in _read_events(run.folder / EVENTS_FILE):
-            progress.update(event)
+        progress = _progress(run)
         done, total = progress.get("done", 0), progress.get("total")
         state = progress.get("state")
         if exit_code is None:
             return RunStatus(run_id=run_id, state="running", done=done, total=total)
+        self._settle(run_id, run)
         if state == "finished":
             return RunStatus(run_id=run_id, state="finished", done=done, total=total)
         if run.cancelled:
@@ -105,9 +106,19 @@ class RunManager:
     def close(self) -> None:
         """Stop any running evaluation and delete the run files."""
         with self._lock:
-            for run in self._runs.values():
+            for run_id, run in self._runs.items():
                 _stop(run.process)
+                self._settle(run_id, run)
             shutil.rmtree(self._root, ignore_errors=True)
+
+    def _settle(self, run_id: str, run: _Run) -> None:
+        """Clean up after a process that has ended. Safe to repeat."""
+        if run.process.stdin is not None:
+            run.process.stdin.close()
+        if _progress(run).get("state") != "finished":
+            # The run may have been stopped while, or just after, saving it.
+            with contextlib.suppress(OSError):
+                (self._settings.reports_dir / f"{run_id}.json").unlink()
 
     def _get(self, run_id: str) -> _Run:
         run = self._runs.get(run_id)
@@ -145,8 +156,14 @@ def _stop(process: subprocess.Popen[bytes]) -> None:
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
-    if process.stdin is not None:
-        process.stdin.close()
+
+
+def _progress(run: _Run) -> dict[str, Any]:
+    """The latest value of each field the worker has reported."""
+    progress: dict[str, Any] = {}
+    for event in _read_events(run.folder / EVENTS_FILE):
+        progress.update(event)
+    return progress
 
 
 def _read_events(path: Path) -> list[dict[str, Any]]:

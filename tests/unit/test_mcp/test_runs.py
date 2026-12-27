@@ -128,6 +128,51 @@ def test_cancel_stops_the_process_and_allows_another_run(
     assert runs.cancel(next_id).state == "finished"
 
 
+def test_ended_runs_release_their_pipe(
+    project: Path, start_runs: Callable[..., RunManager]
+) -> None:
+    runs = start_runs()
+    first = runs.start(project / "config.yaml")
+    runs._runs[first].process.wait(timeout=_DEADLINE)
+
+    second = runs.start(project / "config.yaml")
+
+    assert runs._runs[first].process.stdin.closed
+    assert finish(runs, second).state == "finished"
+    assert runs._runs[second].process.stdin.closed
+
+
+def test_cancel_removes_a_report_that_was_being_saved(
+    project: Path, start_runs: Callable[..., RunManager]
+) -> None:
+    write_agent(project, "right", sleep=60)
+    runs = start_runs(allow_agent_code=True)
+    run_id = runs.start(project / "config.yaml")
+    wait_until(lambda: runs.status(run_id).total == 3)
+    report = project / "reports" / f"{run_id}.json"
+    report.parent.mkdir()
+    report.write_text('{"report_id": ', encoding="utf-8")
+
+    assert runs.cancel(run_id).state == "cancelled"
+
+    assert not report.exists()
+
+
+def test_worker_refuses_a_config_outside_the_project(
+    project: Path,
+    start_runs: Callable[..., RunManager],
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    outside = tmp_path_factory.mktemp("outside") / "config.yaml"
+    outside.write_text((project / "config.yaml").read_text("utf-8"), encoding="utf-8")
+    runs = start_runs()
+
+    status = finish(runs, runs.start(outside))
+
+    assert status.state == "failed"
+    assert "outside the project" in (status.error or "")
+
+
 def test_unknown_run_is_refused(start_runs: Callable[..., RunManager]) -> None:
     with pytest.raises(MCPRequestError, match="Unknown run"):
         start_runs().status("nope")

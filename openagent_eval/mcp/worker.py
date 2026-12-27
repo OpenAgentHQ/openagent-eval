@@ -18,7 +18,7 @@ from typing import Any
 
 from openagent_eval.exceptions import OpenAgentEvalError
 from openagent_eval.exceptions.mcp import RunRefusedError
-from openagent_eval.mcp.limits import load_run_config, refusals
+from openagent_eval.mcp.limits import load_run_config, refusals, resolve_config_path
 from openagent_eval.mcp.models import RunRequest
 
 REQUEST_FILE = "request.json"
@@ -57,7 +57,9 @@ async def _evaluate(request: RunRequest, run_dir: Path) -> None:
     # the imports above, so those are still cached.
     sys.dont_write_bytecode = True
 
-    config = load_run_config(request.config_path, request.limit)
+    # Checked again in case the path now leads somewhere else.
+    path = resolve_config_path(str(request.config_path), request.settings.project_dir)
+    config = load_run_config(path, request.limit)
     # Before loading a dataset, which may be a large download.
     _refuse(refusals(config, None, request.settings))
     items = load_dataset(config.dataset)
