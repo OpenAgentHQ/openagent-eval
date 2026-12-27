@@ -52,6 +52,7 @@ def mcp_command(
         err_console.print(
             "The MCP server needs an extra: pip install 'openagent-eval[mcp]'",
             markup=False,
+            highlight=False,
         )
         raise typer.Exit(code=2) from e
     from openagent_eval.mcp.models import ServerSettings
