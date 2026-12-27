@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `oaeval mcp` starts a local MCP server, so AI assistants can run evaluations, find out why items failed and compare runs. Install it with `openagent-eval[mcp]`. Runs are limited to 50 items by default, and agent evaluations need `--allow-agent-code`. (@himanshu231204)
+- `Engine.run` accepts an `on_item_done` callback that reports progress after each item. (@himanshu231204)
+
 ### Changed
 
 - Add the Bityodha Developers Discord invite to the README for community discussions and collaboration. (@himanshu231204)

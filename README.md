@@ -151,6 +151,19 @@ This uses deterministic offline stand-ins so you can verify the full dataset →
 
 ---
 
+## Use it from a coding assistant
+
+`oaeval mcp` starts a local MCP server, so assistants such as Claude Code or Cursor can run your evaluations, explain failures and check whether a change helped.
+
+```bash
+pip install "openagent-eval[mcp]"
+claude mcp add openagent-eval -- oaeval mcp --project-dir /path/to/project
+```
+
+See the [MCP server guide](docs/mcp.md) for other clients, limits and what data is shared.
+
+---
+
 ## Quick Start
 
 ### 1. Initialize Configuration

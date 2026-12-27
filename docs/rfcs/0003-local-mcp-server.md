@@ -1,9 +1,9 @@
 # RFC 0003: Local MCP server
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Authors:** OpenAgent Eval maintainers
 - **Created:** 2026-12-27
-- **Decision:** Pending maintainer review
+- **Decision:** Accepted by the maintainer on 2026-12-27
 
 ## Summary
 
@@ -133,6 +133,7 @@ These limits prevent accidents. They are not a sandbox: an assistant with shell 
 |---|---|
 | `openagent_eval/mcp/server.py` | Builds the FastMCP server and registers the tools |
 | `openagent_eval/mcp/results.py` | Turns reports into short results; no FastMCP import |
+| `openagent_eval/mcp/limits.py` | Decides which evaluations the server may run |
 | `openagent_eval/mcp/runs.py` | Starts, tracks and stops the worker |
 | `openagent_eval/mcp/worker.py` | Runs one evaluation |
 | `openagent_eval/mcp/models.py` | Pydantic result models and server settings |
