@@ -112,16 +112,26 @@ class Engine:
             retriever_error=self._retriever_error,
         )
 
-    async def run(self, dataset: list[dict[str, Any]]) -> EvaluationReport:
+    async def run(
+        self,
+        dataset: list[dict[str, Any]],
+        on_item_done: Callable[[int, int], None] | None = None,
+    ) -> EvaluationReport:
         """Run the evaluation engine.
 
         Args:
             dataset: List of dataset items to evaluate.
+            on_item_done: Called after each item with the number of items done
+                and the total.
 
         Returns:
             EvaluationReport with results and summary.
         """
-        result = await self.pipeline.execute(dataset)
+        # Pipelines that override execute() may not take the callback.
+        if on_item_done is None:
+            result = await self.pipeline.execute(dataset)
+        else:
+            result = await self.pipeline.execute(dataset, on_item_done=on_item_done)
 
         summary = {
             "total_items": len(dataset),
