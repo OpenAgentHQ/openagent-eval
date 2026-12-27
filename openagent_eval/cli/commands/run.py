@@ -135,6 +135,18 @@ def run_command(
             _exit_with_error(e)
         return
 
+    if not (
+        config.metrics.retrieval
+        or config.metrics.generation
+        or config.metrics.performance
+        or config.metrics.cost
+        or config.metrics.agent
+    ):
+        err_console.print(
+            "[yellow]Warning:[/yellow] No metrics are selected; "
+            "continuing without scoring."
+        )
+
     if config.variants:
         try:
             dataset_items = load_dataset_for_run(config)

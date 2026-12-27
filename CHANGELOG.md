@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Changed
 
 - Add the Bityodha Developers Discord invite to the README for community discussions and collaboration. (@himanshu231204)
-- **Breaking:** Naming any metric group now disables omitted groups. To retain previous scores, explicitly list all desired groups. Omitting `metrics` or using `metrics: {}` keeps the defaults; `metrics: null` (including a bare `metrics:`) is invalid. Unknown groups are rejected, and validation and CI test commands require at least one metric. (#480) (@Harshit-2118)
+- **Breaking:** Naming any metric group now disables omitted groups. To retain previous scores, explicitly list all desired groups. Omitting `metrics` or using `metrics: {}` keeps the defaults; `metrics: null` (including a bare `metrics:`) is invalid. Unknown groups are rejected, and validation and CI test commands require at least one metric. The run command warns, but continues, if no metrics remain after applying CLI overrides. (#480) (@Harshit-2118)
 
 ---
 
