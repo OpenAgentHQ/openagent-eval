@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from openagent_eval.diagnosis.blame import (
     LOW_CONTEXT_PRECISION,
     LOW_CONTEXT_RECALL,
@@ -10,6 +12,7 @@ from openagent_eval.diagnosis.blame import (
     BlameAttribution,
 )
 from openagent_eval.diagnosis.models import (
+    BlameResult,
     BlameTarget,
     ComponentScores,
     FailureMode,
@@ -95,6 +98,57 @@ class TestBlameAttribution:
         assert result.target == BlameTarget.RETRIEVAL
         assert any(f.mode == FailureMode.MISSING_CONTEXT for f in result.failure_modes)
 
+    @pytest.mark.parametrize(
+        "metric", ["hit_rate", "mrr", "recall_at_k", "precision_at_k", "ndcg"]
+    )
+    def test_zero_retrieval_metric(self, metric: str) -> None:
+        """A retrieval metric of zero should blame retrieval; a low one should not."""
+
+        def analyze(score: float) -> BlameResult:
+            return self.blamer.analyze(
+                ComponentScores(
+                    question="What is AI?",
+                    retrieval_scores={metric: score},
+                    generation_scores={"faithfulness": 0.9},
+                    context_count=2,
+                    context_lengths=[100, 100],
+                    answer_length=200,
+                )
+            )
+
+        result = analyze(0.0)
+        assert result.target == BlameTarget.RETRIEVAL
+        assert [f.mode for f in result.failure_modes] == [FailureMode.MISSING_CONTEXT]
+        assert metric in result.reason
+        assert analyze(0.1).target == BlameTarget.NONE
+
+    def test_missing_context_is_counted_once(self) -> None:
+        """Several metrics for the same problem should not outweigh generation."""
+        scores = ComponentScores(
+            question="What is AI?",
+            retrieval_scores={"context_recall": 0.0, "hit_rate": 0.0, "mrr": 0.0},
+            generation_scores={"faithfulness": 0.0},
+            context_count=2,
+            context_lengths=[100, 100],
+            answer_length=200,
+        )
+        result = self.blamer.analyze(scores)
+        assert [f.mode for f in result.failure_modes] == [
+            FailureMode.MISSING_CONTEXT,
+            FailureMode.HALLUCINATION,
+        ]
+        assert result.target == BlameTarget.GENERATION
+
+    def test_zero_retrieval_metrics_without_contexts(self) -> None:
+        """Without contexts, only the empty retrieval is reported."""
+        scores = ComponentScores(
+            question="What is AI?",
+            retrieval_scores={"hit_rate": 0.0, "mrr": 0.0},
+            context_count=0,
+        )
+        result = self.blamer.analyze(scores)
+        assert [f.mode for f in result.failure_modes] == [FailureMode.EMPTY_RETRIEVAL]
+
     # ------------------------------------------------------------------
     # Generation failures
     # ------------------------------------------------------------------
@@ -112,6 +166,31 @@ class TestBlameAttribution:
         result = self.blamer.analyze(scores)
         assert result.target == BlameTarget.GENERATION
         assert any(f.mode == FailureMode.HALLUCINATION for f in result.failure_modes)
+
+    def test_high_hallucination(self) -> None:
+        """High hallucination should blame generation; a low score is healthy."""
+
+        def analyze(generation_scores: dict[str, float]) -> BlameResult:
+            return self.blamer.analyze(
+                ComponentScores(
+                    question="What is AI?",
+                    retrieval_scores={"context_precision": 0.8},
+                    generation_scores=generation_scores,
+                    context_count=3,
+                    context_lengths=[200, 200, 200],
+                    answer_length=500,
+                )
+            )
+
+        result = analyze({"hallucination": 1.0})
+        assert result.target == BlameTarget.GENERATION
+        assert [f.mode for f in result.failure_modes] == [FailureMode.HALLUCINATION]
+        assert "Hallucination is high (1.00)" in result.reason
+        assert analyze({"hallucination": 0.0}).target == BlameTarget.NONE
+
+        # Faithfulness measures the same problem, so it is not a second failure.
+        both = analyze({"hallucination": 1.0, "faithfulness": 0.0})
+        assert [f.mode for f in both.failure_modes] == [FailureMode.HALLUCINATION]
 
     def test_low_relevancy(self) -> None:
         """Low relevancy should blame generation for off-topic answer."""
