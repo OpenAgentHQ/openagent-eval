@@ -222,6 +222,32 @@ def test_synth_invalid_adversarial_type_exits_two(fake_generator: dict) -> None:
     assert fake_generator["instances"] == []
 
 
+@pytest.mark.parametrize("chunk_overlap", [100, 150])
+def test_synth_rejects_overlap_at_least_chunk_size(
+    fake_generator: dict, chunk_overlap: int
+) -> None:
+    """--chunk-overlap >= --chunk-size exits with code 2 and never creates a generator."""
+    result = runner.invoke(
+        app,
+        [
+            "synth",
+            "--llm-provider",
+            "mock",
+            "--corpus",
+            "kb/",
+            "--chunk-size",
+            "100",
+            "--chunk-overlap",
+            str(chunk_overlap),
+        ],
+    )
+    assert result.exit_code == 2
+    output = strip_ansi(result.output)
+    assert "--chunk-overlap" in output
+    assert "smaller than" in output
+    assert fake_generator["instances"] == []
+
+
 def test_synth_generator_options_are_wired(fake_generator: dict) -> None:
     """Chunking / concurrency flags reach the SyntheticDataGenerator constructor."""
     result = runner.invoke(

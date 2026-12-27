@@ -81,6 +81,23 @@ class TestChunkText:
             # At least some overlap
             assert end_of_current == start_of_next or len(result) > 1
 
+    @pytest.mark.parametrize("chunk_overlap", [10, 15])
+    def test_overlap_at_least_chunk_size_raises(self, chunk_overlap: int) -> None:
+        """Test that chunk_overlap >= chunk_size raises ValueError instead of looping."""
+        with pytest.raises(ValueError, match="chunk_overlap"):
+            _chunk_text("a" * 50, chunk_size=10, chunk_overlap=chunk_overlap)
+
+    @pytest.mark.parametrize("chunk_size", [0, -10])
+    def test_non_positive_chunk_size_raises(self, chunk_size: int) -> None:
+        """Test that chunk_size <= 0 raises ValueError."""
+        with pytest.raises(ValueError, match="chunk_size"):
+            _chunk_text("a" * 50, chunk_size=chunk_size, chunk_overlap=0)
+
+    def test_negative_overlap_raises(self) -> None:
+        """Test that negative chunk_overlap raises ValueError."""
+        with pytest.raises(ValueError, match="chunk_overlap"):
+            _chunk_text("a" * 50, chunk_size=10, chunk_overlap=-1)
+
 
 class TestReadCorpus:
     """Tests for the _read_corpus helper."""
@@ -162,6 +179,17 @@ class TestSyntheticDataGenerator:
         assert gen._chunk_size == 1000
         assert gen._chunk_overlap == 100
         assert gen._max_concurrent == 10
+
+    @pytest.mark.parametrize("chunk_overlap", [100, 150])
+    def test_init_rejects_overlap_at_least_chunk_size(self, chunk_overlap: int) -> None:
+        """Test that SyntheticDataGenerator rejects chunk_overlap >= chunk_size."""
+        mock_llm = _make_mock_llm()
+        with pytest.raises(ValueError, match="chunk_overlap"):
+            SyntheticDataGenerator(
+                mock_llm,
+                chunk_size=100,
+                chunk_overlap=chunk_overlap,
+            )
 
     @pytest.mark.asyncio
     async def test_generate_from_text(self) -> None:
