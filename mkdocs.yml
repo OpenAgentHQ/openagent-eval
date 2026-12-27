@@ -201,3 +201,4 @@ nav:
       - RFCs:
           - Opt-in community benchmarks: rfcs/0001-opt-in-community-benchmarks.md
           - Multi-step agent pipeline: rfcs/0002-agent-pipeline.md
+          - Local MCP server: rfcs/0003-local-mcp-server.md
