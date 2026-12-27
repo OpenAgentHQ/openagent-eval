@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Report an error when synth receives --types without --adversarial. (@jwalith4418-Mj)
+
 - `oaeval init` shows the real number of metrics in each preset: 5 for Quick, 7 for Standard and 11 for Comprehensive. It used to say 3, 5 and 9. (#538) (@PatrikPavlin)
 - Remove literal `$PINECONE_API_KEY` from the Pinecone example in `docs/12_retrievers.md` and note that `PINECONE_API_KEY` should be exported instead. (#526) (@Song-d-s)
 - Preserve literal brackets and line breaks when redirecting Markdown and HTML reports, without the terminal header or footer. (@Pybsama)

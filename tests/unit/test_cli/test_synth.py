@@ -178,6 +178,25 @@ def test_synth_default_count_is_ten(fake_generator: dict) -> None:
     assert kwargs["count"] == 10
 
 
+def test_synth_types_require_adversarial(fake_generator: dict) -> None:
+    """Reject a type selection that would otherwise be silently ignored."""
+    result = runner.invoke(
+        app,
+        [
+            "synth",
+            "--llm-provider",
+            "mock",
+            "--corpus",
+            "kb/",
+            "--types",
+            "unanswerable",
+        ],
+    )
+    assert result.exit_code == 2, result.output
+    assert "--types requires --adversarial" in result.output
+    assert not fake_generator["instances"]
+
+
 def test_synth_adversarial_types_are_parsed_and_passed(fake_generator: dict) -> None:
     """--adversarial + --types must reach generate as parsed TestCaseType enums."""
     result = runner.invoke(

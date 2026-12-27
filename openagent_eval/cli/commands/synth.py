@@ -76,7 +76,7 @@ def synth_command(
     adversarial_types: str | None = typer.Option(
         None,
         "--types",
-        help="Comma-separated adversarial types to generate (default: all). "
+        help="Comma-separated types for --adversarial (default: all). "
         f"Options: {', '.join(_ADVERSARIAL_TYPES)}",
     ),
     output: str | None = typer.Option(
@@ -186,6 +186,10 @@ def synth_command(
             console.print(f"[red]Error:[/red] Invalid adversarial type: {e}")
             console.print(f"[dim]Valid types: {', '.join(_ADVERSARIAL_TYPES)}[/dim]")
             raise typer.Exit(code=2) from e
+
+    if adversarial_types is not None and not adversarial:
+        console.print("[red]Error:[/red] --types requires --adversarial.")
+        raise typer.Exit(code=2)
 
     # Create LLM provider
     try:
