@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+import pytest
+
+from openagent_eval.diagnosis.analyzer import DiagnosisAnalyzer
 from openagent_eval.diagnosis.chunking import ChunkingQualityAnalyzer
 
 
@@ -234,6 +239,80 @@ class TestMetadataUsage:
         issue_types = {i.issue_type for i in issues}
         assert "chunk_size_deviation" in issue_types
         assert "excessive_overlap" in issue_types
+
+
+class TestInvalidMetadata:
+    """Chunk settings that aren't numbers are ignored instead of raising."""
+
+    QUESTION = "Explain Python programming"
+    # Each context is short and shares text with the other, so a chunk_size or
+    # chunk_overlap that is wrongly used would change the issues found.
+    CONTEXTS = ["Python programming basics", "basics of something else entirely"]
+
+    @pytest.mark.parametrize("key", ["chunk_size", "chunk_overlap"])
+    @pytest.mark.parametrize(
+        "value",
+        ["512 tokens", "", None, [512], {"size": 512}, float("nan"), float("inf")],
+        ids=["text", "empty", "none", "list", "dict", "nan", "inf"],
+    )
+    def test_invalid_value_gives_same_issues_as_no_metadata(
+        self, key: str, value: Any
+    ) -> None:
+        """An unusable value has the same result as leaving the key out."""
+        analyzer = ChunkingQualityAnalyzer()
+
+        issues = analyzer.analyze(self.QUESTION, self.CONTEXTS, metadata={key: value})
+
+        assert issues == analyzer.analyze(self.QUESTION, self.CONTEXTS)
+
+    @pytest.mark.parametrize(
+        ("invalid_key", "valid_key", "expected_issue"),
+        [
+            ("chunk_size", "chunk_overlap", "excessive_overlap"),
+            ("chunk_overlap", "chunk_size", "chunk_size_deviation"),
+        ],
+    )
+    def test_invalid_value_does_not_affect_the_other_key(
+        self, invalid_key: str, valid_key: str, expected_issue: str
+    ) -> None:
+        """One unusable value doesn't stop the other from being used."""
+        metadata: Any = {invalid_key: "unknown", valid_key: 1}
+
+        issues = ChunkingQualityAnalyzer().analyze(
+            self.QUESTION,
+            self.CONTEXTS,
+            metadata=metadata,
+        )
+
+        assert expected_issue in {issue.issue_type for issue in issues}
+
+    def test_numeric_text_is_still_used(self) -> None:
+        """Text that holds a whole number keeps working."""
+        analyzer = ChunkingQualityAnalyzer()
+
+        as_text: Any = {"chunk_size": "512", "chunk_overlap": "1"}
+        issues = analyzer.analyze(self.QUESTION, self.CONTEXTS, metadata=as_text)
+
+        assert issues == analyzer.analyze(
+            self.QUESTION,
+            self.CONTEXTS,
+            metadata={"chunk_size": 512, "chunk_overlap": 1},
+        )
+        assert issues != analyzer.analyze(self.QUESTION, self.CONTEXTS)
+
+    def test_diagnosis_finishes_with_invalid_chunk_metadata(self) -> None:
+        """One bad item doesn't stop the whole diagnosis."""
+        item: dict[str, object] = {
+            "question": "q",
+            "answer": "a long enough answer",
+            "contexts": ["some context"],
+            "metrics": {},
+        }
+        bad = {"chunk_size": "512 tokens", "chunk_overlap": None}
+
+        report = DiagnosisAnalyzer().analyze([{**item, "metadata": bad}, item])
+
+        assert report.total_items == 2
 
 
 class TestCharOverlap:
