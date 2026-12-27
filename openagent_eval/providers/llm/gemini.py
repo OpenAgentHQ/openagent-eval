@@ -9,7 +9,7 @@ Usage:
     from openagent_eval.providers.llm.gemini import Gemini
 
     gemini = Gemini(api_key="your-api-key", model="gemini-2.5-flash")
-    response = await gemini.generate("What is RAG?")
+    response = await gemini.generate_with_usage("What is RAG?")
     print(response.content)
     print(response.usage.total_tokens)
     ```
@@ -74,7 +74,7 @@ class Gemini(LLMProvider):
             temperature=0.3,
             max_tokens=1024,
         )
-        response = await gemini.generate("Explain RAG evaluation")
+        response = await gemini.generate_with_usage("Explain RAG evaluation")
         print(response.content)
         print(f"Tokens used: {response.usage.total_tokens}")
 
