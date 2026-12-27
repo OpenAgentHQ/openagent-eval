@@ -47,6 +47,7 @@ from openagent_eval.exceptions.provider import (
     ProviderExecutionError,
     ProviderNotFoundError,
 )
+from openagent_eval.exceptions.report import ReportNotFoundError
 from openagent_eval.exceptions.synthesis import SynthesisError, SynthesisExecutionError
 
 __all__ = [
@@ -84,4 +85,5 @@ __all__ = [
     "BlameAttributionError",
     "SynthesisError",
     "SynthesisExecutionError",
+    "ReportNotFoundError",
 ]
