@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Add the Bityodha Developers Discord invite to the README for community discussions and collaboration. (@himanshu231204)
 
+### Fixed
+
+- Preserve literal brackets and line breaks when redirecting Markdown and HTML reports, without the terminal header or footer. (@Pybsama)
+
 ---
 
 ## [1.1.1] - 2026-12-25
