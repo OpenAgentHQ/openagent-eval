@@ -43,7 +43,7 @@ Some clients don't pass your shell's environment to the server. If `check_config
 | `compare_reports` | Shows which metrics and items got better or worse |
 | `diagnose_report` | Finds which component caused the failures |
 
-Each run starts a new process, so it always uses your current code and config. One evaluation runs at a time, and closing the client stops it. Configs with `variants` need `oaeval run`.
+Each run starts a new process, so it always uses your current code and config. One evaluation runs at a time, and closing the client stops it. The server deletes its temporary files when it stops, or the next time it starts if it was killed. Configs with `variants` need `oaeval run`.
 
 ## Limits
 

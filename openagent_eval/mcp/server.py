@@ -3,9 +3,11 @@
 import asyncio
 import functools
 import os
+import signal
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+from types import FrameType
 from typing import Annotated, Any, ParamSpec, TypeVar
 
 from fastmcp import FastMCP
@@ -244,9 +246,9 @@ class EvalTools:
         return [results.overview(self._load(entry["report_id"])) for entry in saved]
 
 
-def create_server(settings: ServerSettings) -> FastMCP:
+def create_server(settings: ServerSettings, runs: RunManager | None = None) -> FastMCP:
     """Build the server. The current directory must be ``settings.project_dir``."""
-    runs = RunManager(settings)
+    runs = runs or RunManager(settings)
 
     @asynccontextmanager
     async def lifespan(_server: FastMCP) -> AsyncIterator[None]:
@@ -290,7 +292,23 @@ def serve(settings: ServerSettings) -> None:
     """Run the server on stdin and stdout until the client disconnects."""
     # Paths inside a config are relative to the project.
     os.chdir(settings.project_dir)
-    create_server(settings).run(transport="stdio", show_banner=False)
+    runs = RunManager(settings)
+    _clean_up_when_stopped(runs)
+    create_server(settings, runs).run(transport="stdio", show_banner=False)
+
+
+def _clean_up_when_stopped(runs: RunManager) -> None:
+    """Delete the run files if the client stops the server with a signal."""
+
+    def stop(signum: int, _frame: FrameType | None) -> None:
+        runs.close()
+        # A normal exit would wait for the thread that is reading stdin.
+        os._exit(128 + signum)
+
+    # Windows has no SIGHUP, and ends a process without sending it a signal.
+    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop)
 
 
 def default_reports_dir(project_dir: Path) -> Path:

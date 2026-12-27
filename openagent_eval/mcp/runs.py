@@ -5,21 +5,21 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import uuid
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from openagent_eval.exceptions.mcp import MCPRequestError
 from openagent_eval.mcp.models import RunRequest, RunStatus
+from openagent_eval.mcp.run_files import RunFolder
 from openagent_eval.mcp.worker import EVENTS_FILE, LOG_FILE, REQUEST_FILE
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from openagent_eval.mcp.models import ServerSettings
 
 _LOG_TAIL_CHARS = 2000
@@ -38,9 +38,10 @@ class RunManager:
 
     def __init__(self, settings: ServerSettings) -> None:
         self._settings = settings
-        self._root = Path(tempfile.mkdtemp(prefix="oaeval-mcp-"))
+        self._folder = RunFolder()
         self._runs: dict[str, _Run] = {}
-        self._lock = threading.Lock()
+        # Reentrant, because a stop signal can call close() while it is running.
+        self._lock = threading.RLock()
 
     def start(self, config_path: Path, limit: int | None = None) -> str:
         """Start an evaluation and return its run ID, also used as the report ID.
@@ -109,7 +110,7 @@ class RunManager:
             for run_id, run in self._runs.items():
                 _stop(run.process)
                 self._settle(run_id, run)
-            shutil.rmtree(self._root, ignore_errors=True)
+            self._folder.remove()
 
     def _settle(self, run_id: str, run: _Run) -> None:
         """Clean up after a process that has ended. Safe to repeat."""
@@ -130,7 +131,7 @@ class RunManager:
         return run
 
     def _launch(self, request: RunRequest) -> _Run:
-        folder = self._root / request.run_id
+        folder = self._folder.path / request.run_id
         folder.mkdir()
         (folder / REQUEST_FILE).write_text(request.model_dump_json(), encoding="utf-8")
         with (folder / LOG_FILE).open("wb") as log:
