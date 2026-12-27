@@ -52,6 +52,11 @@ async def _evaluate(request: RunRequest, run_dir: Path) -> None:
     from openagent_eval.datasets.factory import load_dataset
     from openagent_eval.reports.manager import ReportManager
 
+    # Two quick edits can leave a file with the same size and time (to the second),
+    # and Python would then reuse the code compiled for an earlier run. Set after
+    # the imports above, so those are still cached.
+    sys.dont_write_bytecode = True
+
     config = load_run_config(request.config_path, request.limit)
     # Before loading a dataset, which may be a large download.
     _refuse(refusals(config, None, request.settings))

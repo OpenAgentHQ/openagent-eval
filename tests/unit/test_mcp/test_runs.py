@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -67,6 +68,9 @@ def test_run_uses_code_edited_since_the_last_run(
     scores = []
     for answer in ("wrong", "right"):
         write_agent(project, answer)
+        # Python reuses compiled code if the file's size and time (to the second)
+        # match, so make two quick edits look the same.
+        os.utime(project / "my_agent.py", (1_700_000_000, 1_700_000_000))
         run_id = runs.start(project / "config.yaml")
         assert finish(runs, run_id).state == "finished"
         report = json.loads((project / "reports" / f"{run_id}.json").read_text("utf-8"))
