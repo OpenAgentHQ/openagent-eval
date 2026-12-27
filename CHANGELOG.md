@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- The terminal report now renders bracketed text in questions literally, so a question such as `What is RAG in [section 2]?` is no longer cut off and `[/x]` no longer raises a markup error. (#510) (@Ranjan-R-2001)
 - Preserve literal brackets and line breaks when redirecting Markdown and HTML reports, without the terminal header or footer. (@Pybsama)
 - Replace the invalid Discord invite on the documentation site with the working one. (@himanshu231204)
 
