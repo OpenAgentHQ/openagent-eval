@@ -10,7 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
-- **Breaking:** Naming any metric group now disables omitted groups. To retain previous scores, explicitly list all desired groups. Missing or empty `metrics` sections keep the defaults. (#480)
+- Add the Bityodha Developers Discord invite to the README for community discussions and collaboration. (@himanshu231204)
+- **Breaking:** Naming any metric group now disables omitted groups. To retain previous scores, explicitly list all desired groups. Missing or empty `metrics` sections keep the defaults. (#480) (@Harshit-2118)
 
 ---
 
