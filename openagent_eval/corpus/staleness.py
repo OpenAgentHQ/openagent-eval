@@ -193,7 +193,7 @@ class StalenessDetector(BaseCorpusAnalyzer):
                 # Assume Unix timestamp
                 try:
                     return datetime.fromtimestamp(value, tz=UTC)
-                except (OSError, ValueError):
+                except (OverflowError, OSError, ValueError):
                     continue
 
         return None
