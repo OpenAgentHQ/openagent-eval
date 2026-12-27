@@ -379,7 +379,7 @@ Full command documentation lives in [CLI Reference](cli.md).
   <div class="wm-social-pills">
     <a class="wm-social-pill" href="https://github.com/OpenAgentHQ/openagent-eval">GitHub</a>
     <a class="wm-social-pill" href="https://x.com/openagenthq">X / Twitter</a>
-    <a class="wm-social-pill" href="https://discord.gg/openagenthq">Discord</a>
+    <a class="wm-social-pill" href="https://discord.gg/M62QZ7YwPV">Discord</a>
     <a class="wm-social-pill" href="https://www.linkedin.com/company/openagenthq">LinkedIn</a>
     <a class="wm-social-pill" href="https://github.com/OpenAgentHQ/openagent-eval/issues">Issues</a>
     <a class="wm-social-pill" href="https://github.com/OpenAgentHQ/openagent-eval/discussions">Discussions</a>

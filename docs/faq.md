@@ -51,4 +51,4 @@ Frequently asked questions about OpenAgent Eval.
 ??? question "Where do I get help?"
     - [GitHub Issues](https://github.com/OpenAgentHQ/openagent-eval/issues) for bugs
     - [GitHub Discussions](https://github.com/OpenAgentHQ/openagent-eval/discussions) for questions
-    - [Discord](https://discord.gg/openagenthq) for community chat
+    - [Discord](https://discord.gg/M62QZ7YwPV) for community chat
