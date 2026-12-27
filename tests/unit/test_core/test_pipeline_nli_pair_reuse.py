@@ -92,8 +92,47 @@ def test_pipeline_reuses_pairs_and_clears_for_each_item(monkeypatch):
     assert len(model.calls) == 6
 
 
-def test_cache_bounds_lifetimes_and_preserves_window_selection(monkeypatch):
+@pytest.mark.parametrize("claim_count", [25, 26, 30, 36])
+def test_nli_metrics_reuse_large_item_pairs(monkeypatch, claim_count):
+    """Both fallback metrics share all claim/passage predictions for a large item."""
     from openagent_eval.metrics.nli.judge import nli_item_cache
+
+    judge = NLIJudge()
+    model = _Model()
+    judge._pipeline = model
+    monkeypatch.setattr(
+        "openagent_eval.metrics.nli.judge.get_default_judge", lambda: judge
+    )
+    monkeypatch.setattr(Faithfulness, "_evaluate_with_ragas", _unavailable)
+    monkeypatch.setattr(HallucinationDetection, "_evaluate_with_deepeval", _unavailable)
+    faith, hall = Faithfulness(), HallucinationDetection()
+    answer = " ".join(f"Claim {index} is true." for index in range(claim_count))
+    contexts = ["second passage"] + [f"Passage {index}" for index in range(9)]
+    expected_pairs = claim_count * len(contexts)
+
+    expected = [
+        metric.evaluate(answer=answer, contexts=contexts) for metric in (faith, hall)
+    ]
+    assert [result.score for result in expected] == [1.0, 0.0]
+    assert all(result.metadata["method"] == "nli" for result in expected)
+    assert len(model.calls) == 2 * expected_pairs
+    model.calls.clear()
+
+    with nli_item_cache():
+        actual = [
+            metric.evaluate(answer=answer, contexts=contexts)
+            for metric in (faith, hall)
+        ]
+        assert actual == expected
+        assert len(model.calls) == expected_pairs
+
+
+def test_cache_bounds_lifetimes_and_preserves_window_selection(monkeypatch):
+    from openagent_eval.metrics.nli.judge import (
+        _MAX_ITEM_CACHE_ENTRIES,
+        _item_cache,
+        nli_item_cache,
+    )
 
     judge = NLIJudge()
     model = _Model()
@@ -108,17 +147,27 @@ def test_cache_bounds_lifetimes_and_preserves_window_selection(monkeypatch):
         again = judge.evaluate("long", "claim")
         assert original == again and original.entailed_score == 0.9
         assert len(model.calls) == 2
-        for i in range(256):
+        for i in range(_MAX_ITEM_CACHE_ENTRIES - 1):
             judge.evaluate("p", str(i))
-        assert len(model.calls) == 514
+        assert len(model.calls) == 2 * _MAX_ITEM_CACHE_ENTRIES
+        cache = _item_cache.get()
+        assert len(cache.results) == _MAX_ITEM_CACHE_ENTRIES
+        # At capacity the original pair is still reusable; this touch makes it newest.
         assert judge.evaluate("long", "claim") == original
-        assert len(model.calls) == 516
+        assert len(model.calls) == 2 * _MAX_ITEM_CACHE_ENTRIES
+        judge.evaluate("p", str(_MAX_ITEM_CACHE_ENTRIES - 1))
+        assert len(cache.results) == _MAX_ITEM_CACHE_ENTRIES
+        assert judge.evaluate("long", "claim") == original
+        assert len(model.calls) == 2 * _MAX_ITEM_CACHE_ENTRIES + 2
+        # The least recently used pair was evicted, not the recently touched pair.
+        judge.evaluate("p", "0")
+        assert len(model.calls) == 2 * _MAX_ITEM_CACHE_ENTRIES + 4
         oversized = "x" * 16_385
         judge.evaluate(oversized, "claim")
         judge.evaluate(oversized, "claim")
-        assert len(model.calls) == 520
+        assert len(model.calls) == 2 * _MAX_ITEM_CACHE_ENTRIES + 8
     judge.evaluate("long", "claim")
-    assert len(model.calls) == 522
+    assert len(model.calls) == 2 * _MAX_ITEM_CACHE_ENTRIES + 10
 
 
 def test_failures_not_cached_and_judges_isolated(monkeypatch):

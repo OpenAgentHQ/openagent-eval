@@ -53,6 +53,11 @@ class NLIResult:
             )
 
 
+# Keep common large claim/context workloads reusable across sequential metrics,
+# while retaining a finite per-item memory bound.
+_MAX_ITEM_CACHE_ENTRIES = 2_048
+
+
 class _ItemCache:
     """Bounded, temporary cache shared by built-in NLI judges for one item."""
 
@@ -75,7 +80,7 @@ class _ItemCache:
         with self.lock:
             if self.active:
                 self.results[key] = result
-                if len(self.results) > 256:
+                if len(self.results) > _MAX_ITEM_CACHE_ENTRIES:
                     self.results.popitem(last=False)
 
     def close(self) -> None:
