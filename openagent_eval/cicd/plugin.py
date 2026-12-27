@@ -234,6 +234,7 @@ class OAEvalPlugin:
     def run_evaluation_from_config(cicd_config: CICDConfig) -> EvaluationResult:
         """Run an evaluation using the configured gates and timeout."""
         from openagent_eval.config.loader import load_config
+        from openagent_eval.config.validator import validate_metric_selection
         from openagent_eval.core.engine import Engine
 
         if not cicd_config.config_path:
@@ -243,6 +244,7 @@ class OAEvalPlugin:
             raise FileNotFoundError(f"Config file not found: {config_path}")
 
         eval_config = load_config(str(config_path))
+        validate_metric_selection(eval_config.metrics)
         timeout = cicd_config.timeout
         start_time = time.time()
 

@@ -8,7 +8,22 @@ from typing import TYPE_CHECKING
 from openagent_eval.exceptions import ConfigurationError
 
 if TYPE_CHECKING:
-    from openagent_eval.config.models import Config
+    from openagent_eval.config.models import Config, MetricsConfig
+
+
+def validate_metric_selection(metrics: MetricsConfig) -> None:
+    """Require at least one metric when validating or testing an evaluation."""
+    if not (
+        metrics.retrieval
+        or metrics.generation
+        or metrics.performance
+        or metrics.cost
+        or metrics.agent
+    ):
+        raise ConfigurationError(
+            message="At least one metric must be configured",
+            field="metrics",
+        )
 
 
 def validate_config(config: Config) -> list[str]:
@@ -24,6 +39,7 @@ def validate_config(config: Config) -> list[str]:
         ConfigurationError: If configuration is invalid.
     """
     warnings: list[str] = []
+    validate_metric_selection(config.metrics)
 
     # Validate dataset path exists. HuggingFace hub datasets (format="hf") are
     # referenced by name rather than a local file, so skip this check for them.

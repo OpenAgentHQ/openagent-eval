@@ -91,6 +91,8 @@ class MetricsConfig(BaseModel):
     ``answer_relevancy``, ``latency``, ``token_count``, ``cost_estimate``).
     """
 
+    model_config = {"extra": "forbid"}
+
     retrieval: list[str] = Field(
         default_factory=lambda: ["context_precision", "context_recall", "mrr"],
         description="Retrieval metrics to compute",

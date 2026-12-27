@@ -6,6 +6,8 @@ import pytest
 from pydantic import ValidationError
 
 from openagent_eval.config.models import Config, MetricsConfig
+from openagent_eval.config.validator import validate_metric_selection
+from openagent_eval.exceptions import ConfigurationError
 
 GROUPS = ("retrieval", "generation", "performance", "cost", "agent")
 
@@ -68,3 +70,35 @@ def test_config_nested_validation_and_explicit_empty():
         MetricsConfig(generation=None)
     with pytest.raises(ValidationError):
         MetricsConfig(generation="faithfulness")
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"generation": ["exact_match"], "retreival": ["mrr"]},
+        {"retreival": ["mrr"]},
+        {"generation": [], "retreival": ["mrr"]},
+    ],
+)
+def test_unknown_group_is_rejected(data):
+    with pytest.raises(ValidationError, match="retreival"):
+        MetricsConfig.model_validate(data)
+
+
+@pytest.mark.parametrize(
+    "states", list(itertools.product(range(3), repeat=len(GROUPS)))
+)
+def test_metric_selection_all_group_states(states):
+    # Each group may be omitted, explicitly empty, or contain a metric.
+    data = {
+        group: ([] if state == 1 else [f"metric-{group}"])
+        for group, state in zip(GROUPS, states, strict=True)
+        if state
+    }
+    metrics = MetricsConfig.model_validate(data)
+    assert MetricsConfig.model_validate_json(metrics.model_dump_json()) == metrics
+    if not any(states) or 2 in states:
+        validate_metric_selection(metrics)
+    else:
+        with pytest.raises(ConfigurationError, match="At least one metric"):
+            validate_metric_selection(metrics)
