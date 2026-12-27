@@ -16,7 +16,7 @@ console = Console()
 
 def delete_command(
     report_id: str = typer.Argument(
-        help="Report ID to delete, or 'all' to delete all reports.",
+        help="Report ID, 'latest' for the newest report, or 'all'.",
     ),
     output_dir: str | None = typer.Option(
         None,
@@ -34,7 +34,7 @@ def delete_command(
     """Delete a specific evaluation report or all reports.
 
     Args:
-        report_id (str): The ID of the report to delete, or 'all' to delete all reports.
+        report_id (str): Report ID, 'latest' for the newest report, or 'all'.
         output_dir (str | None): Directory where reports are stored. If not specified,
             defaults to the project's standard reports directory (./reports).
         force (bool): Skip confirmation prompt. Defaults to False.
@@ -55,6 +55,14 @@ def delete_command(
     if report_id.lower() == "all":
         _delete_all_reports(manager, reports_dir, force)
         return
+
+    if report_id == "latest":
+        reports = manager.list_reports(reports_dir)
+        if not reports:
+            console.print("[red]Error:[/red] No reports found")
+            raise typer.Exit(code=1)
+
+        report_id = reports[0]["report_id"]
 
     # Single report deletion
     _delete_single_report(report_id, manager, reports_dir, force)
