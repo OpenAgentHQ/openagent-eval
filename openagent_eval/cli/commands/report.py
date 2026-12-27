@@ -55,7 +55,7 @@ def report_command(
     """
     ctx = get_context()
 
-    if not ctx.json_output and output != "json":
+    if not ctx.json_output and output == "terminal":
         console.print("[bold blue]OpenAgent Eval[/bold blue] - Report Viewer")
         console.print(f"[dim]Report: {report_id}[/dim]\n")
 
@@ -84,11 +84,11 @@ def report_command(
     if output == "terminal":
         gen = TerminalReport()
         gen.print_report(evaluation_report)
+        console.print(f"\n[dim]Report ID: {data.get('report_id', 'unknown')}[/dim]")
     else:
+        # Write the document verbatim, without Rich markup, wrapping or newline conversion.
         report_content = generator.generate(evaluation_report)
-        console.print(report_content)
-
-    console.print(f"\n[dim]Report ID: {data.get('report_id', 'unknown')}[/dim]")
+        typer.echo(report_content.encode("utf-8"), nl=False)
 
 
 def _output_json_report(report: object, data: dict[str, Any]) -> None:
