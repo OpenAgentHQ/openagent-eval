@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 import pytest
+from rich.text import Text
 from typer.testing import CliRunner
 
 from openagent_eval.cli.commands.init import METRIC_PRESETS
@@ -37,7 +38,8 @@ def test_wizard_shows_the_metric_counts(
     )
 
     assert result.exit_code == 0, result.output
-    assert _shown_counts(result.output) == actual_counts
+    plain = Text.from_ansi(result.output).plain
+    assert _shown_counts(plain) == actual_counts
 
 
 def test_cli_spec_shows_the_metric_counts(actual_counts: dict[str, int]) -> None:
