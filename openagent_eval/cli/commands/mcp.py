@@ -28,7 +28,7 @@ def mcp_command(
     max_items: Annotated[
         int,
         typer.Option(
-            min=1, help="Most items per run, except with the mock and ollama providers."
+            min=1, help="Most items per run, except RAG runs with mock or ollama."
         ),
     ] = 50,
     allow_agent_code: Annotated[

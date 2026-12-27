@@ -53,7 +53,7 @@ Set these when you start the server. Tools can't change them.
 | --- | --- | --- |
 | `--project-dir` | Current directory | Project to evaluate. Configs outside it are refused |
 | `--reports-dir` | The config's `report.output_dir` | Where reports are read and saved |
-| `--max-items` | 50 | Most items per run, except with the `mock` and `ollama` providers |
+| `--max-items` | 50 | Most items per run. RAG runs with the `mock` or `ollama` provider have no limit |
 | `--allow-agent-code` | Off | Allows `pipeline: agent`, which runs Python code named in the config |
 | `--read-only` | Off | Removes `start_evaluation` and `cancel_run` |
 

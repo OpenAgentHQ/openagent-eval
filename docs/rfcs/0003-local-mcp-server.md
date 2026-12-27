@@ -111,7 +111,7 @@ These are flags on `oaeval mcp`, set in the client's server config, so tool inpu
 |---|---|---|
 | `--project-dir` | Current directory | Relative paths resolve from here, and configs outside it are refused |
 | `--reports-dir` | `report.output_dir` of the project's config, else `./reports` | Where reports are read and where runs are saved |
-| `--max-items` | 50 | Most items per run, unless the provider is `mock` or `ollama` |
+| `--max-items` | 50 | Most items per run. RAG runs with `mock` or `ollama` have no limit |
 | `--allow-agent-code` | Off | Allows `pipeline: agent`, which imports and runs Python named in the config |
 | `--read-only` | Off | Leaves out `start_evaluation` and `cancel_run` |
 
