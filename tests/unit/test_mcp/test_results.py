@@ -141,3 +141,22 @@ def test_diagnose_limits_failures_and_keeps_counts() -> None:
     assert len(found.failures) == 1
     assert found.more_failures == sum(found.failure_modes.values()) - 1
     assert found.blame.get("retrieval", 0) >= 3
+
+
+def test_overview_reads_the_time_of_an_exported_report() -> None:
+    found = results.overview({"metadata": {"timestamp": "2026-12-27T00:00:00+00:00"}})
+
+    assert found.created_at == "2026-12-27T00:00:00+00:00"
+
+
+def test_diagnose_refuses_a_report_without_items() -> None:
+    with pytest.raises(MCPRequestError, match="no items"):
+        results.diagnose(make_report([], total_items=5), limit=10)
+
+
+def test_reports_that_leave_out_items_say_so() -> None:
+    report = make_report([make_item("q", {"exact_match": 1.0})], total_items=5)
+
+    problems = results.diagnose(report, limit=10).measurement_problems
+
+    assert problems == ["Only 1 of 5 items are in this report; the rest aren't shown"]

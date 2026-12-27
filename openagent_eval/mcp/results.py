@@ -37,17 +37,26 @@ def overview(report: Report) -> ReportOverview:
     """Describe a run by its averages and measurement problems."""
     summary = report.get("summary") or {}
     llm = _config(report).get("llm") or {}
+    # Reports made by the JSON generator keep the time in their metadata.
+    exported_at = (report.get("metadata") or {}).get("timestamp")
+    saved = len(_items(report))
+    total = summary.get("total_items") or saved
+    problems = describe_measurement_failures(summary)
+    if saved < total:
+        problems.append(
+            f"Only {saved} of {total} items are in this report; the rest aren't shown"
+        )
     return ReportOverview(
         report_id=str(report.get("report_id") or ""),
-        created_at=str(report.get("created_at") or ""),
+        created_at=str(report.get("created_at") or exported_at or ""),
         provider=llm.get("provider"),
         model=llm.get("model"),
-        items=summary.get("total_items") or len(_items(report)),
+        items=total,
         failed_items=len(report.get("errors") or []),
         metrics=summary.get("metrics_summary") or {},
         lower_is_better=sorted(lower_is_better_metrics(summary)),
         skipped_metrics=summary.get("skipped_metrics") or {},
-        measurement_problems=describe_measurement_failures(summary),
+        measurement_problems=problems,
     )
 
 
@@ -125,8 +134,15 @@ def compare(baseline: Report, candidate: Report) -> Comparison:
 
 
 def diagnose(report: Report, limit: int) -> Diagnosis:
-    """Attribute a run's failures to retrieval, generation, chunking or tools."""
-    found = DiagnosisAnalyzer().analyze(_items(report))
+    """Attribute a run's failures to retrieval, generation, chunking or tools.
+
+    Raises:
+        MCPRequestError: If the report has no items, which would look healthy.
+    """
+    items = _items(report)
+    if not items:
+        raise MCPRequestError("This report has no items to diagnose")
+    found = DiagnosisAnalyzer().analyze(items)
     failures = sorted(found.failures, key=lambda f: -f.confidence)
     base = overview(report)
     return Diagnosis(
