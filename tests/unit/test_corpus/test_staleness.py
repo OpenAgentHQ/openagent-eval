@@ -6,8 +6,21 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from openagent_eval.corpus import staleness as staleness_module
 from openagent_eval.corpus.models import CorpusDocument, IssueSeverity, IssueType
 from openagent_eval.corpus.staleness import StalenessDetector
+
+
+@pytest.fixture
+def frozen_clock(monkeypatch):
+    """Pin the analyzer's clock to December 27, 2026 for tests with fixed dates."""
+
+    class FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 27, tzinfo=UTC)
+
+    monkeypatch.setattr(staleness_module, "datetime", FrozenDatetime)
 
 
 class TestStalenessDetector:
@@ -114,6 +127,75 @@ class TestStalenessDetector:
         report = await detector.analyze([doc])
         # Should detect the 2020 date as stale
         assert len(report.issues) == 1
+
+    @pytest.mark.asyncio
+    async def test_historical_date_without_update_label_is_ignored(self, detector):
+        """Test that an unlabelled historical date does not mark a document stale."""
+        doc = CorpusDocument(
+            doc_id="d",
+            content="Acme was founded on 1998-05-01.",
+        )
+
+        report = await detector.analyze([doc])
+
+        assert len(report.issues) == 0
+
+    @pytest.mark.asyncio
+    async def test_labelled_update_date_takes_priority_over_other_dates(self, detector):
+        """Test that the 'Last updated' date is used rather than an earlier date."""
+        recent = (datetime.now(UTC) - timedelta(days=10)).strftime("%Y-%m-%d")
+        doc = CorpusDocument(
+            doc_id="d",
+            content=f"Acme was founded on 1998-05-01.\nLast updated: {recent}",
+        )
+
+        report = await detector.analyze([doc])
+        assert len(report.issues) == 0
+
+        stale = CorpusDocument(
+            doc_id="s",
+            content="Acme was founded on 2024-03-01.\nLast updated: 2020-01-15",
+        )
+        report = await detector.analyze([stale])
+
+        assert len(report.issues) == 1
+        assert report.issues[0].metadata["last_updated"].startswith("2020-01-15")
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "updated_at: 2020-01-15",
+            "updatedAt: 2020-01-15",
+            "date_modified: 2020-01-15",
+            "lastmod: 2020-01-15",
+            "Last update: 2020-01-15",
+            "Revision date: 2020-01-15",
+            "Last updated:\n2020-01-15",
+            '{"updated_at": "2020-01-15"}',
+        ],
+    )
+    async def test_common_update_labels_are_detected(self, detector, content):
+        """Test that common metadata-style update labels are recognised."""
+        report = await detector.analyze([CorpusDocument(doc_id="d", content=content)])
+
+        assert len(report.issues) == 1
+
+    @pytest.mark.asyncio
+    async def test_prose_update_word_is_not_a_label(self, detector, frozen_clock):
+        """Test that 'updated' in a sentence does not pick up a later date."""
+        content = "We updated the 1998-05-01 agreement.\nLast updated: 2026-12-20"
+        report = await detector.analyze([CorpusDocument(doc_id="d", content=content)])
+
+        assert len(report.issues) == 0
+
+    @pytest.mark.asyncio
+    async def test_label_date_wins_over_later_iso_date(self, detector, frozen_clock):
+        """Test that the date nearest the label is used, whatever its format."""
+        content = "Last updated: Dec 20, 2026, replaces 2019-01-02"
+        report = await detector.analyze([CorpusDocument(doc_id="d", content=content)])
+
+        assert len(report.issues) == 0
 
     @pytest.mark.asyncio
     async def test_custom_threshold(self):
