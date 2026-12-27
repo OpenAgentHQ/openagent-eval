@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from rich.text import Text
 
 from openagent_eval.cli.main import app
 
@@ -165,8 +166,8 @@ def test_empty_metrics_dry_run_does_not_warn_or_execute(runner, config):
 
     result = runner.invoke(app, ["run", config, "--dry-run"])
     assert result.exit_code == 0, result.output
-    assert "Metrics (0)" in result.stdout
-    assert "No metrics are selected" not in result.stderr
+    assert "Metrics (0)" in Text.from_ansi(result.stdout).plain
+    assert "No metrics are selected" not in Text.from_ansi(result.stderr).plain
     assert not Path("reports").exists()
 
 
