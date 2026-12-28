@@ -182,6 +182,35 @@ class TestStalenessDetector:
         assert len(report.issues) == 1
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "**Last updated**: 2020-01-15",
+            "**Last updated:** 2020-01-15",
+        ],
+    )
+    async def test_markdown_bold_update_labels_are_detected(self, detector, content):
+        """Test that bold Markdown around an update label is accepted."""
+        report = await detector.analyze([CorpusDocument(doc_id="d", content=content)])
+
+        assert len(report.issues) == 1
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            '{"updated_at": null, "published": "2020-01-15"}',
+            "Last updated:\nPublished: 2020-01-15",
+            "Last updated: unknown, published 2020-01-15",
+            "not_updated: 2020-01-15",
+        ],
+    )
+    async def test_label_without_its_own_date_takes_no_date(self, detector, content):
+        """Test that a date belonging to another field is never used for a label."""
+        report = await detector.analyze([CorpusDocument(doc_id="d", content=content)])
+
+        assert len(report.issues) == 0
+
+    @pytest.mark.asyncio
     async def test_prose_update_word_is_not_a_label(self, detector, frozen_clock):
         """Test that 'updated' in a sentence does not pick up a later date."""
         content = "We updated the 1998-05-01 agreement.\nLast updated: 2026-12-20"

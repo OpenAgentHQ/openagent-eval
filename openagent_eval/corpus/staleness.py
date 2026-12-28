@@ -35,15 +35,19 @@ _DATE_PATTERNS = [
 # follow the label (a closing quote from a JSON key may sit between), so prose such as
 # "We updated the agreement" is not a label.
 _UPDATE_LABEL_PATTERN = re.compile(
-    r"(?<![A-Za-z])"
+    r"(?<![A-Za-z_])"
     r"(?:last[\s_-]*(?:updated?|modified|revised|edited)"
     r"|lastmod"
-    r"|(?:updated?|modified|revised|edited|revision)(?:[\s_-]*(?:at|date|on))?)"
-    r"(?![A-Za-z])[\"']?[ \t_-]*[:=|][ \t]*",
+    r"|(?:date[\s_-]*)?(?:updated?|modified|revised|edited|revision)(?:[\s_-]*(?:at|date|on))?)"
+    r"(?![A-Za-z])[\"'*]*[ \t_-]*[:=|][ \t]*",
     re.IGNORECASE,
 )
 # How many characters after an update label may hold its date.
 _UPDATE_LABEL_WINDOW = 40
+# A label's date must be the first thing in its value (optionally quoted or bold).
+_LEADING_DATE_PATTERN = re.compile(
+    r"[\s\"'*]*(" + "|".join(f"(?:{pattern})" for pattern in _DATE_PATTERNS) + ")"
+)
 
 
 class StalenessDetector(BaseCorpusAnalyzer):
@@ -232,53 +236,45 @@ class StalenessDetector(BaseCorpusAnalyzer):
 
         for label in _UPDATE_LABEL_PATTERN.finditer(snippet):
             window = snippet[label.end() : label.end() + _UPDATE_LABEL_WINDOW]
-            parsed = self._parse_first_date(self._label_value_line(window))
+            parsed = self._parse_leading_date(self._label_value(window))
             if parsed:
                 return parsed
 
         return None
 
     @staticmethod
-    def _label_value_line(window: str) -> str:
-        """Return the line holding a label's value.
+    def _label_value(window: str) -> str:
+        """Return the text holding a label's value.
 
         The value is on the label's own line, or on the next line when the
         label line ends after the separator (e.g. "Last updated:\\n2020-01-15").
+        The value is never taken from further down, so a date belonging to
+        another field is not used.
 
         Args:
             window: Text following the label.
 
         Returns:
-            The value line, possibly empty.
+            The value text, possibly empty.
         """
         lines = window.split("\n", 2)
         if lines[0].strip() or len(lines) < 2:
             return lines[0]
         return lines[1]
 
-    def _parse_first_date(self, text: str) -> datetime | None:
-        """Parse the first recognisable date in a short text fragment.
-
-        Candidates from every pattern are tried in order of position, so the
-        date closest to the start of the text wins over a later one.
+    def _parse_leading_date(self, text: str) -> datetime | None:
+        """Parse a date only when it opens the text.
 
         Args:
-            text: Text to search for a date.
+            text: A label's value text.
 
         Returns:
             Parsed datetime or None.
         """
-        candidates = []
-        for pattern in _DATE_PATTERNS:
-            for match in re.finditer(pattern, text):
-                candidates.append((match.start(), -len(match.group(0)), match.group(0)))
-
-        for _, _, date_str in sorted(candidates):
-            parsed = self._parse_date_string(date_str)
-            if parsed:
-                return parsed
-
-        return None
+        match = _LEADING_DATE_PATTERN.match(text)
+        if not match:
+            return None
+        return self._parse_date_string(match.group(1))
 
     def _parse_date_string(self, date_str: str) -> datetime | None:
         """Parse a date string into a datetime object.
