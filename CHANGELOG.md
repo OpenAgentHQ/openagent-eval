@@ -14,13 +14,16 @@ Changes for the next release are listed in [`changelog.d/`](https://github.com/O
 
 - Pull request checks finish sooner: lint, tests and the package build run in parallel, coverage is measured once, and the Docker image is built once and only when its inputs change. (#590) (@himanshu231204)
 - Add the Bityodha Developers Discord invite to the README for community discussions and collaboration. (@himanshu231204)
+- Upgrade the issue claim workflow from `actions/github-script@v7` to `actions/github-script@v9` so it runs on Node.js 24 instead of the deprecated Node.js 20. (@srimon12)
 
 ### Fixed
 
 - The `bm25`, `memory` and `faiss` retrievers accept integer document ids and convert them to strings. One integer id used to stop the whole index from building, so every query failed. (#531) (@PatrikPavlin)
 - Diagnosis uses the retrieval metrics `hit_rate`, `mrr`, `recall_at_k`, `precision_at_k` and `ndcg`, and `hallucination`. A run that scored 0 on retrieval or 1.0 on hallucination used to be reported as healthy. (#535) (@PatrikPavlin)
+- Reject unknown formats in `oaeval audit --output` and `oaeval synth --format` before auditing a corpus or calling a model. (#506) (@SpringYearn)
 - `oaeval init` shows the real number of metrics in each preset: 5 for Quick, 7 for Standard and 11 for Comprehensive. It used to say 3, 5 and 9. (#538) (@PatrikPavlin)
 - Remove literal `$PINECONE_API_KEY` from the Pinecone example in `docs/12_retrievers.md` and note that `PINECONE_API_KEY` should be exported instead. (#526) (@Song-d-s)
+- Normalize Chroma relevance scores so the closest match gets the highest score: `normalize_distance` now converts cosine, L2 and inner-product distances into similarities. (@srimon12)
 - Preserve literal brackets and line breaks when redirecting Markdown and HTML reports, without the terminal header or footer. (@Pybsama)
 - `get_retriever` no longer builds or injects an unused embedder, so Chroma works when `retriever.embedder` is configured. (#582) (@srimon12)
 - Replace the invalid Discord invite on the documentation site with the working one. (@himanshu231204)
