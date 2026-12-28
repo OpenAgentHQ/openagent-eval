@@ -15,6 +15,8 @@ from typing import Any
 
 # A dict whose first key is in single quotes, as Python prints it.
 _PYTHON_STYLE = re.compile(r"\{\s*'[^']*'\s*:")
+# A key or value that opens with a single quote. JSON has none.
+_SINGLE_QUOTED = re.compile(r"[\[{,:]\s*'")
 
 
 def _load(text: str) -> Any:
@@ -26,13 +28,17 @@ def _load(text: str) -> Any:
     try:
         return json.loads(text)
     except ValueError:
-        if not _PYTHON_STYLE.search(text):
+        # With double quotes only, the patterns in the parser do better: a
+        # Python literal would turn the \t of LaTeX's \theta into a tab.
+        if not _SINGLE_QUOTED.search(text):
             raise
     try:
         return ast.literal_eval(text.strip())
     except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
         # Not valid Python either, for example because it mixes in JSON's
         # true or null. This breaks on apostrophes, so it comes last.
+        if not _PYTHON_STYLE.search(text):
+            raise ValueError("Neither JSON nor a Python literal") from None
         return json.loads(text.replace("'", '"'))
 
 

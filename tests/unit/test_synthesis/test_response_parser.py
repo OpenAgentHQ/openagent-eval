@@ -38,6 +38,36 @@ def test_python_style_objects_without_a_list_keep_apostrophes() -> None:
     assert parse_question_answer_response(response) == APOSTROPHES
 
 
+@pytest.mark.parametrize(
+    "template",
+    ["{}", "[{}]", "Here is one:\n{}\nGood luck!"],
+    ids=["object", "list", "with prose"],
+)
+@pytest.mark.parametrize(
+    "pair",
+    [
+        """{"question": 'What is the policy?', "answer": 'Refunds, it\\'s easy'}""",
+        """{"question": "What is the policy?", 'answer': "Refunds, it's easy"}""",
+        """{'question': "What is the policy?", "answer": "Refunds, it's easy"}""",
+    ],
+    ids=["single-quoted values", "single-quoted second key", "single-quoted first key"],
+)
+def test_mixed_quote_styles_are_read(template: str, pair: str) -> None:
+    """Python allows both quote styles in one dict."""
+    assert parse_question_answer_response(template.format(pair)) == [
+        {"question": "What is the policy?", "answer": "Refunds, it's easy"}
+    ]
+
+
+def test_backslashes_in_invalid_json_are_kept() -> None:
+    r"""The \i makes this invalid JSON. As Python, \t would become a tab."""
+    response = r'[{"question": "Is $\theta \in R$?", "answer": "Yes"}]'
+
+    assert parse_question_answer_response(response) == [
+        {"question": r"Is $\theta \in R$?", "answer": "Yes"}
+    ]
+
+
 def test_python_style_with_json_constants_is_still_read() -> None:
     """Single quotes mixed with JSON's null are neither JSON nor Python."""
     response = "[{'question': 'q', 'answer': 'a', 'source': null}]"
