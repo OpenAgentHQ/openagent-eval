@@ -4,6 +4,8 @@ All notable changes to OpenAgent Eval will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+Changes for the next release are listed in [`changelog.d/`](https://github.com/OpenAgentHQ/openagent-eval/tree/main/changelog.d).
+
 ---
 
 ## [Unreleased]
@@ -24,6 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 
 ---
+
+<!-- towncrier release notes start -->
 
 ## [1.1.1] - 2026-12-25
 
