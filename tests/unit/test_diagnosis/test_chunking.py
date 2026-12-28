@@ -252,8 +252,18 @@ class TestInvalidMetadata:
     @pytest.mark.parametrize("key", ["chunk_size", "chunk_overlap"])
     @pytest.mark.parametrize(
         "value",
-        ["512 tokens", "", None, [512], {"size": 512}, float("nan"), float("inf")],
-        ids=["text", "empty", "none", "list", "dict", "nan", "inf"],
+        [
+            "512 tokens",
+            "",
+            None,
+            True,
+            False,
+            [512],
+            {"size": 512},
+            float("nan"),
+            float("inf"),
+        ],
+        ids=["text", "empty", "none", "true", "false", "list", "dict", "nan", "inf"],
     )
     def test_invalid_value_gives_same_issues_as_no_metadata(
         self, key: str, value: Any
