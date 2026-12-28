@@ -77,12 +77,16 @@ class ROUGE(BaseMetric):
         )
 
     def _load_hf_metric(self) -> Any:
-        try:
-            import evaluate
+        metric = getattr(self, "_hf_metric", None)
+        if metric is None:
+            try:
+                import evaluate
 
-            return evaluate.load("rouge")
-        except Exception as e:
-            raise _EvaluateLoadError from e
+                metric = evaluate.load("rouge")
+            except Exception as e:
+                raise _EvaluateLoadError from e
+            self._hf_metric = metric
+        return metric
 
     def _evaluate_simple(self, answer: str, ground_truth: str) -> MetricResult:
         """Simple unigram recall fallback over word occurrences.

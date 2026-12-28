@@ -176,6 +176,42 @@ class TestBLEU:
         warning.assert_called_once()
         assert type(error).__name__ in str(warning.call_args)
 
+    def test_loaded_hf_metric_is_cached_across_items(self, monkeypatch):
+        """A successful evaluate.load() is reused instead of reloaded per item."""
+        calls = 0
+
+        class _FakeMetric:
+            def __init__(self):
+                self.answers: list[str] = []
+
+            def compute(self, **kwargs):
+                answer = kwargs["predictions"][0]
+                self.answers.append(answer)
+                return {"bleu": 0.75 if answer == "first" else 0.25}
+
+        fake = _FakeMetric()
+
+        def _load(name):
+            nonlocal calls
+            calls += 1
+            if calls > 1:
+                raise ConnectionError("loader must not be called again")
+            return fake
+
+        monkeypatch.setitem(sys.modules, "evaluate", SimpleNamespace(load=_load))
+
+        first = self.metric.evaluate(answer="first", ground_truth="the cat sat")
+        second = self.metric.evaluate(answer="second", ground_truth="the cat sat")
+        third = self.metric.evaluate(answer="first", ground_truth="the cat sat")
+
+        assert first.score == pytest.approx(0.75)
+        assert second.score == pytest.approx(0.25)
+        assert third.score == pytest.approx(0.75)
+        assert first.metadata["method"] == "evaluate"
+        assert second.metadata["method"] == "evaluate"
+        assert calls == 1
+        assert fake.answers == ["first", "second", "first"]
+
     def test_compute_error_propagates(self, monkeypatch):
         """Unexpected compute failures propagate instead of falling back."""
 
@@ -297,6 +333,42 @@ class TestROUGE:
         assert calls == 1
         warning.assert_called_once()
         assert type(error).__name__ in str(warning.call_args)
+
+    def test_loaded_hf_metric_is_cached_across_items(self, monkeypatch):
+        """A successful evaluate.load() is reused instead of reloaded per item."""
+        calls = 0
+
+        class _FakeMetric:
+            def __init__(self):
+                self.answers: list[str] = []
+
+            def compute(self, **kwargs):
+                answer = kwargs["predictions"][0]
+                self.answers.append(answer)
+                return {"rouge1": 0.75 if answer == "first" else 0.25}
+
+        fake = _FakeMetric()
+
+        def _load(name):
+            nonlocal calls
+            calls += 1
+            if calls > 1:
+                raise ConnectionError("loader must not be called again")
+            return fake
+
+        monkeypatch.setitem(sys.modules, "evaluate", SimpleNamespace(load=_load))
+
+        first = self.metric.evaluate(answer="first", ground_truth="the cat sat")
+        second = self.metric.evaluate(answer="second", ground_truth="the cat sat")
+        third = self.metric.evaluate(answer="first", ground_truth="the cat sat")
+
+        assert first.score == pytest.approx(0.75)
+        assert second.score == pytest.approx(0.25)
+        assert third.score == pytest.approx(0.75)
+        assert first.metadata["method"] == "evaluate"
+        assert second.metadata["method"] == "evaluate"
+        assert calls == 1
+        assert fake.answers == ["first", "second", "first"]
 
     def test_compute_error_propagates(self, monkeypatch):
         """Unexpected compute failures propagate instead of falling back."""
