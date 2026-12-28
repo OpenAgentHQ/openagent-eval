@@ -159,6 +159,9 @@ class ThresholdEvaluator:
     def evaluate_all_gates(self, metrics: dict[str, Any]) -> EvaluationResult:
         """Evaluate all gates against the provided metrics.
 
+        Gates with ``behavior: skip`` are not evaluated. They have no entry in
+        ``gate_results`` and are counted only in ``skipped_gates``.
+
         Args:
             metrics: Dictionary of metric name -> value.
 
@@ -171,12 +174,17 @@ class ThresholdEvaluator:
             "total_gates": len(self.config.gates),
             "passed_gates": 0,
             "failed_gates": 0,
+            "skipped_gates": 0,
             "total_thresholds": 0,
             "passed_thresholds": 0,
             "failed_thresholds": 0,
         }
 
         for gate in self.config.gates:
+            if gate.behavior == GateBehavior.SKIP:
+                summary["skipped_gates"] += 1
+                continue
+
             result = self.evaluate_gate(gate, metrics)
             gate_results.append(result)
 
