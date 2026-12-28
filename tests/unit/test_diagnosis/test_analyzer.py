@@ -2,8 +2,36 @@
 
 from __future__ import annotations
 
+import pytest
+
 from openagent_eval.diagnosis.analyzer import DiagnosisAnalyzer
 from openagent_eval.diagnosis.models import DiagnosisReport
+
+
+def _runbook_item(metrics: dict[str, float]) -> dict[str, object]:
+    """Keep the question, answer and retrieved passage fixed across metric cases."""
+    return {
+        "question": "What must I attach before rerunning a timed-out CI job?",
+        "answer": (
+            "Attach a copy of the original Playwright trace to the investigation ticket."
+        ),
+        "contexts": [
+            "Before rerunning a timed-out CI job, attach a copy of the original "
+            "Playwright trace to the investigation ticket."
+        ],
+        "metrics": metrics,
+    }
+
+
+def _mixed_rag_items() -> list[dict[str, object]]:
+    """Three RAG results, only the last of which lacks generation metrics."""
+    retrieval = {"context_precision": 0.90, "context_recall": 0.85}
+    generation = {"faithfulness": 0.95, "answer_relevancy": 0.90}
+    return [
+        _runbook_item(retrieval | generation),
+        _runbook_item({"hit_rate": 1.0, "hallucination": 0.0}),
+        _runbook_item(retrieval),
+    ]
 
 
 class TestDiagnosisAnalyzer:
@@ -153,6 +181,219 @@ class TestDiagnosisAnalyzer:
         assert len(report.recommendations) == 1
         assert "healthy" in report.recommendations[0].lower()
 
+    @pytest.mark.parametrize(
+        "metadata",
+        [
+            pytest.param({}, id="no-trace"),
+            pytest.param({"actual_tool_calls": []}, id="empty-tool-list"),
+            pytest.param(
+                {
+                    "expected_tool_calls": [{"name": "calculate"}],
+                    "actual_tool_calls": [{"name": "calculate"}],
+                },
+                id="matching-tool-call",
+            ),
+        ],
+    )
+    def test_warns_when_generation_metrics_are_missing(
+        self, metadata: dict[str, object]
+    ) -> None:
+        """Exact match alone cannot diagnose generation, even with a tool trace (#565)."""
+        item: dict[str, object] = {
+            "question": "What is 2 + 2?",
+            "answer": "5",
+            "ground_truth": "4",
+            "contexts": ["2 + 2 = 4"],
+            "metrics": {"context_precision": 1.0, "exact_match": 0.0},
+            "metadata": metadata,
+        }
+
+        report = self.analyzer.analyze([item])
+
+        assert report.overall_health == 1.0
+        assert report.blame_summary == {}
+        recommendations = " ".join(report.recommendations).lower().replace("_", " ")
+        assert "generation diagnosis was limited" in recommendations
+        assert "system appears healthy" not in recommendations
+        assert "answer relevancy" in recommendations
+        assert "faithfulness" in recommendations
+        # Context precision was enough to check retrieval.
+        assert "context recall" not in recommendations
+
+    def test_warns_when_retrieval_metrics_are_missing(self) -> None:
+        """A retrieved passage alone cannot establish retrieval quality (issue #565)."""
+        item = _runbook_item({"faithfulness": 0.95, "answer_relevancy": 0.90})
+
+        report = self.analyzer.analyze([item])
+
+        assert report.overall_health == 1.0
+        assert report.blame_summary == {}
+        recommendations = " ".join(report.recommendations).lower().replace("_", " ")
+        assert "system appears healthy" not in recommendations
+        assert "retrieval" in recommendations
+        assert "context precision" in recommendations
+        assert "context recall" in recommendations
+
+    @pytest.mark.parametrize(
+        ("metric", "score", "missing_component"),
+        [
+            ("hit_rate", 1.0, "generation"),
+            ("mrr", 1.0, "generation"),
+            ("recall_at_k", 1.0, "generation"),
+            ("precision_at_k", 1.0, "generation"),
+            ("ndcg", 1.0, "generation"),
+            ("hallucination", 0.0, "retrieval"),
+        ],
+    )
+    def test_warns_only_for_the_unmeasured_component(
+        self, metric: str, score: float, missing_component: str
+    ) -> None:
+        """A single ranking or hallucination score covers its own component (#565)."""
+        item = _runbook_item({metric: score})
+
+        report = self.analyzer.analyze([item])
+
+        assert report.overall_health == 1.0
+        assert report.blame_summary == {}
+        recommendations = " ".join(report.recommendations).lower()
+        assert "system appears healthy" not in recommendations
+        warned_components = {
+            component
+            for component in ("retrieval", "generation")
+            if component in recommendations
+        }
+        assert warned_components == {missing_component}
+
+    @pytest.mark.parametrize(
+        "metrics",
+        [
+            pytest.param({}, id="no-metrics"),
+            pytest.param({"latency": 250.0}, id="latency-only"),
+            pytest.param(
+                {"mrr": float("nan"), "hallucination": float("inf")},
+                id="non-finite-scores",
+            ),
+        ],
+    )
+    def test_warns_when_neither_component_has_usable_metrics(
+        self, metrics: dict[str, float]
+    ) -> None:
+        """Each warning should name the metrics that would enable its check (#565)."""
+        item = _runbook_item(metrics)
+
+        report = self.analyzer.analyze([item])
+
+        assert report.overall_health == 1.0
+        assert report.blame_summary == {}
+        recommendations = [
+            rec.lower().replace("_", " ") for rec in report.recommendations
+        ]
+        assert "system appears healthy" not in " ".join(recommendations)
+
+        expected_metrics = {
+            "retrieval": (
+                "context precision",
+                "context recall",
+                "hit rate",
+                "mrr",
+                "recall at k",
+                "precision at k",
+                "ndcg",
+            ),
+            "generation": ("answer relevancy", "faithfulness", "hallucination"),
+        }
+        for component, names in expected_metrics.items():
+            prefix = f"{component} diagnosis was limited"
+            warning = next((rec for rec in recommendations if prefix in rec), "")
+            assert warning, report.recommendations
+            for name in names:
+                assert name in warning
+
+    def test_counts_rag_items_missing_generation_metrics(self) -> None:
+        """Report how many items lacked generation checks in a mixed run (#565)."""
+        report = self.analyzer.analyze(_mixed_rag_items())
+
+        assert report.total_items == 3
+        assert report.overall_health == 1.0
+        assert report.blame_summary == {}
+        recommendations = " ".join(report.recommendations).lower().replace("_", " ")
+        assert "1 of 3" in recommendations
+        assert "generation" in recommendations
+        assert "answer relevancy" in recommendations
+        assert "faithfulness" in recommendations
+        assert "retrieval" not in recommendations
+        assert "system appears healthy" not in recommendations
+
+    def test_retrieval_coverage_excludes_empty_and_failed_retrievals(self) -> None:
+        """Only results with retrieved passages need retrieval quality scores (#565)."""
+        measured = _runbook_item({"hit_rate": 1.0, "answer_relevancy": 0.95})
+        missing_score = _runbook_item({"answer_relevancy": 0.95})
+        empty = _runbook_item({"answer_relevancy": 0.95})
+        empty["contexts"] = []
+        # On timeout the saved passage comes from the dataset as a fallback.
+        timeout = _runbook_item({"answer_relevancy": 0.95})
+        timeout["metadata"] = {"retrieval_error": "TimeoutError: timed out"}
+
+        report = self.analyzer.analyze([measured, missing_score, empty, timeout])
+
+        assert report.total_items == 4
+        assert report.overall_health == 0.5
+        assert report.failure_summary == {"empty_retrieval": 1, "retrieval_error": 1}
+        assert any(
+            "retrieval" in rec.lower() and "1 of 2 items" in rec
+            for rec in report.recommendations
+        ), report.recommendations
+        assert not any(
+            "generation" in rec.lower() and "limited" in rec.lower()
+            for rec in report.recommendations
+        )
+
+    def test_reusing_analyzer_does_not_carry_over_missing_metrics(self) -> None:
+        """A fully scored run should be unaffected by missing metrics in a prior run."""
+        complete_metrics = {
+            "context_precision": 0.90,
+            "context_recall": 0.85,
+            "faithfulness": 0.95,
+            "answer_relevancy": 0.90,
+        }
+        expected = DiagnosisAnalyzer().analyze([_runbook_item(complete_metrics.copy())])
+
+        first = self.analyzer.analyze(_mixed_rag_items())
+        second = self.analyzer.analyze([_runbook_item(complete_metrics)])
+
+        assert first._limited_coverage is True
+        assert second._limited_coverage is False
+        assert second == expected
+
+    def test_excludes_agent_trajectory_from_generation_metric_counts(self) -> None:
+        """The agent counts toward report size but is evaluated by its tool calls."""
+        lookup = {"name": "lookup_order", "arguments": {"order_id": "A100"}}
+        refund = {"name": "refund", "arguments": {"order_id": "A100", "amount": 40.0}}
+        agent: dict[str, object] = {
+            "question": "My order A100 arrived broken.",
+            "answer": "Order A100 has been refunded.",
+            "contexts": [],
+            "metrics": {},
+            "metadata": {
+                "pipeline": "agent",
+                "expected_tool_calls": [lookup, refund],
+                "trajectory": [{"tool_call": lookup}, {"tool_call": refund}],
+                "stop_reason": "answer",
+            },
+        }
+        results = _mixed_rag_items()
+        results.append(agent)
+
+        report = self.analyzer.analyze(results)
+
+        assert report.total_items == 4
+        assert report.overall_health == 1.0
+        assert report.blame_summary == {}
+        assert any(
+            "generation" in rec.lower() and "1 of 3" in rec
+            for rec in report.recommendations
+        ), report.recommendations
+
     def test_max_recommendations_limit(self) -> None:
         """Recommendations should respect max_recommendations limit."""
         analyzer = DiagnosisAnalyzer(max_recommendations=2)
@@ -259,4 +500,8 @@ def test_failures_in_ranking_metrics_and_hallucination_are_not_healthy() -> None
     report = DiagnosisAnalyzer().analyze([item])
     assert report.overall_health == 0.0
     assert report.blame_summary == {"retrieval": 1, "generation": 1}
-    assert "System appears healthy" not in " ".join(report.recommendations)
+    recommendations = " ".join(report.recommendations).lower()
+    assert "system appears healthy" not in recommendations
+    # Both components were measured, even though both failed.
+    assert "retrieval diagnosis was limited" not in recommendations
+    assert "generation diagnosis was limited" not in recommendations

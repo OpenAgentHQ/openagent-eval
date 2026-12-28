@@ -7,8 +7,9 @@ producing a DiagnosisReport with actionable recommendations.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
-from openagent_eval.diagnosis.blame import BlameAttribution
+from openagent_eval.diagnosis.blame import ZERO_HIT_METRICS, BlameAttribution
 from openagent_eval.diagnosis.chunking import ChunkingQualityAnalyzer
 from openagent_eval.diagnosis.models import (
     BlameResult,
@@ -79,6 +80,65 @@ _MODE_RECOMMENDATIONS: dict[FailureMode, str] = {
 }
 
 
+# Only metrics used by the corresponding BlameAttribution checks count here.
+_RETRIEVAL_METRICS = ("context_precision", "context_recall", *ZERO_HIT_METRICS)
+_GENERATION_METRICS = ("answer_relevancy", "faithfulness", "hallucination")
+
+
+@dataclass
+class _DiagnosticCoverage:
+    """Count RAG items eligible for each check and those missing usable scores."""
+
+    retrieval_items: int = 0
+    missing_retrieval: int = 0
+    generation_items: int = 0
+    missing_generation: int = 0
+
+    def record(self, scores: ComponentScores) -> None:
+        """Record one RAG result after invalid scores have been filtered out."""
+        # Failed and empty retrievals are diagnosed directly, without quality scores.
+        if scores.retrieval_error is None and scores.context_count > 0:
+            self.retrieval_items += 1
+            if scores.retrieval_scores.keys().isdisjoint(_RETRIEVAL_METRICS):
+                self.missing_retrieval += 1
+
+        self.generation_items += 1
+        if scores.generation_scores.keys().isdisjoint(_GENERATION_METRICS):
+            self.missing_generation += 1
+
+    @property
+    def is_limited(self) -> bool:
+        """Coverage can be limited even when the recommendation limit hides warnings."""
+        return self.missing_retrieval > 0 or self.missing_generation > 0
+
+    def warnings(self) -> list[str]:
+        """Name the metrics that could have enabled each missing check."""
+        warnings = []
+        for component, missing, total, metrics in (
+            (
+                "Retrieval",
+                self.missing_retrieval,
+                self.retrieval_items,
+                _RETRIEVAL_METRICS,
+            ),
+            (
+                "Generation",
+                self.missing_generation,
+                self.generation_items,
+                _GENERATION_METRICS,
+            ),
+        ):
+            if missing:
+                scope = f" for {missing} of {total} items" if total > 1 else ""
+                metric_list = f"{', '.join(metrics[:-1])}, or {metrics[-1]}"
+                warnings.append(
+                    f"{component} diagnosis was limited{scope}. "
+                    "Check that at least one metric was enabled and returned "
+                    f"a usable score ({metric_list})."
+                )
+        return warnings
+
+
 class DiagnosisAnalyzer:
     """Orchestrates blame attribution and chunking analysis.
 
@@ -126,18 +186,26 @@ class DiagnosisAnalyzer:
         blame_counts: dict[str, int] = {}
         failure_counts: dict[str, int] = {}
         healthy_count = 0
+        coverage = _DiagnosticCoverage()
 
         for item in results:
             scores = self._extract_scores(item)
             contexts = self._extract_validated_contexts(item)
             question = scores.question
 
-            # Run blame attribution: agent items are checked step by step.
-            blame_result: BlameResult = (
-                self._analyze_trace(item, scores)
-                if has_trace(item)
-                else self._blamer.analyze(scores)
-            )
+            # A traced item can still be a RAG result, even if retrieval failed.
+            traced = has_trace(item)
+            if (
+                not traced
+                or scores.context_count > 0
+                or scores.retrieval_error is not None
+            ):
+                coverage.record(scores)
+
+            if traced:
+                blame_result = self._analyze_trace(item, scores)
+            else:
+                blame_result = self._blamer.analyze(scores)
 
             # Collect failures above threshold
             for failure in blame_result.failure_modes:
@@ -167,11 +235,13 @@ class DiagnosisAnalyzer:
                 healthy_count += 1
 
         # Build recommendations
-        recommendations = self._build_recommendations(blame_counts, failure_counts)
+        recommendations = self._build_recommendations(
+            blame_counts, failure_counts, coverage
+        )
 
         overall_health = 1.0 if not results else healthy_count / len(results)
 
-        return DiagnosisReport(
+        report = DiagnosisReport(
             total_items=len(results),
             blame_summary=blame_counts,
             failure_summary=failure_counts,
@@ -180,6 +250,8 @@ class DiagnosisAnalyzer:
             recommendations=recommendations,
             overall_health=overall_health,
         )
+        report._limited_coverage = coverage.is_limited
+        return report
 
     # ------------------------------------------------------------------
     # Private helpers
@@ -227,17 +299,6 @@ class DiagnosisAnalyzer:
         if not isinstance(metadata, dict):
             metadata = {}
 
-        # Separate retrieval vs generation metrics
-        retrieval_keys = {
-            "context_precision",
-            "context_recall",
-            "recall_at_k",
-            "precision_at_k",
-            "mrr",
-            "ndcg",
-            "hit_rate",
-        }
-
         retrieval_scores: dict[str, float] = {}
         generation_scores: dict[str, float] = {}
 
@@ -249,7 +310,7 @@ class DiagnosisAnalyzer:
             # A NaN or infinite score is corrupt, so treat it like a missing one.
             if not math.isfinite(val):
                 continue
-            if key in retrieval_keys:
+            if key in _RETRIEVAL_METRICS:
                 retrieval_scores[key] = val
             else:
                 generation_scores[key] = val
@@ -289,17 +350,22 @@ class DiagnosisAnalyzer:
         self,
         blame_counts: dict[str, int],
         failure_counts: dict[str, int],
+        coverage: _DiagnosticCoverage | None = None,
     ) -> list[str]:
         """Generate actionable recommendations based on blame distribution."""
-        if not blame_counts:
+        warnings = coverage.warnings() if coverage is not None else []
+        if not blame_counts and not warnings:
             return ["No significant failures detected. System appears healthy."]
 
+        # Keep specific failure advice first, then warnings, then general tips.
         recommendations = [
             f"[{BlameTarget.RETRIEVAL.value.upper()}] "
             f"({failure_counts[mode.value]} failures) {advice}"
             for mode, advice in _MODE_RECOMMENDATIONS.items()
             if mode.value in failure_counts
-        ][: self._max_recommendations]
+        ]
+        recommendations.extend(warnings)
+        recommendations = recommendations[: self._max_recommendations]
 
         # Sort blame targets by frequency
         sorted_blame = sorted(blame_counts.items(), key=lambda x: x[1], reverse=True)

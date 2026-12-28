@@ -168,6 +168,10 @@ class DiagnosisReport:
     recommendations: list[str] = field(default_factory=list)
     overall_health: float = 1.0
 
+    def __post_init__(self) -> None:
+        # Keep this display hint out of the constructor and dataclass serialization.
+        self._limited_coverage = False
+
     def to_dict(self) -> dict[str, object]:
         """Serialize to a JSON-compatible dictionary."""
         return {
