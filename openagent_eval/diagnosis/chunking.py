@@ -378,8 +378,11 @@ class ChunkingQualityAnalyzer:
 def _whole_number(value: Any) -> int | None:
     """A metadata value as an int, or None if it can't be read as one.
 
-    Metadata comes from the user's dataset, so it can hold any type.
+    Metadata comes from the user's dataset, so it can hold any type. A boolean
+    is rejected because ``int()`` would turn it into 0 or 1.
     """
+    if isinstance(value, bool):
+        return None
     try:
         return int(value)
     except (TypeError, ValueError, OverflowError):
