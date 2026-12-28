@@ -223,9 +223,6 @@ __marimo__/
 .superpowers/
 .tmp/
 
-# Release guide (local-only)
-Release_Guide.md
-
 # Task tracking (local-only)
 /05_TASKS.md
 DECISIONS.md

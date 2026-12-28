@@ -43,7 +43,7 @@ pip install "openagent-eval[all]"
 ## Install with uvx (no persistent environment)
 
 ```bash
-uvx openagent-eval --help
+uvx --from openagent-eval oaeval --help
 ```
 
 ## Install from source (development)

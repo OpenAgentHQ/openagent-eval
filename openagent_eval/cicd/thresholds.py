@@ -115,6 +115,9 @@ class ThresholdEvaluator:
     ) -> GateResult:
         """Evaluate all thresholds in a gate.
 
+        A gate with ``behavior: skip`` is not evaluated. Its result has
+        ``passed=True`` and no threshold results or failure reasons.
+
         Args:
             gate: The evaluation gate.
             metrics: Dictionary of metric name -> value.
@@ -122,6 +125,9 @@ class ThresholdEvaluator:
         Returns:
             GateResult with overall pass/fail status.
         """
+        if gate.behavior == GateBehavior.SKIP:
+            return GateResult(gate_name=gate.name, passed=True, behavior=gate.behavior)
+
         threshold_results: list[ThresholdResult] = []
         failure_reasons: list[str] = []
         all_passed = True
