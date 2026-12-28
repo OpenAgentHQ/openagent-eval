@@ -42,11 +42,18 @@ class ModelPricing:
         }
 
 
-def _gemini_36_flash_pricing(as_of: date) -> ModelPricing:
-    # Google lists two standard rates at https://aistudio.google.com/docs/pricing#gemini-3.6-flash
-    if as_of < date(2027, 1, 1):
+def _effective_pricing(
+    provider: str, model: str, standard: ModelPricing
+) -> ModelPricing:
+    # Check the temporary rate at lookup time so long-running workers see the change.
+    # https://aistudio.google.com/docs/pricing#gemini-3.6-flash
+    if (
+        provider == "gemini"
+        and model == "gemini-3.6-flash"
+        and datetime.now(UTC).date() < date(2027, 1, 1)
+    ):
         return ModelPricing(prompt_per_1k=0.00075, completion_per_1k=0.00375)
-    return ModelPricing(prompt_per_1k=0.0015, completion_per_1k=0.0075)
+    return standard
 
 
 # Maintained pricing table: (provider, model) -> USD per 1K tokens.
@@ -109,7 +116,9 @@ MODEL_PRICING: dict[tuple[str, str], ModelPricing] = {
     ("gemini", "gemini-4-neon"): ModelPricing(
         prompt_per_1k=0.003, completion_per_1k=0.015
     ),
-    ("gemini", "gemini-3.6-flash"): _gemini_36_flash_pricing(datetime.now(UTC).date()),
+    ("gemini", "gemini-3.6-flash"): ModelPricing(
+        prompt_per_1k=0.0015, completion_per_1k=0.0075
+    ),
     ("gemini", "gemini-3.5-flash-lite"): ModelPricing(
         prompt_per_1k=0.0003, completion_per_1k=0.0025
     ),
@@ -210,7 +219,7 @@ def get_model_pricing(
 
     direct = MODEL_PRICING.get((norm_provider, norm_model))
     if direct is not None:
-        return direct
+        return _effective_pricing(norm_provider, norm_model, direct)
 
     if norm_provider == "openrouter" and "/" in norm_model:
         routed_vendor, routed_model = norm_model.split("/", 1)
@@ -227,7 +236,7 @@ def get_model_pricing(
             and norm_model.startswith(known_model)
             and _SNAPSHOT_SUFFIX.match(norm_model[len(known_model) :])
         ):
-            return pricing
+            return _effective_pricing(known_provider, known_model, pricing)
 
     return None
 
@@ -253,5 +262,6 @@ def pricing_as_per_1m_table() -> dict[str, dict[str, dict[str, float]]]:
     """Return :data:`MODEL_PRICING` grouped as ``provider -> model -> per-1M USD``."""
     table: dict[str, dict[str, dict[str, float]]] = {}
     for (provider, model), pricing in MODEL_PRICING.items():
-        table.setdefault(provider, {})[model] = pricing.to_per_1m()
+        rate = _effective_pricing(provider, model, pricing)
+        table.setdefault(provider, {})[model] = rate.to_per_1m()
     return table
