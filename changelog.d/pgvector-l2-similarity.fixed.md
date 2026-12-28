@@ -1,1 +1,1 @@
-The `pgvector` retriever now maps L2 distances above 1 with `1 / (1 + distance)`, so they stay distinct and non-zero instead of all scoring 0.0. (#494) (@srimon12)
+The `pgvector` retriever now scores L2 distances using `1 / (1 + distance)`. Distances of 1 or greater now produce distinct, positive scores. (#494) (@srimon12)
