@@ -120,3 +120,17 @@ def test_delete_latest_uses_actual_filename(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert older.exists()
     assert not newer.exists()
+
+
+def test_delete_latest_invalid_output_dir(tmp_path: Path) -> None:
+    report_file = tmp_path / "not-a-directory"
+    report_file.write_text("preserve me", encoding="utf-8")
+
+    result = runner.invoke(
+        app,
+        ["delete", "latest", "--force", "--output-dir", str(report_file)],
+    )
+
+    assert result.exit_code == 1
+    assert "Failed to list reports" in result.output
+    assert report_file.read_text(encoding="utf-8") == "preserve me"

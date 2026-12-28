@@ -57,7 +57,11 @@ def delete_command(
         return
 
     if report_id == "latest":
-        reports = manager.list_reports(reports_dir)
+        try:
+            reports = manager.list_reports(reports_dir)
+        except Exception as exc:
+            console.print(f"[red]Error:[/red] Failed to list reports: {exc}")
+            raise typer.Exit(code=1) from exc
         if not reports:
             console.print("[red]Error:[/red] No reports found")
             raise typer.Exit(code=1)
