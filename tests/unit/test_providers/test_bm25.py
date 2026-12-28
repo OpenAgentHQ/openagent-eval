@@ -33,6 +33,11 @@ class TestBM25Retrieve:
         for d in docs:
             assert 0.0 <= d.score <= 1.0
 
+    async def test_integer_ids_become_strings(self):
+        docs = [{"content": "alpha", "id": 0}, {"content": "beta", "id": 7}]
+        result = await BM25Retriever(documents=docs).retrieve("alpha", k=2)
+        assert {d.content: d.id for d in result} == {"alpha": "0", "beta": "7"}
+
     async def test_empty_corpus(self):
         r = BM25Retriever(documents=[])
         assert await r.retrieve("anything") == []
