@@ -13,6 +13,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Add the Bityodha Developers Discord invite to the README for community discussions and collaboration. (@himanshu231204)
 - **Breaking:** Naming any metric group now disables omitted groups. To retain previous scores, explicitly list all desired groups. Omitting `metrics` or using `metrics: {}` keeps the defaults; `metrics: null` (including a bare `metrics:`) is invalid. Unknown groups are rejected, and validation and CI test commands require at least one metric. The run command warns, but continues, if no metrics remain after applying CLI overrides. (#480) (@Harshit-2118)
 
+### Fixed
+
+- Diagnosis uses the retrieval metrics `hit_rate`, `mrr`, `recall_at_k`, `precision_at_k` and `ndcg`, and `hallucination`. A run that scored 0 on retrieval or 1.0 on hallucination used to be reported as healthy. (#535) (@PatrikPavlin)
+- `oaeval init` shows the real number of metrics in each preset: 5 for Quick, 7 for Standard and 11 for Comprehensive. It used to say 3, 5 and 9. (#538) (@PatrikPavlin)
+- Remove literal `$PINECONE_API_KEY` from the Pinecone example in `docs/12_retrievers.md` and note that `PINECONE_API_KEY` should be exported instead. (#526) (@Song-d-s)
+- Preserve literal brackets and line breaks when redirecting Markdown and HTML reports, without the terminal header or footer. (@Pybsama)
+- Replace the invalid Discord invite on the documentation site with the working one. (@himanshu231204)
+
 ---
 
 ## [1.1.1] - 2026-12-25

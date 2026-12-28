@@ -241,3 +241,22 @@ class TestDiagnosisAnalyzer:
         assert report.total_items == 1
         # Should be healthy
         assert report.overall_health == 1.0
+
+
+def test_failures_in_ranking_metrics_and_hallucination_are_not_healthy() -> None:
+    """A run without context precision or faithfulness can still fail."""
+    item = {
+        "question": "q",
+        "answer": "a long enough answer",
+        "contexts": ["some context"],
+        "metrics": {
+            "hallucination": 1.0,
+            "hit_rate": 0.0,
+            "mrr": 0.0,
+            "recall_at_k": 0.0,
+        },
+    }
+    report = DiagnosisAnalyzer().analyze([item])
+    assert report.overall_health == 0.0
+    assert report.blame_summary == {"retrieval": 1, "generation": 1}
+    assert "System appears healthy" not in " ".join(report.recommendations)

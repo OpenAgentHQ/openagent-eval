@@ -229,9 +229,17 @@ def _interactive_wizard() -> str:
 
     # 5. Metrics
     console.print("\n[bold]5. Metrics[/bold]")
-    console.print("  1. Quick (3 metrics) - Fast, basic evaluation")
-    console.print("  2. Standard (5 metrics) - Balanced (recommended)")
-    console.print("  3. Comprehensive (9 metrics) - Thorough, slower")
+    counts = {
+        name: sum(len(metrics) for metrics in preset.values())
+        for name, preset in METRIC_PRESETS.items()
+    }
+    console.print(f"  1. Quick ({counts['quick']} metrics) - Fast, basic evaluation")
+    console.print(
+        f"  2. Standard ({counts['standard']} metrics) - Balanced (recommended)"
+    )
+    console.print(
+        f"  3. Comprehensive ({counts['comprehensive']} metrics) - Thorough, slower"
+    )
     metrics_idx = Prompt.ask(
         "  Select metric preset",
         default="2",
