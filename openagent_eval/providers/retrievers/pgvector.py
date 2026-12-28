@@ -230,7 +230,7 @@ class PGVectorRetriever(Retriever):
         for row in rows:
             content = row[0]
             if self._metric == "l2":
-                score = max(0.0, 1.0 - float(row[1]))
+                score = 1.0 / (1.0 + max(0.0, float(row[1])))
             else:
                 score = float(row[1])
             documents.append(

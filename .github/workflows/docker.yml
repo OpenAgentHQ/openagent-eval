@@ -5,6 +5,18 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    paths:
+      - "Dockerfile"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "openagent_eval/**"
+      - ".github/workflows/docker.yml"
+
+# A new push cancels the PR's older run. Runs on main wait for each other, so
+# an older image can't overwrite a newer `latest`.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-and-push:
@@ -32,22 +44,26 @@ jobs:
         id: repo
         run: echo "name=${GITHUB_REPOSITORY_OWNER@L}" >> "$GITHUB_OUTPUT"
 
+      # Only main writes the cache. PRs can read it, and one cache per PR would
+      # push the repository over GitHub's cache limit.
       - name: Build image for smoke test
         uses: docker/build-push-action@v5
         with:
           context: .
           load: true
           tags: openagent-eval:smoke-test
+          cache-from: type=gha
+          cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
 
       - name: Check that the image starts
         run: docker run --rm openagent-eval:smoke-test --version
 
+      # Reuses the layers built above.
       - name: Build and push
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         uses: docker/build-push-action@v5
         with:
           context: .
-          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          push: true
           tags: |
             ghcr.io/${{ steps.repo.outputs.name }}/openagent-eval:latest
-          cache-from: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && format('type=registry,ref=ghcr.io/{0}/openagent-eval:cache', steps.repo.outputs.name) || 'type=gha' }}
-          cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && format('type=registry,ref=ghcr.io/{0}/openagent-eval:cache,mode=max', steps.repo.outputs.name) || 'type=gha,mode=max' }}
