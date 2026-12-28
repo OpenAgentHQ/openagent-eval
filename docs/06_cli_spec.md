@@ -96,9 +96,9 @@ Let's set up your evaluation configuration.
   Select retriever [1]:
 
 5. Metrics
-  1. Quick (3 metrics) - Fast, basic evaluation
-  2. Standard (5 metrics) - Balanced (recommended)
-  3. Comprehensive (9 metrics) - Thorough, slower
+  1. Quick (5 metrics) - Fast, basic evaluation
+  2. Standard (7 metrics) - Balanced (recommended)
+  3. Comprehensive (11 metrics) - Thorough, slower
   Select metric preset [2]:
 
 6. Output Format
@@ -170,7 +170,7 @@ Config: config.yaml
   Retriever: chroma
 
 7. Checking metrics...
-  Configured: 5 metrics
+  Configured: 7 metrics
     Retrieval: context_precision, context_recall, mrr
     Generation: faithfulness, answer_relevancy
     Performance: latency
