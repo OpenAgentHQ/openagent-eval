@@ -346,6 +346,7 @@ def get_embedder(config: EmbedderConfig) -> Embedder:
 
     Raises:
         ProviderNotFoundError: If the embedder name is unknown.
+        ProviderError: If the settings do not match the embedder constructor.
     """
     key = (config.provider or "").lower().strip()
     if key not in _EMBEDDER_PROVIDERS:
@@ -356,6 +357,12 @@ def get_embedder(config: EmbedderConfig) -> Embedder:
         )
     embedder_cls = _resolve(_EMBEDDER_PROVIDERS[key])
     settings = dict(config.settings or {})
+    # Bind before instantiation so unknown settings (or a duplicate model)
+    # report a configuration error without masking TypeErrors inside providers.
+    try:
+        inspect.signature(embedder_cls).bind(model=config.model, **settings)
+    except TypeError as exc:
+        raise ProviderError(f"Invalid embedder settings: {exc}", key) from exc
     embedder: Embedder = embedder_cls(model=config.model, **settings)
     return embedder
 

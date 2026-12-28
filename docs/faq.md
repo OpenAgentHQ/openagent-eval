@@ -21,7 +21,7 @@ Frequently asked questions about OpenAgent Eval.
     `mock` provider. Implement `Retriever` to add one.
 
 ??? question "Which embedders are supported?"
-    Sentence-Transformers and a `mock` embedder. Local vector retrievers (Memory, FAISS, Qdrant,
+    Sentence-Transformers, Ollama, and a `mock` embedder. Local vector retrievers (Memory, FAISS, Qdrant,
     Pinecone, PGVector) use an embedder; server-side backends (Chroma, Weaviate) embed remotely.
 
 ??? question "Can I use OpenAgent Eval inside pytest?"

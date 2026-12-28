@@ -262,7 +262,7 @@ Read more on the [Architecture](architecture.md) page.
     <button type="button" class="wm-filter-btn is-active" data-filter="all" aria-pressed="true">All</button>
     <button type="button" class="wm-filter-btn" data-filter="llm" aria-pressed="false">LLMs (7)</button>
     <button type="button" class="wm-filter-btn" data-filter="retriever" aria-pressed="false">Retrievers (11)</button>
-    <button type="button" class="wm-filter-btn" data-filter="embedder" aria-pressed="false">Embedders (2)</button>
+    <button type="button" class="wm-filter-btn" data-filter="embedder" aria-pressed="false">Embedders (3)</button>
   </div>
 </div>
 
@@ -298,11 +298,11 @@ Read more on the [Architecture](architecture.md) page.
   <article class="wm-provider-card" data-category="embedder">
     <div class="wm-provider-card__head">
       <span class="wm-provider-card__title">Embedders</span>
-      <span class="wm-tag">2 built-in</span>
+      <span class="wm-tag">3 built-in</span>
     </div>
-    <p class="wm-bento__desc">Sentence-Transformers ships in the box; bring custom embedders via the provider base class.</p>
+    <p class="wm-bento__desc">Sentence-Transformers and local Ollama embeddings, plus Mock for offline testing.</p>
     <ul class="oae-chips">
-      <li>sentence_transformers</li><li>mock</li>
+      <li>sentence_transformers</li><li>ollama</li><li>mock</li>
     </ul>
     <div class="wm-bento__footer">
       <a href="providers/embedders/">Configure embedders &rarr;</a>

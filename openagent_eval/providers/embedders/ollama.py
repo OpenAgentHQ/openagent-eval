@@ -36,16 +36,32 @@ class OllamaEmbedder(Embedder):
         timeout: float = 120.0,
     ) -> None:
         """Configure the embedding model, server URL, batch size and timeout."""
-        if not model.strip():
-            raise ProviderError("An Ollama embedding model is required", self.name)
+        if not isinstance(model, str) or not model.strip():
+            raise ProviderError("model must be a non-empty string", self.name)
+        if not isinstance(base_url, str) or not base_url.strip():
+            raise ProviderError("base_url must be a non-empty HTTP(S) URL", self.name)
+        try:
+            url = httpx.URL(base_url)
+        except (httpx.InvalidURL, ValueError) as exc:
+            raise ProviderError(
+                "base_url must be a valid HTTP(S) URL", self.name
+            ) from exc
+        if url.scheme not in {"http", "https"} or not url.host:
+            raise ProviderError("base_url must be a valid HTTP(S) URL", self.name)
         if (
             isinstance(batch_size, bool)
             or not isinstance(batch_size, int)
             or batch_size <= 0
         ):
             raise ProviderError("batch_size must be a positive integer", self.name)
-        if not isfinite(timeout) or timeout <= 0:
-            raise ProviderError("timeout must be positive and finite", self.name)
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+            raise ProviderError("timeout must be a positive finite number", self.name)
+        try:
+            valid_timeout = isfinite(timeout) and timeout > 0
+        except OverflowError:
+            valid_timeout = False
+        if not valid_timeout:
+            raise ProviderError("timeout must be a positive finite number", self.name)
         self.model_name = model
         self._base_url = base_url.rstrip("/")
         self._batch_size = batch_size

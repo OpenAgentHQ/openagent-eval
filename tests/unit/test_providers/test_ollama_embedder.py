@@ -111,12 +111,41 @@ def test_factory_preserves_explicit_model_and_settings():
         {"batch_size": True},
         {"timeout": 0},
         {"timeout": float("inf")},
+        {"timeout": float("nan")},
+        {"timeout": "30"},
+        {"timeout": True},
+        {"timeout": None},
+        {"timeout": 10**400},
         {"model": " "},
+        {"model": 123},
+        {"model": None},
+        {"base_url": 123},
+        {"base_url": None},
+        {"base_url": ""},
+        {"base_url": "localhost:11434"},
+        {"base_url": "http://localhost:invalid"},
     ],
 )
 def test_invalid_settings_raise_typed_error(settings):
     with pytest.raises(ProviderError):
         OllamaEmbedder(**settings)
+
+
+@pytest.mark.parametrize(
+    ("settings", "message"),
+    [
+        ({"timeout": "30"}, "timeout"),
+        ({"timeout": True}, "timeout"),
+        ({"base_url": 123}, "base_url"),
+        ({"model": 123}, "model"),
+        ({"base_urll": "x"}, "base_urll"),
+    ],
+)
+def test_factory_invalid_settings_raise_typed_error(settings, message):
+    config = EmbedderConfig(provider="ollama", settings=settings)
+    with pytest.raises(ProviderError, match=message) as exc:
+        get_embedder(config)
+    assert exc.value.provider_name == "ollama"
 
 
 @pytest.mark.parametrize("error_type", [httpx.ConnectError, httpx.ReadTimeout])
