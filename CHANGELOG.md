@@ -22,6 +22,7 @@ Changes for the next release are listed in [`changelog.d/`](https://github.com/O
 - Reject unknown formats in `oaeval audit --output` and `oaeval synth --format` before auditing a corpus or calling a model. (#506) (@SpringYearn)
 - `oaeval init` shows the real number of metrics in each preset: 5 for Quick, 7 for Standard and 11 for Comprehensive. It used to say 3, 5 and 9. (#538) (@PatrikPavlin)
 - Remove literal `$PINECONE_API_KEY` from the Pinecone example in `docs/12_retrievers.md` and note that `PINECONE_API_KEY` should be exported instead. (#526) (@Song-d-s)
+- Normalize Chroma relevance scores so the closest match gets the highest score: `normalize_distance` now converts cosine, L2 and inner-product distances into similarities. (@srimon12)
 - Preserve literal brackets and line breaks when redirecting Markdown and HTML reports, without the terminal header or footer. (@Pybsama)
 - Replace the invalid Discord invite on the documentation site with the working one. (@himanshu231204)
 - Fix provider class names (`LLMProvider`, `Retriever`) in `docs/contributing.md` and replace `Evaluator` with `Engine` in `docs/04_architecture.md`. (@sweetytweety2406-wq)
