@@ -7,6 +7,7 @@ embedded locally with the configured
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
 
 from openagent_eval.exceptions.provider import (
@@ -90,7 +91,8 @@ class PineconeRetriever(Retriever):
         self.validate_inputs(query=query, k=k)
         try:
             vector = await self._embedder.embed_query(query)
-            response = self._index.query(
+            response = await asyncio.to_thread(
+                self._index.query,
                 vector=vector,
                 top_k=k,
                 namespace=self._namespace,

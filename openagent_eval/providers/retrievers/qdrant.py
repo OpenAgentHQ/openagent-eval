@@ -8,6 +8,7 @@ locally with the configured
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
 
 from openagent_eval.exceptions.provider import (
@@ -95,12 +96,14 @@ class QdrantRetriever(Retriever):
             vector = await self._embedder.embed_query(query)
             # ``search`` was removed from qdrant-client; ``query_points``
             # replaces it and returns the hits under ``.points``.
-            hits = self._client.query_points(
+            response = await asyncio.to_thread(
+                self._client.query_points,
                 collection_name=self._collection,
                 query=vector,
                 limit=k,
                 with_payload=True,
-            ).points
+            )
+            hits = response.points
         except Exception as exc:
             raise ProviderExecutionError(
                 message=f"Qdrant search failed: {exc}",

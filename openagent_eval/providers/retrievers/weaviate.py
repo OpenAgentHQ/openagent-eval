@@ -9,6 +9,7 @@ query locally instead. Scores come from Weaviate ``certainty`` (already in
 
 from __future__ import annotations
 
+import asyncio
 import os
 from typing import TYPE_CHECKING, Any
 
@@ -123,13 +124,17 @@ class WeaviateRetriever(Retriever):
     ) -> list[Document]:
         """Search the Weaviate collection near the query text."""
         self.validate_inputs(query=query, k=k)
-        try:
+
+        def query_objects() -> list[Any]:
             collection = self._client.collections.get(self._collection)
             # Weaviate returns no metadata unless asked, so request certainty.
             response = collection.query.near_text(
                 query=query, limit=k, return_metadata=["certainty"]
             )
-            objects = response.objects
+            return response.objects
+
+        try:
+            objects = await asyncio.to_thread(query_objects)
         except Exception as exc:
             raise ProviderExecutionError(
                 message=f"Weaviate query failed: {exc}",
