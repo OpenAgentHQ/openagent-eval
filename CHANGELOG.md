@@ -14,6 +14,7 @@ Changes for the next release are listed in [`changelog.d/`](https://github.com/O
 
 - Pull request checks finish sooner: lint, tests and the package build run in parallel, coverage is measured once, and the Docker image is built once and only when its inputs change. (#590) (@himanshu231204)
 - Add the Bityodha Developers Discord invite to the README for community discussions and collaboration. (@himanshu231204)
+- Upgrade the issue claim workflow from `actions/github-script@v7` to `actions/github-script@v9` so it runs on Node.js 24 instead of the deprecated Node.js 20. (@srimon12)
 
 ### Fixed
 
