@@ -161,8 +161,10 @@ class SyntheticDataGenerator:
             llm_provider: LLM provider for question generation.
             chunk_size: Maximum chunk size in characters.
             chunk_overlap: Overlap between consecutive chunks.
-            max_concurrent: Maximum concurrent LLM calls.
+            max_concurrent: Maximum concurrent LLM calls per generation (positive).
         """
+        if max_concurrent < 1:
+            raise ValueError("max_concurrent must be at least 1")
         self._llm = llm_provider
         self._chunk_size = chunk_size
         self._chunk_overlap = chunk_overlap
@@ -247,14 +249,17 @@ class SyntheticDataGenerator:
             chunk_idx: int,
             chunk: str,
         ) -> list[TestCase]:
-            async with semaphore:
-                return await self._adversarial_gen.generate_all_types(
-                    context=chunk,
-                    count_per_type=count_per_type,
-                    source_document=filename,
-                    chunk_index=chunk_idx,
-                    test_types=test_types,
-                )
+            # Each adversarial type makes its own LLM call. Pass the same
+            # per-generation limiter to the fan-out rather than holding one
+            # permit for the entire chunk.
+            return await self._adversarial_gen.generate_all_types(
+                context=chunk,
+                count_per_type=count_per_type,
+                source_document=filename,
+                chunk_index=chunk_idx,
+                test_types=test_types,
+                semaphore=semaphore,
+            )
 
         tasks: list[asyncio.Task[list[TestCase]]] = []
         for filename, chunk_idx, chunk in chunks:
