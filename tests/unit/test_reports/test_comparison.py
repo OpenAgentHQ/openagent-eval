@@ -2,16 +2,27 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+import json
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
+from openagent_eval.config.models import (
+    Config,
+    DatasetConfig,
+    LLMConfig,
+    ReportConfig,
+    RetrieverConfig,
+)
+from openagent_eval.core.engine import EvaluationReport
 from openagent_eval.core.pipeline import EvaluationResult, PipelineResult
 from openagent_eval.reports.base import (
     ExperimentComparison,
     MultiExperimentComparison,
 )
 from openagent_eval.reports.comparison import ComparisonReport
+from openagent_eval.reports.json_report import JSONReport
+from openagent_eval.reports.manager import ReportManager
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -289,3 +300,228 @@ def test_ranking_prefers_less_hallucination() -> None:
     assert ranked[0].overall == pytest.approx(0.7)
     assert "0.1000*" in text
     assert "0.9000*" not in text
+
+
+def _json_export(
+    scores: list[float], *, include_examples: bool = True, max_examples: int = 1
+) -> dict[str, Any]:
+    config = Config(
+        dataset=DatasetConfig(path="d.json"),
+        llm=LLMConfig(provider="mock", model="mock"),
+        retriever=RetrieverConfig(provider="mock"),
+        report=ReportConfig(
+            include_examples=include_examples, max_examples=max_examples
+        ),
+    )
+    results = [
+        EvaluationResult(
+            question=f"q{i}",
+            answer=f"a{i}",
+            ground_truth=f"g{i}",
+            contexts=[],
+            metrics={"f1": score},
+        )
+        for i, score in enumerate(scores)
+    ]
+    summary = {
+        "total_items": len(scores),
+        "successful_evaluations": len(scores),
+        "failed_evaluations": 0,
+        "metrics_summary": {"f1": sum(scores) / len(scores)},
+    }
+    export = JSONReport().generate(
+        EvaluationReport(
+            config=config,
+            result=PipelineResult(results=results, summary=summary, errors=[]),
+            summary=summary,
+            metadata={},
+        )
+    )
+    return cast("dict[str, Any]", json.loads(export))
+
+
+@pytest.mark.parametrize(
+    ("include_examples", "max_examples"),
+    [(True, 1), (False, 10)],
+)
+def test_truncated_json_export_uses_summary_metrics_and_counts(
+    include_examples: bool, max_examples: int
+) -> None:
+    data_a = _json_export(
+        [1.0, 0.0], include_examples=include_examples, max_examples=max_examples
+    )
+    data_b = _json_export(
+        [0.4, 1.0], include_examples=include_examples, max_examples=max_examples
+    )
+    report = ExperimentComparison(
+        baseline_name="run_a",
+        experiment_name="run_b",
+        baseline_results=ReportManager.reconstruct(data_a).result,
+        experiment_results=ReportManager.reconstruct(data_b).result,
+    )
+
+    text = ComparisonReport().generate(report)
+
+    assert "0.5000" in text
+    assert "0.7000" in text
+    assert ">> WINNER: run_b" in text
+    assert "Baseline results:   2" in text
+    assert "Experiment results: 2" in text
+
+
+def test_summary_metrics_take_precedence_without_falling_back_on_empty() -> None:
+    result = PipelineResult(
+        results=[EvaluationResult(question="Q", answer="A", metrics={"f1": 0.2})],
+        summary={
+            "metrics_summary": {},
+            "metrics": {"f1": 0.9},
+            "total_items": 4,
+        },
+    )
+    text = ComparisonReport().generate(ExperimentComparison("a", "b", result, result))
+    ranked = ComparisonReport().rank(MultiExperimentComparison(["a"], [result]))
+
+    assert "No metrics available for comparison." in text
+    assert "Baseline results:   4" in text
+    assert ranked[0].metrics == {}
+    assert ranked[0].items == 4
+
+
+def test_metrics_summary_key_precedes_metrics_and_item_averages() -> None:
+    baseline = PipelineResult(
+        results=[EvaluationResult(question="Q", answer="A", metrics={"f1": 0.1})],
+        summary={"metrics_summary": {"f1": 0.5}, "metrics": {"f1": 0.9}},
+    )
+    experiment = PipelineResult(
+        results=[EvaluationResult(question="Q", answer="A", metrics={"f1": 0.1})],
+        summary={"metrics_summary": {"f1": 0.7}, "metrics": {"f1": 0.2}},
+    )
+
+    text = ComparisonReport().generate(
+        ExperimentComparison("old", "new", baseline, experiment)
+    )
+
+    assert "0.5000" in text
+    assert "0.7000" in text
+    assert ">> WINNER: new" in text
+
+
+@pytest.mark.parametrize("summary", [None, "bad", []])
+def test_odd_summary_types_fall_back_to_item_averages(summary: Any) -> None:
+    baseline = PipelineResult(
+        results=[EvaluationResult(question="Q", answer="A", metrics={"f1": 0.2})],
+        summary=cast("dict[str, Any]", summary),
+    )
+    experiment = PipelineResult(
+        results=[EvaluationResult(question="Q", answer="A", metrics={"f1": 0.8})],
+        summary=cast("dict[str, Any]", summary),
+    )
+
+    text = ComparisonReport().generate(
+        ExperimentComparison("old", "new", baseline, experiment)
+    )
+
+    assert "0.2000" in text
+    assert "0.8000" in text
+    assert ">> WINNER: new" in text
+    assert "Baseline results:   1" in text
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [
+        {"metrics_summary": None},
+        {"metrics_summary": None, "metrics": {"f1": 0.9}},
+        {"metrics": ["bad"]},
+    ],
+)
+def test_unusable_summary_metrics_do_not_fall_back(summary: dict[str, Any]) -> None:
+    result = PipelineResult(
+        results=[EvaluationResult(question="Q", answer="A", metrics={"f1": 0.5})],
+        summary=summary,
+    )
+
+    text = ComparisonReport().generate(
+        ExperimentComparison("old", "new", result, result)
+    )
+
+    assert "No metrics available for comparison." in text
+    assert "Baseline results:   1" in text
+
+
+def test_non_finite_and_overflowing_summary_metrics_are_skipped() -> None:
+    result = PipelineResult(
+        results=[EvaluationResult(question="Q", answer="A", metrics={"f1": 0.2})],
+        summary={
+            "metrics_summary": {
+                "ok": 0.5,
+                "nan": float("nan"),
+                "inf": float("inf"),
+                "huge": 10**400,
+            }
+        },
+    )
+
+    text = ComparisonReport().generate(
+        ExperimentComparison("old", "new", result, result)
+    )
+
+    assert "ok" in text
+    assert "0.5000" in text
+    assert "nan" not in text
+    assert "inf" not in text
+    assert "huge" not in text
+
+
+@pytest.mark.parametrize("total_items", [-1, True, "2", None])
+def test_invalid_total_items_falls_back_to_result_count(total_items: Any) -> None:
+    result = PipelineResult(
+        results=[EvaluationResult(question="Q", answer="A", metrics={"f1": 0.5})],
+        summary={"metrics_summary": {"f1": 0.5}, "total_items": total_items},
+    )
+
+    text = ComparisonReport().generate(
+        ExperimentComparison("old", "new", result, result)
+    )
+    ranked = ComparisonReport().rank(MultiExperimentComparison(["old"], [result]))
+
+    assert "Baseline results:   1" in text
+    assert ranked[0].items == 1
+
+
+def test_bool_metric_scores_are_skipped() -> None:
+    result = PipelineResult(
+        results=[EvaluationResult(question="Q", answer="A", metrics={"f1": 0.5})],
+        summary={
+            "metrics_summary": {"ok": 0.5, "flag_true": True, "flag_false": False}
+        },
+    )
+
+    text = ComparisonReport().generate(
+        ExperimentComparison("old", "new", result, result)
+    )
+
+    assert "ok" in text
+    assert "0.5000" in text
+    assert "flag_true" not in text
+    assert "flag_false" not in text
+
+
+def test_summary_metrics_key_used_when_metrics_summary_absent() -> None:
+    baseline = PipelineResult(
+        results=[EvaluationResult(question="Q", answer="A", metrics={"f1": 0.1})],
+        summary={"metrics": {"f1": 0.4}, "total_items": 3},
+    )
+    experiment = PipelineResult(
+        results=[EvaluationResult(question="Q", answer="A", metrics={"f1": 0.1})],
+        summary={"metrics": {"f1": 0.9}, "total_items": 3},
+    )
+
+    text = ComparisonReport().generate(
+        ExperimentComparison("old", "new", baseline, experiment)
+    )
+
+    assert "0.4000" in text
+    assert "0.9000" in text
+    assert ">> WINNER: new" in text
+    assert "Baseline results:   3" in text
