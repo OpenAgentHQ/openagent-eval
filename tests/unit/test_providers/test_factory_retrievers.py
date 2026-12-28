@@ -9,6 +9,8 @@ from openagent_eval.exceptions.provider import (
     ProviderConnectionError,
     ProviderNotFoundError,
 )
+from openagent_eval.providers import factory
+from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.factory import get_embedder, get_retriever
 
 
@@ -50,3 +52,136 @@ class TestGetRetriever:
             RetrieverConfig(provider="bm25", settings={"documents": [{"content": "x"}]})
         )
         assert r.name == "bm25"
+
+
+class TestEmbedderInjection:
+    @pytest.mark.parametrize(
+        ("provider", "expected"),
+        [
+            ("bm25", False),
+            ("chroma", False),
+            ("chromadb", False),
+            ("elasticsearch", True),
+            ("faiss", True),
+            ("http", False),
+            ("memory", True),
+            ("mock", False),
+            ("pgvector", True),
+            ("pinecone", True),
+            ("qdrant", True),
+            ("weaviate", True),
+        ],
+    )
+    def test_builtin_constructor_embedder_support(self, provider, expected):
+        if provider.startswith("chroma"):
+            pytest.importorskip("chromadb")
+        retriever_cls = factory._resolve(factory._RETRIEVER_PROVIDERS[provider])
+        assert factory._constructor_accepts_embedder(retriever_cls) is expected
+
+    def test_chroma_with_configured_embedder_succeeds(self, monkeypatch):
+        pytest.importorskip("chromadb")
+        from openagent_eval.providers.retrievers.chroma import ChromaRetriever
+
+        def fail(_config):
+            raise AssertionError("unused embedder was constructed")
+
+        monkeypatch.setattr(factory, "get_embedder", fail)
+        retriever = get_retriever(
+            RetrieverConfig(
+                provider="chroma",
+                settings={"collection_name": "embedder_ignored"},
+                embedder=EmbedderConfig(provider="mock", model="mock"),
+            )
+        )
+        assert isinstance(retriever, ChromaRetriever)
+
+    @pytest.mark.parametrize(
+        ("provider", "settings"),
+        [
+            ("bm25", {"documents": [{"content": "x"}]}),
+            ("http", {"url": "http://localhost:8000/search"}),
+            ("mock", {}),
+        ],
+    )
+    def test_non_embedder_builtin_skips_configured_embedder(
+        self, monkeypatch, provider, settings
+    ):
+        def fail(_config):
+            raise AssertionError("unused embedder was constructed")
+
+        monkeypatch.setattr(factory, "get_embedder", fail)
+        retriever = get_retriever(
+            RetrieverConfig(
+                provider=provider,
+                settings=settings,
+                embedder=EmbedderConfig(provider="mock", model="mock"),
+            )
+        )
+        assert retriever.name == provider
+
+    def test_plugin_forwarding_kwargs_to_base_embedder_gets_it(self, monkeypatch):
+        class Base(Retriever):
+            name = "base"
+            description = "base"
+
+            def __init__(self, embedder=None):
+                self.embedder = embedder
+
+            async def retrieve(self, query, k=5, **kwargs):
+                return []
+
+        class Forwarding(Base):
+            def __init__(self, **kwargs):
+                super().__init__(**kwargs)
+
+        monkeypatch.setattr(factory, "_retriever_class", lambda key: Forwarding)
+        retriever = get_retriever(
+            RetrieverConfig(
+                provider="plugin",
+                embedder=EmbedderConfig(provider="mock", model="mock"),
+            )
+        )
+
+        assert isinstance(retriever, Forwarding)
+        assert retriever.embedder.name == "mock"
+
+    def test_plugin_declaring_embedder_setting_gets_it(self, monkeypatch):
+        class Declared(Retriever):
+            name = "declared"
+            description = "declared"
+            SETTINGS_KEYS = frozenset({"embedder"})
+
+            def __init__(self, **kwargs):
+                self.embedder = kwargs.pop("embedder", None)
+
+            async def retrieve(self, query, k=5, **kwargs):
+                return []
+
+        monkeypatch.setattr(factory, "_retriever_class", lambda key: Declared)
+        retriever = get_retriever(
+            RetrieverConfig(
+                provider="plugin",
+                embedder=EmbedderConfig(provider="mock", model="mock"),
+            )
+        )
+
+        assert isinstance(retriever, Declared)
+        assert retriever.embedder.name == "mock"
+
+    def test_constructor_parameter_kinds(self):
+        class KeywordOnly:
+            def __init__(self, *, embedder=None):
+                self.embedder = embedder
+
+        class PositionalOnly:
+            def __init__(self, embedder, /):
+                self.embedder = embedder
+
+        class SwallowsKeywords:
+            def __init__(self, **kwargs):
+                self.kwargs = kwargs
+
+        accepts = factory._constructor_accepts_parameter
+        assert accepts(KeywordOnly, "embedder", default=False) is True
+        assert accepts(PositionalOnly, "embedder", default=False) is False
+        assert accepts(SwallowsKeywords, "embedder", default=False) is False

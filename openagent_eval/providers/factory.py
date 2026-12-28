@@ -205,8 +205,9 @@ def _retriever_class(key: str) -> type[Retriever]:
 def get_retriever(config: RetrieverConfig) -> Retriever:
     """Construct a retriever from configuration.
 
-    If the retriever configuration declares an ``embedder``, it is built and
-    injected so vector retrievers can embed queries/documents locally.
+    If the retriever configuration declares an ``embedder`` and the retriever's
+    constructor accepts one, it is built and injected so vector retrievers can
+    embed queries/documents locally.
 
     Args:
         config: The retriever configuration.
@@ -223,7 +224,7 @@ def get_retriever(config: RetrieverConfig) -> Retriever:
     settings = _known_settings(key, retriever_cls, dict(config.settings or {}))
 
     embedder = None
-    if config.embedder is not None:
+    if config.embedder is not None and _constructor_accepts_embedder(retriever_cls):
         embedder = get_embedder(config.embedder)
     if embedder is not None:
         settings.setdefault("embedder", embedder)
@@ -276,23 +277,43 @@ def _declared_settings_keys(retriever_cls: type[Retriever]) -> Any:
     return None
 
 
-def _constructor_accepts_k(retriever_cls: type[Retriever]) -> bool:
-    """Whether ``k`` can be passed to the class's constructor.
+def _constructor_accepts_parameter(
+    retriever_cls: type[Retriever], name: str, *, default: bool
+) -> bool:
+    """Whether *name* can be passed to the class's constructor.
 
     A constructor with ``**kwargs`` usually forwards them, so its parents are
-    checked too. Reads the code objects because ``inspect.signature`` also
-    evaluates annotations, which can fail for names imported for typing only.
+    checked too. Returns False when a constructor rejects extra keywords, and
+    *default* when the walk ends without a constructor naming *name*. Reads the
+    code objects because ``inspect.signature`` also evaluates annotations, which
+    can fail for names imported for typing only.
     """
     for cls in retriever_cls.__mro__:
         init = vars(cls).get("__init__")
         code = getattr(inspect.unwrap(init), "__code__", None) if init else None
         if code is None:
             continue
-        if "k" in code.co_varnames[: code.co_argcount + code.co_kwonlyargcount]:
+        keyword_names = code.co_varnames[
+            code.co_posonlyargcount : code.co_argcount + code.co_kwonlyargcount
+        ]
+        if name in keyword_names:
             return True
         if not code.co_flags & inspect.CO_VARKEYWORDS:
             return False
-    return True
+    return default
+
+
+def _constructor_accepts_k(retriever_cls: type[Retriever]) -> bool:
+    """Whether ``k`` can be passed to the class's constructor."""
+    return _constructor_accepts_parameter(retriever_cls, "k", default=True)
+
+
+def _constructor_accepts_embedder(retriever_cls: type[Retriever]) -> bool:
+    """Whether ``embedder`` can be passed to the class's constructor."""
+    declared = _declared_settings_keys(retriever_cls) or ()
+    if "embedder" in declared:
+        return True
+    return _constructor_accepts_parameter(retriever_cls, "embedder", default=False)
 
 
 def _require_documents(key: str, retriever: Retriever) -> None:
