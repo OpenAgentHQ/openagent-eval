@@ -30,6 +30,25 @@ _DATE_PATTERNS = [
     r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\w*\s+\d{1,2},?\s+\d{4}",
 ]
 
+# Labels that mark a date as the document's last update, e.g. "Last updated: ...",
+# "updated_at: ...", "lastmod: ...", "Revision date: ...". A separator (: = |) must
+# follow the label (a closing quote from a JSON key may sit between), so prose such as
+# "We updated the agreement" is not a label.
+_UPDATE_LABEL_PATTERN = re.compile(
+    r"(?<![A-Za-z_])"
+    r"(?:last[\s_-]*(?:updated?|modified|revised|edited)(?:[\s_-]*(?:at|date|on))?"
+    r"|lastmod"
+    r"|(?:date[\s_-]*)?(?:updated?|modified|revised|edited|revision)(?:[\s_-]*(?:at|date|on))?)"
+    r"(?![A-Za-z])[\"'*]*[ \t_-]*[:=|][ \t]*",
+    re.IGNORECASE,
+)
+# How many characters after an update label may hold its date.
+_UPDATE_LABEL_WINDOW = 40
+# A label's date must be the first thing in its value (optionally quoted or bold).
+_LEADING_DATE_PATTERN = re.compile(
+    r"[\s\"'*]*(" + "|".join(f"(?:{pattern})" for pattern in _DATE_PATTERNS) + ")"
+)
+
 
 class StalenessDetector(BaseCorpusAnalyzer):
     """Detects outdated documents using timestamp analysis.
@@ -199,10 +218,12 @@ class StalenessDetector(BaseCorpusAnalyzer):
         return None
 
     def _extract_timestamp_from_content(self, content: str) -> datetime | None:
-        """Extract timestamp from document content.
+        """Extract the last-update timestamp from document content.
 
-        Searches for date patterns in the first 500 characters
-        (typically where metadata headers appear).
+        Only dates labelled as an update (e.g. "Last updated: 2020-01-15")
+        in the first 500 characters are used. Unlabelled dates, such as
+        "founded on 1998-05-01", say nothing about when the document was
+        last updated, so they are ignored.
 
         Args:
             content: Document text content.
@@ -213,14 +234,47 @@ class StalenessDetector(BaseCorpusAnalyzer):
         # Only check first 500 chars for date patterns
         snippet = content[:500]
 
-        for pattern in _DATE_PATTERNS:
-            matches = re.findall(pattern, snippet)
-            for match in matches:
-                parsed = self._parse_date_string(match)
-                if parsed:
-                    return parsed
+        for label in _UPDATE_LABEL_PATTERN.finditer(snippet):
+            window = snippet[label.end() : label.end() + _UPDATE_LABEL_WINDOW]
+            parsed = self._parse_leading_date(self._label_value(window))
+            if parsed:
+                return parsed
 
         return None
+
+    @staticmethod
+    def _label_value(window: str) -> str:
+        """Return the text holding a label's value.
+
+        The value is on the label's own line, or on the next line when the
+        label line ends after the separator (e.g. "Last updated:\\n2020-01-15").
+        The value is never taken from further down, so a date belonging to
+        another field is not used.
+
+        Args:
+            window: Text following the label.
+
+        Returns:
+            The value text, possibly empty.
+        """
+        lines = window.split("\n", 2)
+        if lines[0].strip() or len(lines) < 2:
+            return lines[0]
+        return lines[1]
+
+    def _parse_leading_date(self, text: str) -> datetime | None:
+        """Parse a date only when it opens the text.
+
+        Args:
+            text: A label's value text.
+
+        Returns:
+            Parsed datetime or None.
+        """
+        match = _LEADING_DATE_PATTERN.match(text)
+        if not match:
+            return None
+        return self._parse_date_string(match.group(1))
 
     def _parse_date_string(self, date_str: str) -> datetime | None:
         """Parse a date string into a datetime object.
