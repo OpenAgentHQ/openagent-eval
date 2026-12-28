@@ -48,6 +48,16 @@ class ConcurrencyTrackingLLMProvider:
         )
 
 
+def _related_documents(count: int) -> list[CorpusDocument]:
+    """Documents that share enough words for every pair to be compared."""
+    return [
+        CorpusDocument(
+            doc_id=f"{i}.txt", content=f"Every request needs authentication, part {i}"
+        )
+        for i in range(count)
+    ]
+
+
 class TestContradictionDetector:
     """Tests for ContradictionDetector."""
 
@@ -223,3 +233,47 @@ class TestContradictionDetector:
 
         assert llm.max_active_calls <= 5
         assert 1 < llm.max_active_calls <= detector.max_concurrency
+
+    @pytest.mark.asyncio
+    async def test_warns_when_pairs_are_skipped(self, mock_no_contradiction_response):
+        """Pairs above the limit are reported, not passed off as clean."""
+        llm = MockLLMProvider(response=mock_no_contradiction_response)
+        detector = ContradictionDetector(llm_provider=llm, max_pairs=4)
+        docs = _related_documents(5)  # 10 pairs
+
+        report = await detector.analyze(docs)
+
+        assert len(llm.calls) == 4
+        assert report.warnings == [
+            "contradiction: compared 4 of 10 related document pairs, the limit is 4"
+        ]
+        assert report.summary == (
+            "No contradictions found across 5 documents. "
+            "Compared 4 of 10 related document pairs."
+        )
+        assert report.metadata["pairs_compared"] == 4
+        assert report.metadata["total_possible_pairs"] == 10
+
+    @pytest.mark.asyncio
+    async def test_summary_with_issues_gives_pairs_compared(
+        self, mock_contradiction_response
+    ):
+        """The number of pairs is given when contradictions are found too."""
+        llm = MockLLMProvider(response=mock_contradiction_response)
+        detector = ContradictionDetector(llm_provider=llm, max_pairs=2)
+
+        report = await detector.analyze(_related_documents(3))
+
+        assert len(report.issues) == 2
+        assert report.summary.endswith("Compared 2 of 3 related document pairs.")
+
+    @pytest.mark.asyncio
+    async def test_no_warning_at_the_limit(self, mock_no_contradiction_response):
+        """A corpus that fits the limit exactly was checked completely."""
+        llm = MockLLMProvider(response=mock_no_contradiction_response)
+        detector = ContradictionDetector(llm_provider=llm, max_pairs=10)
+
+        report = await detector.analyze(_related_documents(5))
+
+        assert len(llm.calls) == 10
+        assert report.warnings == []
