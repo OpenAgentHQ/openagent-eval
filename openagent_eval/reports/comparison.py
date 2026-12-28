@@ -7,10 +7,11 @@ and for ranking two or more runs of the same dataset.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from openagent_eval.reports.base import (
     ExperimentComparison,
@@ -22,6 +23,61 @@ from openagent_eval.utils.metric_direction import (
     lower_is_better_metrics,
     quality,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from openagent_eval.core.pipeline import PipelineResult
+
+
+def _numeric_metrics(metrics: object) -> dict[str, float]:
+    """Finite numeric scores from a metrics mapping, ignoring other values."""
+    if not isinstance(metrics, dict):
+        return {}
+    scores: dict[str, float] = {}
+    for name, value in metrics.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        try:
+            score = float(value)
+        except (OverflowError, ValueError):
+            continue
+        if math.isfinite(score):
+            scores[str(name)] = score
+    return scores
+
+
+def _stored_metric_averages(summary: object) -> dict[str, float] | None:
+    """Return summary metric averages, or None when neither key exists."""
+    if not isinstance(summary, dict):
+        return None
+    for key in ("metrics_summary", "metrics"):
+        if key in summary:
+            return (
+                _numeric_metrics(summary[key]) if isinstance(summary[key], dict) else {}
+            )
+    return None
+
+
+def comparison_metric_averages(
+    summary: object, results: Iterable[object]
+) -> dict[str, float]:
+    """Full-run averages from summary, or averaged from the individual items."""
+    stored = _stored_metric_averages(summary)
+    if stored is not None:
+        return stored
+    sums: dict[str, float] = {}
+    counts: dict[str, int] = {}
+    for item in results:
+        metrics = (
+            item.get("metrics")
+            if isinstance(item, dict)
+            else getattr(item, "metrics", None)
+        )
+        for name, value in _numeric_metrics(metrics).items():
+            sums[name] = sums.get(name, 0.0) + value
+            counts[name] = counts.get(name, 0) + 1
+    return {name: sums[name] / counts[name] for name in sums}
 
 
 @dataclass(frozen=True)
@@ -162,12 +218,12 @@ class ComparisonReport(ReportGenerator):
         lines.append("")
 
         # Compute metric averages for both
-        baseline_metrics = self._extract_metric_averages(report.baseline_results)
-        experiment_metrics = self._extract_metric_averages(report.experiment_results)
+        baseline_metrics = self._metric_averages(report.baseline_results)
+        experiment_metrics = self._metric_averages(report.experiment_results)
 
         lower = lower_is_better_metrics(
-            report.baseline_results.summary
-        ) | lower_is_better_metrics(report.experiment_results.summary)
+            self._summary(report.baseline_results)
+        ) | lower_is_better_metrics(self._summary(report.experiment_results))
 
         # All metric names
         all_metrics = sorted(set(baseline_metrics) | set(experiment_metrics))
@@ -256,8 +312,12 @@ class ComparisonReport(ReportGenerator):
         # Result count comparison
         lines.append("RESULT COUNTS")
         lines.append("-" * 60)
-        lines.append(f"  Baseline results:   {len(report.baseline_results.results)}")
-        lines.append(f"  Experiment results: {len(report.experiment_results.results)}")
+        lines.append(
+            f"  Baseline results:   {self._total_items(report.baseline_results)}"
+        )
+        lines.append(
+            f"  Experiment results: {self._total_items(report.experiment_results)}"
+        )
         lines.append("")
         lines.append("=" * 60)
 
@@ -296,21 +356,39 @@ class ComparisonReport(ReportGenerator):
         winner = report.experiment_name if exp > base else report.baseline_name
         return [*lines, f"  >> WINNER: {winner}"]
 
+    @staticmethod
+    def _summary(result: PipelineResult) -> dict[str, Any]:
+        """Return the result summary when it is a mapping, else an empty one."""
+        summary = result.summary
+        return summary if isinstance(summary, dict) else {}
+
+    def _metric_averages(self, result: PipelineResult) -> dict[str, float]:
+        """Use the summary's full-run averages, falling back to the items."""
+        return comparison_metric_averages(result.summary, result.results)
+
+    @classmethod
+    def _total_items(cls, result: PipelineResult) -> int:
+        """Return summary total_items when valid, else the result count."""
+        total = cls._summary(result).get("total_items")
+        if isinstance(total, int) and not isinstance(total, bool) and total >= 0:
+            return total
+        return len(result.results)
+
     def rank(self, report: MultiExperimentComparison) -> list[RankedExperiment]:
         """Rank the runs of a multi-run comparison, best first."""
         return rank_experiments(
             report.names,
-            [self._extract_metric_averages(r) for r in report.results],
+            [self._metric_averages(r) for r in report.results],
             [len(r.errors) for r in report.results],
-            [len(r.results) for r in report.results],
+            [self._total_items(r) for r in report.results],
             self._lower_is_better(report),
         )
 
-    @staticmethod
-    def _lower_is_better(report: MultiExperimentComparison) -> frozenset[str]:
+    @classmethod
+    def _lower_is_better(cls, report: MultiExperimentComparison) -> frozenset[str]:
         """Lower-is-better metrics of any compared run."""
         return frozenset().union(
-            *(lower_is_better_metrics(r.summary) for r in report.results)
+            *(lower_is_better_metrics(cls._summary(r)) for r in report.results)
         )
 
     def _generate_multi(self, report: MultiExperimentComparison) -> str:

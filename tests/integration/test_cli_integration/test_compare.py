@@ -5,7 +5,19 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+import pytest
+
 from openagent_eval.cli.main import app
+from openagent_eval.config.models import (
+    Config,
+    DatasetConfig,
+    LLMConfig,
+    ReportConfig,
+    RetrieverConfig,
+)
+from openagent_eval.core.engine import EvaluationReport
+from openagent_eval.core.pipeline import EvaluationResult, PipelineResult
+from openagent_eval.reports.json_report import JSONReport
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -116,3 +128,170 @@ def test_previous_report_and_json_filter(runner, reports_dir):
     previous = json.loads(result.stdout)["experiment_b"]
     assert previous["report_id"] == "first"
     assert previous["metrics"] == {"latency": 0.5}
+
+
+def _create_truncated_json_export(
+    reports_dir: Path,
+    report_id: str,
+    scores: list[float],
+    *,
+    include_examples: bool = True,
+) -> None:
+    config = Config(
+        dataset=DatasetConfig(path="data/questions.json"),
+        llm=LLMConfig(provider="mock", model="mock"),
+        retriever=RetrieverConfig(provider="mock"),
+        report=ReportConfig(include_examples=include_examples, max_examples=1),
+    )
+    results = [
+        EvaluationResult(
+            question=f"Q{i}",
+            answer=f"A{i}",
+            ground_truth=f"G{i}",
+            contexts=[],
+            metrics={"f1": score, "latency": 0.5},
+        )
+        for i, score in enumerate(scores)
+    ]
+    summary = {
+        "total_items": len(scores),
+        "successful_evaluations": len(scores),
+        "failed_evaluations": 0,
+        "metrics_summary": {
+            "f1": sum(scores) / len(scores),
+            "latency": 0.5,
+        },
+    }
+    export = JSONReport().generate(
+        EvaluationReport(
+            config=config,
+            result=PipelineResult(results=results, summary=summary, errors=[]),
+            summary=summary,
+            metadata={},
+        )
+    )
+    (reports_dir / f"{report_id}.json").write_text(export, encoding="utf-8")
+
+
+@pytest.mark.parametrize("include_examples", [True, False])
+def test_compare_text_and_json_agree_on_truncated_export(
+    runner: CliRunner, reports_dir: Path, include_examples: bool
+) -> None:
+    _create_truncated_json_export(
+        reports_dir, "trunc_a", [1.0, 0.0], include_examples=include_examples
+    )
+    _create_truncated_json_export(
+        reports_dir, "trunc_b", [0.4, 1.0], include_examples=include_examples
+    )
+
+    text = runner.invoke(app, ["compare", "trunc_a", "trunc_b", "-d", str(reports_dir)])
+    json_result = runner.invoke(
+        app, ["--json", "compare", "trunc_a", "trunc_b", "-d", str(reports_dir)]
+    )
+
+    assert text.exit_code == 0, text.output
+    assert "0.5000" in text.output
+    assert "0.7000" in text.output
+    assert ">> WINNER: trunc_b" in text.output
+    assert "Baseline results:   2" in text.output
+    assert "Experiment results: 2" in text.output
+    assert json_result.exit_code == 0, json_result.output
+    payload = json.loads(json_result.stdout)
+    assert payload["experiment_a"]["metrics"]["f1"] == 0.5
+    assert payload["experiment_b"]["metrics"]["f1"] == 0.7
+
+
+@pytest.mark.parametrize("include_examples", [True, False])
+def test_compare_metrics_filter_applies_to_truncated_summary(
+    runner: CliRunner, reports_dir: Path, include_examples: bool
+) -> None:
+    _create_truncated_json_export(
+        reports_dir, "filter_trunc_a", [1.0, 0.0], include_examples=include_examples
+    )
+    _create_truncated_json_export(
+        reports_dir, "filter_trunc_b", [0.4, 1.0], include_examples=include_examples
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "compare",
+            "filter_trunc_a",
+            "filter_trunc_b",
+            "--metrics",
+            "f1",
+            "-d",
+            str(reports_dir),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "0.5000" in result.output
+    assert "0.7000" in result.output
+    assert "latency" not in result.output
+
+
+def test_compare_json_falls_back_to_item_averages(
+    runner: CliRunner, reports_dir: Path
+) -> None:
+    for report_id, score in (("fallback_a", 0.2), ("fallback_b", 0.8)):
+        report = {
+            "config": {
+                "dataset": {"path": "data/questions.json"},
+                "llm": {"provider": "mock", "model": "mock"},
+            },
+            "results": [
+                {"question": "Q1", "answer": "A1", "metrics": {"f1": score}},
+                {"question": "Q2", "answer": "A2", "metrics": {"f1": score}},
+            ],
+            "summary": {"total_items": 2},
+            "errors": [],
+        }
+        (reports_dir / f"{report_id}.json").write_text(
+            json.dumps(report), encoding="utf-8"
+        )
+
+    result = runner.invoke(
+        app,
+        ["--json", "compare", "fallback_a", "fallback_b", "-d", str(reports_dir)],
+    )
+
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.stdout)
+    assert payload["experiment_a"]["metrics"]["f1"] == 0.2
+    assert payload["experiment_b"]["metrics"]["f1"] == 0.8
+
+
+def test_compare_legacy_top_level_metrics_agree(
+    runner: CliRunner, reports_dir: Path
+) -> None:
+    for report_id, score in (("legacy_a", 0.2), ("legacy_b", 0.8)):
+        report = {
+            "config": {
+                "dataset": {"path": "data/questions.json"},
+                "llm": {"provider": "mock", "model": "mock"},
+            },
+            "results": [],
+            "summary": {"total_items": 1},
+            "metrics": {"f1": score},
+            "errors": [],
+        }
+        (reports_dir / f"{report_id}.json").write_text(
+            json.dumps(report), encoding="utf-8"
+        )
+
+    text = runner.invoke(
+        app, ["compare", "legacy_a", "legacy_b", "-d", str(reports_dir)]
+    )
+    json_result = runner.invoke(
+        app, ["--json", "compare", "legacy_a", "legacy_b", "-d", str(reports_dir)]
+    )
+
+    assert text.exit_code == 0, text.output
+    assert "0.2000" in text.output
+    assert "0.8000" in text.output
+    assert ">> WINNER: legacy_b" in text.output
+    assert json_result.exit_code == 0, json_result.output
+    payload = json.loads(json_result.stdout)
+    assert payload["experiment_a"]["metrics"]["f1"] == 0.2
+    assert payload["experiment_b"]["metrics"]["f1"] == 0.8
