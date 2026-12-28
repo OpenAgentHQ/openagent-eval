@@ -86,7 +86,7 @@ oaeval run config.yaml --metrics faithfulness,answer_relevancy,latency
 | `--output`, `-o` | Override output format: `terminal`, `markdown`, `html`, `json` |
 | `--verbose`, `-v` | Enable verbose output |
 | `--dry-run` | Validate config and show evaluation plan without running |
-| `--metrics`, `-m` | Comma-separated list of metrics to run (overrides config) |
+| `--metrics`, `-m` | Comma-separated list of metrics to run (overrides config). Unknown names are ignored with a warning; if none is known, the command exits with code 2 |
 
 A config with a `variants` list runs every variant on the same dataset and ranks them. See [`variants`](config-reference.md#variants).
 

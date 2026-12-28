@@ -13,6 +13,7 @@ from openagent_eval.cli.commands import _variants, run
 from openagent_eval.cli.main import app
 from openagent_eval.cli.utils import helpers
 from openagent_eval.config.models import Config, DatasetConfig, LLMConfig, MetricsConfig
+from openagent_eval.metrics import METRIC_REGISTRY
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -105,3 +106,42 @@ def test_dataset_annotations_resolve_at_runtime(
 ) -> None:
     """The loader and both evaluation paths should agree on the dataset type."""
     assert get_type_hints(helper)[annotation] == list[dict[str, Any]]
+
+
+@pytest.mark.parametrize("metrics", ["nope,alsonope", ","])
+@pytest.mark.parametrize("extra", [[], ["--dry-run"]])
+@patch("openagent_eval.cli.commands.run.load_config_from_path")
+@patch("openagent_eval.cli.commands.run.load_dataset_for_run")
+@patch("openagent_eval.cli.commands.run.execute_evaluation")
+def test_run_fails_when_no_metric_is_known(
+    mock_execute: MagicMock,
+    mock_load_dataset: MagicMock,
+    mock_load_config: MagicMock,
+    tmp_path: Path,
+    extra: list[str],
+    metrics: str,
+) -> None:
+    """A --metrics list without a known name stops before any item is evaluated."""
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text("dataset: data/questions.json\n", encoding="utf-8")
+    mock_load_config.return_value = _make_config()
+
+    result = runner.invoke(app, ["run", str(config_path), "--metrics", metrics, *extra])
+
+    assert result.exit_code == 2, result.output
+    # The list wraps at the terminal width, so compare it without line breaks.
+    listed = result.stderr.split("Valid metrics:")[1].replace("\n", " ")
+    assert {name.strip() for name in listed.split(",")} == set(METRIC_REGISTRY)
+    mock_load_dataset.assert_not_called()
+    mock_execute.assert_not_called()
+
+
+def test_metrics_override_keeps_known_names(capsys: pytest.CaptureFixture[str]) -> None:
+    """One known metric is enough; the unknown ones are still only a warning."""
+    config = _make_config()
+
+    run._apply_metrics_override(config, "nope,faithfulness")
+
+    assert config.metrics.generation == ["faithfulness"]
+    assert config.metrics.retrieval == []
+    assert "nope" in capsys.readouterr().err
