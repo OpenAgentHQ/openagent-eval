@@ -64,7 +64,7 @@ from openagent_eval.core.engine import Engine
 
 config = Config(
     dataset={"path": "data/questions.json"},
-    llm={"provider": "mock"},
+    llm={"provider": "mock", "model": "mock"},
     retriever=RetrieverConfig(
         provider="weaviate",
         settings={"collection": "Article", "url": "http://localhost:8080"},
