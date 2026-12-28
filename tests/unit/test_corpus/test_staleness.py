@@ -171,6 +171,9 @@ class TestStalenessDetector:
             "lastmod: 2020-01-15",
             "Last update: 2020-01-15",
             "Revision date: 2020-01-15",
+            "last_updated_at: 2020-01-15",
+            "last_modified_at: 2020-01-15",
+            "lastModifiedAt: 2020-01-15",
             "Last updated:\n2020-01-15",
             '{"updated_at": "2020-01-15"}',
         ],
@@ -202,6 +205,7 @@ class TestStalenessDetector:
             "Last updated:\nPublished: 2020-01-15",
             "Last updated: unknown, published 2020-01-15",
             "not_updated: 2020-01-15",
+            '{"updated": true, "date": "2020-01-15"}',
         ],
     )
     async def test_label_without_its_own_date_takes_no_date(self, detector, content):

@@ -36,7 +36,7 @@ _DATE_PATTERNS = [
 # "We updated the agreement" is not a label.
 _UPDATE_LABEL_PATTERN = re.compile(
     r"(?<![A-Za-z_])"
-    r"(?:last[\s_-]*(?:updated?|modified|revised|edited)"
+    r"(?:last[\s_-]*(?:updated?|modified|revised|edited)(?:[\s_-]*(?:at|date|on))?"
     r"|lastmod"
     r"|(?:date[\s_-]*)?(?:updated?|modified|revised|edited|revision)(?:[\s_-]*(?:at|date|on))?)"
     r"(?![A-Za-z])[\"'*]*[ \t_-]*[:=|][ \t]*",
