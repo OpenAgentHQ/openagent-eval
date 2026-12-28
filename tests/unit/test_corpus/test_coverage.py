@@ -80,6 +80,29 @@ class TestCoverageAnalyzer:
         fake_package.SentenceTransformer.assert_not_called()
 
     @pytest.mark.asyncio
+    async def test_identical_documents_form_one_topic(
+        self, runbook: dict[str, CorpusDocument]
+    ) -> None:
+        """Skip empty clusters when all four documents share an embedding."""
+        from sklearn.exceptions import ConvergenceWarning
+
+        documents = [
+            CorpusDocument(doc_id=doc_id, content=runbook["A"].content)
+            for doc_id in ("A", "B", "C", "D")
+        ]
+
+        with pytest.warns(ConvergenceWarning, match="Number of distinct clusters"):
+            report = await CoverageAnalyzer().analyze(documents)
+
+        assert report.metadata["num_topics"] == 1
+        (cluster,) = report.metadata["clusters"]
+        assert cluster["size"] == 4
+        assert cluster["document_ids"] == ["A", "B", "C", "D"]
+        assert cluster["representative_doc_id"] in cluster["document_ids"]
+        assert report.issues == []
+        assert report.health_score == 1.0
+
+    @pytest.mark.asyncio
     async def test_well_covered_topics_select_documents_nearest_centroids(
         self, runbook: dict[str, CorpusDocument]
     ) -> None:

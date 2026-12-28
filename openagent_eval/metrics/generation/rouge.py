@@ -8,7 +8,13 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
+from loguru import logger
+
 from openagent_eval.metrics.base import BaseMetric, MetricResult
+
+
+class _EvaluateLoadError(Exception):
+    """HuggingFace evaluate metric could not be loaded."""
 
 
 class ROUGE(BaseMetric):
@@ -40,19 +46,24 @@ class ROUGE(BaseMetric):
                 metadata={"method": "evaluate"},
             )
 
+        if getattr(self, "_hf_load_failed", False):
+            return self._evaluate_simple(answer, ground_truth)
+
         try:
             return self._evaluate_with_hf(answer, ground_truth)
-        except ImportError:
-            pass
+        except _EvaluateLoadError as e:
+            self._hf_load_failed = True
+            logger.warning(
+                "ROUGE evaluate.load failed: {}; using simple fallback",
+                type(e.__cause__).__name__,
+            )
 
         # Fallback: simple unigram recall
         return self._evaluate_simple(answer, ground_truth)
 
     def _evaluate_with_hf(self, answer: str, ground_truth: str) -> MetricResult:
         """Evaluate using HuggingFace evaluate library."""
-        import evaluate
-
-        rouge = evaluate.load("rouge")
+        rouge = self._load_hf_metric()
         result = rouge.compute(
             predictions=[answer],
             references=[ground_truth],
@@ -64,6 +75,18 @@ class ROUGE(BaseMetric):
             reason=f"ROUGE-1 score: {score:.4f}",
             metadata={"method": "evaluate", "rouge1": score},
         )
+
+    def _load_hf_metric(self) -> Any:
+        metric = getattr(self, "_hf_metric", None)
+        if metric is None:
+            try:
+                import evaluate
+
+                metric = evaluate.load("rouge")
+            except Exception as e:
+                raise _EvaluateLoadError from e
+            self._hf_metric = metric
+        return metric
 
     def _evaluate_simple(self, answer: str, ground_truth: str) -> MetricResult:
         """Simple unigram recall fallback over word occurrences.

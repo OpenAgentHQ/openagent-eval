@@ -1,6 +1,5 @@
 """Regression tests for the Docker workflow's fork-safe write policy."""
 
-import re
 from pathlib import Path
 
 import yaml
@@ -13,13 +12,17 @@ BUILDX_ACTION = "docker/setup-buildx-action@v3"
 BUILD_PUSH_ACTION = "docker/build-push-action@v5"
 LOGIN_ACTION = "docker/login-action@v3"
 EXPECTED_IMAGE_TAG = "ghcr.io/${{ steps.repo.outputs.name }}/openagent-eval:latest"
-REGISTRY_CACHE_FROM = "type=registry,ref=ghcr.io/{0}/openagent-eval:cache"
-REGISTRY_CACHE_TO = "type=registry,ref=ghcr.io/{0}/openagent-eval:cache,mode=max"
-GHA_CACHE_FROM = "type=gha"
-GHA_CACHE_TO = "type=gha,mode=max"
+CACHE_TO_EXPRESSION = f"${{{{ {MAIN_PUSH_GUARD} && 'type=gha,mode=max' || '' }}}}"
 EXPECTED_BUILD_JOB_KEYS = {"runs-on", "permissions", "steps"}
 EXPECTED_PERMISSIONS = {"contents": "read", "packages": "write"}
-EXPECTED_BUILD_INPUT_KEYS = {"context", "push", "tags", "cache-from", "cache-to"}
+EXPECTED_BUILD_INPUT_KEYS = {"context", "push", "tags"}
+EXPECTED_PR_PATHS = {
+    "Dockerfile",
+    "pyproject.toml",
+    "uv.lock",
+    "openagent_eval/**",
+    ".github/workflows/docker.yml",
+}
 
 EXPECTED_STEP_SCHEMA = (
     ("Checkout repository", {"uses": CHECKOUT_ACTION}, {"name", "uses"}),
@@ -45,6 +48,8 @@ EXPECTED_STEP_SCHEMA = (
                 "context": ".",
                 "load": "true",
                 "tags": "openagent-eval:smoke-test",
+                "cache-from": "type=gha",
+                "cache-to": CACHE_TO_EXPRESSION,
             },
         },
         {"name", "uses", "with"},
@@ -54,7 +59,11 @@ EXPECTED_STEP_SCHEMA = (
         {"run": "docker run --rm openagent-eval:smoke-test --version"},
         {"name", "run"},
     ),
-    ("Build and push", {"uses": BUILD_PUSH_ACTION}, {"name", "uses", "with"}),
+    (
+        "Build and push",
+        {"if": MAIN_PUSH_EXPRESSION, "uses": BUILD_PUSH_ACTION},
+        {"name", "if", "uses", "with"},
+    ),
 )
 
 
@@ -131,47 +140,9 @@ def _build_inputs(build_step: dict) -> dict:
         "the Docker build-push step must define with inputs"
     )
     assert set(inputs) == EXPECTED_BUILD_INPUT_KEYS, (
-        "the Docker build-push step must define only context, push, tags, cache-from, and cache-to"
+        "the Docker build-push step must define only context, push, and tags"
     )
     return inputs
-
-
-def _parse_cache_expression(expression: object, input_name: str) -> tuple[str, str]:
-    """Parse and validate the workflow's guarded registry/GHA cache expression."""
-    assert isinstance(expression, str), (
-        f"{input_name} must be a guarded registry/GHA expression string"
-    )
-    normalized = " ".join(expression.split())
-    match = re.fullmatch(
-        r"\$\{\{ (?P<guard>.+?) && format\('(?P<registry>[^']+)', "
-        r"steps\.repo\.outputs\.name\) \|\| '(?P<gha>[^']+)' \}\}",
-        normalized,
-    )
-    assert match is not None, (
-        f"{input_name} must use guarded format(registry) with a GHA fallback; "
-        f"got {expression!r}"
-    )
-    assert match.group("guard") == MAIN_PUSH_GUARD, (
-        f"{input_name} must use the exact main-push guard; got {match.group('guard')!r}"
-    )
-    return match.group("registry"), match.group("gha")
-
-
-def _assert_cache_expression(
-    expression: object,
-    input_name: str,
-    expected_registry: str,
-    expected_gha: str,
-) -> tuple[str, str]:
-    """Assert one cache input's exact semantic branches and return both values."""
-    registry, gha = _parse_cache_expression(expression, input_name)
-    assert registry == expected_registry, (
-        f"{input_name} must preserve the expected registry cache reference"
-    )
-    assert gha == expected_gha, (
-        f"{input_name} must use the expected non-registry GHA fallback"
-    )
-    return registry, gha
 
 
 def test_ghcr_login_is_limited_to_main_push() -> None:
@@ -192,11 +163,13 @@ def test_ghcr_login_is_limited_to_main_push() -> None:
 def test_image_push_is_limited_to_main_push() -> None:
     """Fork pull requests must build without pushing an image."""
     _, _, steps = _workflow_schema()
-    inputs = _build_inputs(steps["Build and push"])
+    push_step = steps["Build and push"]
+    inputs = _build_inputs(push_step)
 
-    assert inputs.get("push") == MAIN_PUSH_EXPRESSION, (
-        "image publication must be enabled only for a push to refs/heads/main"
+    assert push_step.get("if") == MAIN_PUSH_EXPRESSION, (
+        "image publication must run only for a push to refs/heads/main"
     )
+    assert inputs.get("push") == "true", "the main-push build must publish the image"
     assert "outputs" not in inputs, (
         "the Docker build action must not define an unguarded registry output"
     )
@@ -218,8 +191,16 @@ def test_workflow_triggers_include_pull_request_and_main_push() -> None:
     assert isinstance(triggers, dict), (
         "workflow must define event triggers as a mapping"
     )
-    assert triggers.get("pull_request") == {"branches": ["main"]}, (
-        "workflow must retain exactly pull_request branches: [main] without qualifiers"
+    pull_request = triggers.get("pull_request")
+    assert isinstance(pull_request, dict), "workflow must run for pull requests"
+    assert pull_request.get("branches") == ["main"], (
+        "workflow must run for pull requests to main"
+    )
+    assert set(pull_request) == {"branches", "paths"}, (
+        "pull requests must be filtered only by branch and path"
+    )
+    assert set(pull_request["paths"]) == EXPECTED_PR_PATHS, (
+        "pull requests that change an input of the image must build it"
     )
     assert triggers.get("push") == {"branches": ["main"]}, (
         "workflow must retain exactly push branches: [main]"
@@ -242,9 +223,10 @@ def test_docker_build_step_remains_runnable_for_pull_requests() -> None:
     assert build_job.get("if") is None, (
         "the containing Docker build job must remain unconditional so pull requests build"
     )
-    assert steps["Build and push"].get("if") is None, (
-        "the Docker build-push step must remain unconditional so pull requests build"
-    )
+    for name in ("Build image for smoke test", "Check that the image starts"):
+        assert steps[name].get("if") is None, (
+            f"{name!r} must remain unconditional so pull requests build"
+        )
 
 
 def test_buildx_setup_remains_runnable_for_pull_requests() -> None:
@@ -256,27 +238,19 @@ def test_buildx_setup_remains_runnable_for_pull_requests() -> None:
     )
 
 
-def test_registry_cache_import_is_limited_to_main_push() -> None:
-    """Fork pull requests must not import their cache from GHCR."""
+def test_only_main_writes_the_build_cache() -> None:
+    """Pull requests read the build cache but must not store their own copy."""
     _, _, steps = _workflow_schema()
-    inputs = _build_inputs(steps["Build and push"])
+    inputs = steps["Build image for smoke test"]["with"]
 
-    _assert_cache_expression(
-        inputs.get("cache-from"),
-        "cache-from",
-        REGISTRY_CACHE_FROM,
-        GHA_CACHE_FROM,
-    )
+    assert inputs["cache-from"] == "type=gha"
+    assert inputs["cache-to"] == CACHE_TO_EXPRESSION
 
 
-def test_registry_cache_export_is_limited_to_main_push() -> None:
-    """Fork pull requests must use a non-registry cache export."""
-    _, _, steps = _workflow_schema()
-    inputs = _build_inputs(steps["Build and push"])
+def test_only_pull_request_runs_are_cancelled() -> None:
+    """A merge must not cancel the image build of the merge before it."""
+    workflow, _, _ = _workflow_schema()
 
-    _assert_cache_expression(
-        inputs.get("cache-to"),
-        "cache-to",
-        REGISTRY_CACHE_TO,
-        GHA_CACHE_TO,
+    assert workflow["concurrency"]["cancel-in-progress"] == (
+        "${{ github.event_name == 'pull_request' }}"
     )

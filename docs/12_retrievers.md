@@ -200,13 +200,14 @@ retriever:
 ### `pinecone` — Pinecone
 - **Install:** `pip install openagent-eval[pinecone]`
 - **Embedder:** required
+- **API key:** export `PINECONE_API_KEY` before running (config values are used literally and are not expanded)
 
 ```yaml
 retriever:
   provider: pinecone
   settings:
     index_name: my-index
-    api_key: $PINECONE_API_KEY
+    # api_key omitted -> falls back to the PINECONE_API_KEY env var
   embedder:
     provider: sentence_transformers
     model: all-MiniLM-L6-v2
