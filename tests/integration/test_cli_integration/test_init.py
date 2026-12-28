@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from openagent_eval.cli.main import app
+from openagent_eval.metrics import CostEstimateMetric
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -43,6 +44,14 @@ def test_init_writes_provider_model_ids(
     llm = yaml.safe_load(config_path.read_text(encoding="utf-8"))["llm"]
     assert llm["provider"] == provider
     assert llm["model"] == model
+    cost = CostEstimateMetric().evaluate(
+        provider=llm["provider"],
+        model=llm["model"],
+        prompt_tokens=1000,
+        completion_tokens=500,
+    )
+    assert cost.metadata["pricing_found"] is True
+    assert cost.metadata["estimated_cost_usd"] > 0
 
 
 def test_init_creates_config(runner: CliRunner, tmp_path: Path) -> None:

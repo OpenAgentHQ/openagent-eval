@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from typing import Any
 
 import pytest
@@ -23,6 +24,7 @@ from openagent_eval.providers.models import LLMResponse, TokenUsage
 from openagent_eval.providers.pricing import (
     MODEL_PRICING,
     ModelPricing,
+    _gemini_36_flash_pricing,
     estimate_cost_usd,
     get_model_pricing,
 )
@@ -38,6 +40,27 @@ class TestPricingTable:
     def test_exact_lookup_is_case_insensitive(self) -> None:
         pricing = get_model_pricing("OpenAI", "GPT-4O")
         assert pricing == ModelPricing(prompt_per_1k=0.0025, completion_per_1k=0.01)
+
+    @pytest.mark.parametrize(
+        ("provider", "model", "prompt", "completion"),
+        [
+            ("gemini", "gemini-3.5-flash-lite", 0.0003, 0.0025),
+            ("gemini", "gemini-4-neon", 0.003, 0.015),
+            ("openrouter", "anthropic/claude-sonnet-4.6", 0.003, 0.015),
+        ],
+    )
+    def test_init_model_rates(
+        self, provider: str, model: str, prompt: float, completion: float
+    ) -> None:
+        assert get_model_pricing(provider, model) == ModelPricing(prompt, completion)
+
+    def test_gemini_flash_rate_change(self) -> None:
+        assert _gemini_36_flash_pricing(date(2026, 12, 31)) == ModelPricing(
+            0.00075, 0.00375
+        )
+        assert _gemini_36_flash_pricing(date(2027, 1, 1)) == ModelPricing(
+            0.0015, 0.0075
+        )
 
     def test_snapshot_suffix_falls_back_to_longest_prefix(self) -> None:
         pricing = get_model_pricing("openai", "gpt-4o-2024-08-06")

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 
 _ZERO_COST_PROVIDERS = frozenset({"mock", "ollama"})
 
@@ -39,6 +40,13 @@ class ModelPricing:
             "input": self.prompt_per_1k * 1000.0,
             "output": self.completion_per_1k * 1000.0,
         }
+
+
+def _gemini_36_flash_pricing(as_of: date) -> ModelPricing:
+    # Google lists two standard rates at https://aistudio.google.com/docs/pricing#gemini-3.6-flash
+    if as_of < date(2027, 1, 1):
+        return ModelPricing(prompt_per_1k=0.00075, completion_per_1k=0.00375)
+    return ModelPricing(prompt_per_1k=0.0015, completion_per_1k=0.0075)
 
 
 # Maintained pricing table: (provider, model) -> USD per 1K tokens.
@@ -98,6 +106,13 @@ MODEL_PRICING: dict[tuple[str, str], ModelPricing] = {
         prompt_per_1k=0.00025, completion_per_1k=0.00125
     ),
     # Google Gemini (USD per 1K tokens)
+    ("gemini", "gemini-4-neon"): ModelPricing(
+        prompt_per_1k=0.003, completion_per_1k=0.015
+    ),
+    ("gemini", "gemini-3.6-flash"): _gemini_36_flash_pricing(datetime.now(UTC).date()),
+    ("gemini", "gemini-3.5-flash-lite"): ModelPricing(
+        prompt_per_1k=0.0003, completion_per_1k=0.0025
+    ),
     ("gemini", "gemini-2.5-pro"): ModelPricing(
         prompt_per_1k=0.00125, completion_per_1k=0.01
     ),
@@ -157,6 +172,9 @@ MODEL_PRICING: dict[tuple[str, str], ModelPricing] = {
     ),
     ("openrouter", "openai/gpt-4o-mini"): ModelPricing(
         prompt_per_1k=0.00015, completion_per_1k=0.0006
+    ),
+    ("openrouter", "anthropic/claude-sonnet-4.6"): ModelPricing(
+        prompt_per_1k=0.003, completion_per_1k=0.015
     ),
     ("openrouter", "anthropic/claude-sonnet-4-20250514"): ModelPricing(
         prompt_per_1k=0.003, completion_per_1k=0.015
