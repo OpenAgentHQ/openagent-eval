@@ -179,6 +179,7 @@ nav:
       - Embedders:
           - providers/embedders/index.md
           - Sentence Transformers: providers/embedders/sentence_transformers.md
+          - Ollama: providers/embedders/ollama.md
           - Mock: providers/embedders/mock.md
   - Guide:
       - Architecture: architecture.md

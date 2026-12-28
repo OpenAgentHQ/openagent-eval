@@ -330,6 +330,7 @@ _EMBEDDER_PROVIDERS: dict[str, str] = {
         "openagent_eval.providers.embedders.sentence_transformers:"
         "SentenceTransformerEmbedder"
     ),
+    "ollama": "openagent_eval.providers.embedders.ollama:OllamaEmbedder",
     "mock": "openagent_eval.providers.embedders.mock:MockEmbedder",
 }
 

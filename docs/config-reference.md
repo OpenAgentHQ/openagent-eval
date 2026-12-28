@@ -155,8 +155,8 @@ Sub-configuration for local embedding generation used by retrievers such as `mem
 
 | Field | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
-| `provider` | `str` | *None* | Yes | Embedder provider identifier (e.g., `sentence_transformers`, `mock`). |
-| `model` | `str` | `"all-MiniLM-L6-v2"` | No | Embedding model identifier. |
+| `provider` | `str` | *None* | Yes | Embedder provider identifier (e.g., `sentence_transformers`, `ollama`, `mock`). |
+| `model` | `str` | `"all-MiniLM-L6-v2"` (`"nomic-embed-text"` for Ollama) | No | Embedding model identifier. |
 | `settings` | `dict[str, Any]` | `{}` | No | Provider-specific embedder settings (e.g., `device: "cpu"` or `device: "cuda"`). |
 
 ### Example

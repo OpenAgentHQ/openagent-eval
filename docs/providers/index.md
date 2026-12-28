@@ -12,7 +12,7 @@ run your first evaluation in minutes.
 |------|--------------|-----------|---------|
 | **LLM** | Generates the answer that gets evaluated | `llm.provider` | `openai`, `anthropic`, `ollama`, `mock` |
 | **Retriever** | Finds the documents/contexts to evaluate | `retriever.provider` | `chroma`, `memory`, `bm25`, `mock` |
-| **Embedder** | Turns text into vectors (needed by some retrievers) | `retriever.embedder.provider` | `sentence_transformers`, `mock` |
+| **Embedder** | Turns text into vectors (needed by some retrievers) | `retriever.embedder.provider` | `sentence_transformers`, `ollama`, `mock` |
 
 ## How configuration maps to providers
 
@@ -59,7 +59,7 @@ env var, a minimal `config.yaml`, a CLI run command, and a Python SDK example.
 - **Retriever Providers** → [retrievers/index.md](retrievers/index.md)
   (chroma, qdrant, pinecone, weaviate, faiss, pgvector, elasticsearch, bm25, memory, http, mock)
 - **Embedders** → [embedders/index.md](embedders/index.md)
-  (sentence_transformers, mock)
+  (sentence_transformers, ollama, mock)
 
 ## Beginner path
 
