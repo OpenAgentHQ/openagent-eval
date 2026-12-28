@@ -35,6 +35,7 @@ _LLM_PROVIDER_EXTRAS: dict[str, tuple[tuple[str, ...], str]] = {
 _RETRIEVER_EXTRAS: dict[str, tuple[tuple[str, ...], str]] = {
     "bm25": (("rank_bm25",), "bm25"),
     "elasticsearch": (("elasticsearch", "aiohttp"), "elasticsearch"),
+    "opensearch": (("opensearchpy", "aiohttp"), "opensearch"),
     "faiss": (("faiss",), "faiss"),
     "pgvector": (("psycopg", "pgvector"), "pgvector"),
     "pinecone": (("pinecone",), "pinecone"),

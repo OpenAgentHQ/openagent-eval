@@ -24,6 +24,7 @@ retrieval quality (context precision, recall, MRR, …). Every retriever returns
 | [FAISS](faiss.md) | `openagent-eval[faiss]` | ✅ | ❌ | ❌ |
 | [PGVector](pgvector.md) | `openagent-eval[pgvector]` | ✅ | ❌ | optional |
 | [Elasticsearch](elasticsearch.md) | `openagent-eval[elasticsearch]` | knn mode only | ❌ | optional |
+| [OpenSearch](opensearch.md) | `openagent-eval[opensearch]` | knn mode only | ❌ | optional |
 | [BM25](bm25.md) | `openagent-eval[bm25]` | ❌ | ❌ | ❌ |
 | [Memory](memory.md) | *(none — NumPy)* | ✅ | ❌ | ❌ |
 | [HTTP](http.md) | *(none — httpx)* | ❌ | ❌ | ❌ |
@@ -47,7 +48,7 @@ retriever:
 
 !!! warning "Embedder requirement"
     `memory`, `faiss`, `qdrant`, `pinecone`, and `pgvector` **require** an
-    `embedder`. `elasticsearch` requires one only in `mode: knn`. `weaviate`
+    `embedder`. `elasticsearch` and `opensearch` require one only in `mode: knn`. `weaviate`
     makes it optional (it can embed server-side). `chroma`, `bm25`, `http`, and
     `mock` do **not** need an embedder.
 
