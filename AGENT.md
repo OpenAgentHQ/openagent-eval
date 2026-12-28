@@ -102,9 +102,7 @@
 
 ## Package Release Rules
 
-Whenever releasing a new version of any package, ALWAYS follow the workflow in `Release_Guide.md`.
-
-Quick reference: See `Release.md` for the release checklist.
+Whenever releasing a new version of any package, ALWAYS follow the checklist in `Release.md`.
 
 Key rules:
 - Never skip tests.
