@@ -12,20 +12,23 @@ from openagent_eval.providers.retrievers._scoring import (
 
 
 class TestNormalizeDistance:
-    def test_cosine_divided_by_two(self):
-        assert normalize_distance(0.0, "cosine") == 0.0
+    def test_cosine_decreases_with_distance(self):
+        assert normalize_distance(0.0, "cosine") == 1.0
         assert normalize_distance(1.0, "cosine") == 0.5
-        assert normalize_distance(2.0, "cosine") == 1.0
+        assert normalize_distance(2.0, "cosine") == 0.0
+        assert normalize_distance(3.0, "cosine") == 0.0
 
-    def test_l2_clamped(self):
-        assert normalize_distance(0.0, "l2") == 0.0
-        assert normalize_distance(0.5, "l2") == 0.5
-        assert normalize_distance(5.0, "l2") == 1.0
+    def test_l2_decreases_with_distance(self):
+        assert normalize_distance(0.0, "l2") == 1.0
+        assert normalize_distance(0.5, "l2") == pytest.approx(2 / 3)
+        assert normalize_distance(5.0, "l2") == pytest.approx(1 / 6)
+        assert normalize_distance(-1.0, "l2") == 1.0
 
-    def test_ip_clamped(self):
-        assert normalize_distance(-1.0, "ip") == 0.0
-        assert normalize_distance(0.3, "ip") == 0.3
-        assert normalize_distance(2.0, "ip") == 1.0
+    def test_ip_converted_to_similarity(self):
+        assert normalize_distance(-1.0, "ip") == 1.0
+        assert normalize_distance(0.0, "ip") == 1.0
+        assert normalize_distance(0.3, "ip") == pytest.approx(0.7)
+        assert normalize_distance(2.0, "ip") == 0.0
 
     def test_similarity_passthrough(self):
         assert normalize_distance(0.7, "similarity") == 0.7
