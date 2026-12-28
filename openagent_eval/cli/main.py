@@ -9,7 +9,7 @@ from typing import Any
 import typer
 from rich.console import Console
 from rich.text import Text
-from typer.core import TyperGroup
+from typer.core import TyperCommand, TyperGroup
 
 from openagent_eval.cli.banner import create_mini_banner
 from openagent_eval.cli.commands.audit import audit_command
@@ -60,6 +60,15 @@ class VersionAwareGroup(TyperGroup):
                     args = [flag] + [arg for arg in args if arg != flag]
                     break
         return super().parse_args(ctx, args)
+
+
+class VerboseCommand(TyperCommand):
+    """Applies command-level verbosity only after CLI arguments have been parsed."""
+
+    def invoke(self, ctx: Any) -> Any:
+        if ctx.params.get("verbose"):
+            ctx.call_on_close(configure_logging(verbose=True))
+        return super().invoke(ctx)
 
 
 app = typer.Typer(
@@ -152,18 +161,18 @@ def _handle_error(error: OpenAgentEvalError) -> None:
 
 # Register commands with explicit names
 app.command(name="init")(init_command)
-app.command(name="run")(run_command)
+app.command(name="run", cls=VerboseCommand)(run_command)
 app.command(name="report")(report_command)
 app.command(name="compare")(compare_command)
 app.command(name="history")(history_command)
 app.command(name="list")(list_command)
-app.command(name="doctor")(doctor_command)
+app.command(name="doctor", cls=VerboseCommand)(doctor_command)
 app.command(name="validate")(validate_command)
 app.command(name="delete")(delete_command)
-app.command(name="diagnose")(diagnose_command)
-app.command(name="audit")(audit_command)
-app.command(name="synth")(synth_command)
-app.command(name="test")(test_command)
+app.command(name="diagnose", cls=VerboseCommand)(diagnose_command)
+app.command(name="audit", cls=VerboseCommand)(audit_command)
+app.command(name="synth", cls=VerboseCommand)(synth_command)
+app.command(name="test", cls=VerboseCommand)(test_command)
 app.add_typer(benchmark_app, name="benchmark")
 
 

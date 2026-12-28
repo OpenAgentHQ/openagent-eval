@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import io
 import logging
 import subprocess
 import sys
+from contextlib import redirect_stderr
 from typing import TYPE_CHECKING
 
 import pytest
+import typer
 from loguru import logger
 from typer.testing import CliRunner
 
+from openagent_eval.cli.commands import diagnose_command, doctor_command
 from openagent_eval.cli.main import app
 from openagent_eval.cli.utils.logs import configure_logging
 
@@ -31,6 +35,7 @@ def _restore_logging() -> Iterator[None]:
         (["doctor"], False),
         (["--verbose", "doctor"], True),
         (["doctor", "--verbose"], True),
+        (["--verbose", "doctor", "--verbose"], True),
     ],
 )
 def test_debug_messages_need_verbose(
@@ -84,3 +89,37 @@ def test_importing_the_sdk_leaves_logging_alone() -> None:
     )
 
     assert "still here" in result.stderr
+
+
+def test_direct_command_preserves_application_logging(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    package = logging.getLogger("openagent_eval")
+    output = io.StringIO()
+    handler = logging.StreamHandler(output)
+    monkeypatch.setattr(package, "handlers", [handler])
+    monkeypatch.setattr(package, "propagate", True)
+    level = package.level
+
+    with io.StringIO() as stream, redirect_stderr(stream):
+        doctor_command(verbose=True, check_api=False)
+
+    assert package.handlers == [handler]
+    assert package.level == level
+    assert package.propagate
+    package.warning("after doctor")
+    assert output.getvalue() == "after doctor\n"
+
+
+def test_invalid_arguments_in_another_app_preserve_logging() -> None:
+    other = typer.Typer()
+    other.command()(diagnose_command)
+    package = logging.getLogger("openagent_eval")
+    original = (package.level, package.handlers.copy(), package.propagate)
+
+    result = CliRunner().invoke(
+        other, ["report.json", "--verbose", "--threshold", "bad"]
+    )
+
+    assert result.exit_code == 2
+    assert (package.level, package.handlers, package.propagate) == original
