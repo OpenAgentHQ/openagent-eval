@@ -74,6 +74,7 @@ app = typer.Typer(
 
 @app.callback(invoke_without_command=True)
 def main(
+    ctx: typer.Context,
     version: bool = typer.Option(
         None,
         "--version",
@@ -114,7 +115,7 @@ def main(
         verbose=verbose,
     )
     set_context(cli_ctx)
-    configure_logging(verbose=verbose)
+    ctx.call_on_close(configure_logging(verbose=verbose))
 
     # Show banner when invoked without a subcommand (help display)
     try:
