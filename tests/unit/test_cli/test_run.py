@@ -108,7 +108,7 @@ def test_dataset_annotations_resolve_at_runtime(
     assert get_type_hints(helper)[annotation] == list[dict[str, Any]]
 
 
-@pytest.mark.parametrize("metrics", ["nope,alsonope", ","])
+@pytest.mark.parametrize("metrics", ["nope,alsonope", ",", "", " "])
 @pytest.mark.parametrize("extra", [[], ["--dry-run"]])
 @patch("openagent_eval.cli.commands.run.load_config_from_path")
 @patch("openagent_eval.cli.commands.run.load_dataset_for_run")

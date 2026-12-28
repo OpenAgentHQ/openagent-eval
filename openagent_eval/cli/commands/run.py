@@ -124,7 +124,7 @@ def run_command(
         _exit_with_error(e)
 
     # Override metrics if specified
-    if metrics:
+    if metrics is not None:
         _apply_metrics_override(config, metrics)
 
     # Dry-run mode
@@ -268,7 +268,8 @@ def _apply_metrics_override(config: Config, metrics_str: str) -> None:
     # Without this check the run would make (paid) LLM calls and score nothing.
     if known.isdisjoint(metric_list):
         err_console.print(
-            f"[red]Error:[/red] no known metric in --metrics: {escape(metrics_str)}"
+            f"[red]Error:[/red] no known metric in --metrics: "
+            f"{escape(metrics_str.strip() or '(empty)')}"
         )
         err_console.print(f"Valid metrics: {', '.join(sorted(known))}")
         raise typer.Exit(code=2)
