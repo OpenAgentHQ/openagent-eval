@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -143,6 +145,74 @@ class TestBLEU:
         result = self.metric.evaluate(answer="", ground_truth="Some text")
         assert result.score == 0.0
 
+    @pytest.mark.parametrize(
+        "error", [ConnectionError("offline"), ImportError("missing dependency")]
+    )
+    def test_fallback_when_evaluate_load_fails(self, monkeypatch, error):
+        """evaluate.load failure uses simple fallback, caches failure, warns once."""
+        calls = 0
+
+        def _fail(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            raise error
+
+        monkeypatch.setitem(sys.modules, "evaluate", SimpleNamespace(load=_fail))
+        with patch("openagent_eval.metrics.generation.bleu.logger.warning") as warning:
+            first = self.metric.evaluate(
+                answer="the cat sat",
+                ground_truth="the cat sat",
+            )
+            second = self.metric.evaluate(
+                answer="dogs run fast",
+                ground_truth="the cat sat",
+            )
+
+        assert first.score == pytest.approx(1.0)
+        assert second.score == 0.0
+        assert first.metadata["method"] == "simple_unigram"
+        assert second.metadata["method"] == "simple_unigram"
+        assert calls == 1
+        warning.assert_called_once()
+        assert type(error).__name__ in str(warning.call_args)
+
+    def test_compute_error_propagates(self, monkeypatch):
+        """Unexpected compute failures propagate instead of falling back."""
+
+        class _FakeMetric:
+            def compute(self, **kwargs):
+                raise RuntimeError("bad input")
+
+        fake = _FakeMetric()
+        monkeypatch.setitem(
+            sys.modules, "evaluate", SimpleNamespace(load=lambda name: fake)
+        )
+        with pytest.raises(RuntimeError, match="bad input"):
+            self.metric.evaluate(
+                answer="the cat sat",
+                ground_truth="the cat sat",
+            )
+        assert getattr(self.metric, "_hf_load_failed", False) is False
+
+    @pytest.mark.parametrize("score", [float("nan"), 1.5])
+    def test_invalid_hf_score_raises_validation_error(self, monkeypatch, score):
+        """Invalid HF scores propagate MetricResult validation errors."""
+
+        class _FakeMetric:
+            def compute(self, **kwargs):
+                return {"bleu": score}
+
+        fake = _FakeMetric()
+        monkeypatch.setitem(
+            sys.modules, "evaluate", SimpleNamespace(load=lambda name: fake)
+        )
+        with pytest.raises(ValueError, match="Score must be between 0.0 and 1.0"):
+            self.metric.evaluate(
+                answer="the cat sat",
+                ground_truth="the cat sat",
+            )
+        assert getattr(self.metric, "_hf_load_failed", False) is False
+
 
 class TestROUGE:
     """Tests for ROUGE metric."""
@@ -180,7 +250,9 @@ class TestROUGE:
         def _force_fallback(*args, **kwargs):
             raise ImportError("force fallback path")
 
-        monkeypatch.setattr(self.metric, "_evaluate_with_hf", _force_fallback)
+        monkeypatch.setitem(
+            sys.modules, "evaluate", SimpleNamespace(load=_force_fallback)
+        )
 
         partial = self.metric.evaluate(
             answer="cat",
@@ -194,6 +266,74 @@ class TestROUGE:
         assert partial.score == pytest.approx(1 / 3)
         assert full.score == 1.0
         assert partial.metadata["method"] == "simple_recall"
+
+    @pytest.mark.parametrize(
+        "error", [ConnectionError("offline"), ImportError("missing dependency")]
+    )
+    def test_fallback_when_evaluate_load_fails(self, monkeypatch, error):
+        """evaluate.load failure uses simple fallback, caches failure, warns once."""
+        calls = 0
+
+        def _fail(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            raise error
+
+        monkeypatch.setitem(sys.modules, "evaluate", SimpleNamespace(load=_fail))
+        with patch("openagent_eval.metrics.generation.rouge.logger.warning") as warning:
+            first = self.metric.evaluate(
+                answer="the cat sat",
+                ground_truth="the cat sat",
+            )
+            second = self.metric.evaluate(
+                answer="dogs run fast",
+                ground_truth="the cat sat",
+            )
+
+        assert first.score == pytest.approx(1.0)
+        assert second.score == 0.0
+        assert first.metadata["method"] == "simple_recall"
+        assert second.metadata["method"] == "simple_recall"
+        assert calls == 1
+        warning.assert_called_once()
+        assert type(error).__name__ in str(warning.call_args)
+
+    def test_compute_error_propagates(self, monkeypatch):
+        """Unexpected compute failures propagate instead of falling back."""
+
+        class _FakeMetric:
+            def compute(self, **kwargs):
+                raise RuntimeError("bad input")
+
+        fake = _FakeMetric()
+        monkeypatch.setitem(
+            sys.modules, "evaluate", SimpleNamespace(load=lambda name: fake)
+        )
+        with pytest.raises(RuntimeError, match="bad input"):
+            self.metric.evaluate(
+                answer="the cat sat",
+                ground_truth="the cat sat",
+            )
+        assert getattr(self.metric, "_hf_load_failed", False) is False
+
+    @pytest.mark.parametrize("score", [float("nan"), 1.5])
+    def test_invalid_hf_score_raises_validation_error(self, monkeypatch, score):
+        """Invalid HF scores propagate MetricResult validation errors."""
+
+        class _FakeMetric:
+            def compute(self, **kwargs):
+                return {"rouge1": score}
+
+        fake = _FakeMetric()
+        monkeypatch.setitem(
+            sys.modules, "evaluate", SimpleNamespace(load=lambda name: fake)
+        )
+        with pytest.raises(ValueError, match="Score must be between 0.0 and 1.0"):
+            self.metric.evaluate(
+                answer="the cat sat",
+                ground_truth="the cat sat",
+            )
+        assert getattr(self.metric, "_hf_load_failed", False) is False
 
 
 class TestSchemaConformance:
