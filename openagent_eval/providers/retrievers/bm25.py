@@ -17,7 +17,7 @@ from openagent_eval.exceptions.provider import (
 )
 from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document
-from openagent_eval.providers.retrievers._documents import load_documents
+from openagent_eval.providers.retrievers._documents import document_id, load_documents
 from openagent_eval.providers.retrievers._scoring import minmax_normalize
 
 
@@ -96,7 +96,7 @@ class BM25Retriever(Retriever):
                 Document(
                     content=d.get("content", ""),
                     metadata=d.get("metadata", {}) or {},
-                    id=d.get("id"),
+                    id=document_id(d),
                 )
                 for d in self._raw_docs
             ]
