@@ -8,8 +8,32 @@ keep and how to wrap them.
 
 from __future__ import annotations
 
+import ast
 import json
 import re
+from typing import Any
+
+# A dict whose first key is in single quotes, as Python prints it.
+_PYTHON_STYLE = re.compile(r"\{\s*'[^']*'\s*:")
+
+
+def _load(text: str) -> Any:
+    """Read a JSON value, or the same value written as a Python literal.
+
+    Raises:
+        ValueError: If the text is neither.
+    """
+    try:
+        return json.loads(text)
+    except ValueError:
+        if not _PYTHON_STYLE.search(text):
+            raise
+    try:
+        return ast.literal_eval(text.strip())
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        # Not valid Python either, for example because it mixes in JSON's
+        # true or null. This breaks on apostrophes, so it comes last.
+        return json.loads(text.replace("'", '"'))
 
 
 def parse_question_answer_response(raw_response: str) -> list[dict[str, str]]:
@@ -44,23 +68,17 @@ def parse_question_answer_response(raw_response: str) -> list[dict[str, str]]:
         lines = text.split("\n")
         text = "\n".join(lines[1:-1])
 
-    # Normalize Python-style single quotes to JSON double quotes,
-    # but only when text uses Python-style dict formatting (single-quoted keys),
-    # to avoid breaking apostrophes in valid JSON (e.g. "company's").
-    has_python_style = bool(re.search(r"\{\s*'[^']*'\s*:", text))
-    if has_python_style:
-        text = text.replace("'", '"')
-
     # Strategy 0: Try parsing as a single JSON object (non-array response)
     try:
-        data = json.loads(text)
-        if isinstance(data, dict):
-            parsed.append(
+        data = _load(text)
+        # A wrapper such as {"questions": [...]} is left to the next strategy.
+        if isinstance(data, dict) and "question" in data:
+            return [
                 {
                     "question": data.get("question", ""),
                     "answer": data.get("answer", ""),
                 }
-            )
+            ]
     except (json.JSONDecodeError, ValueError):
         pass
 
@@ -77,7 +95,7 @@ def parse_question_answer_response(raw_response: str) -> list[dict[str, str]]:
         array_text = re.sub(r",\s*([}\]])", r"\1", array_text)
         array_text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", "", array_text)
 
-        data = json.loads(array_text)
+        data = _load(array_text)
 
         if isinstance(data, list):
             for item in data:
@@ -104,7 +122,7 @@ def parse_question_answer_response(raw_response: str) -> list[dict[str, str]]:
                 obj_str = re.sub(r",\s*([}\]])", r"\1", obj_str)
                 obj_str = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", "", obj_str)
 
-                item = json.loads(obj_str)
+                item = _load(obj_str)
                 if isinstance(item, dict):
                     parsed.append(
                         {
@@ -119,6 +137,10 @@ def parse_question_answer_response(raw_response: str) -> list[dict[str, str]]:
             return parsed
     except Exception:
         pass
+
+    # The patterns below look for double quotes only.
+    if _PYTHON_STYLE.search(text):
+        text = text.replace("'", '"')
 
     # Strategy 3: Extract question-answer pairs using regex
     qa_pattern = re.compile(
