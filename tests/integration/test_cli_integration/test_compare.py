@@ -6,6 +6,7 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
+from rich.text import Text
 
 from openagent_eval.cli.main import app
 from openagent_eval.config.models import (
@@ -190,11 +191,12 @@ def test_compare_text_and_json_agree_on_truncated_export(
     )
 
     assert text.exit_code == 0, text.output
-    assert "0.5000" in text.output
-    assert "0.7000" in text.output
-    assert ">> WINNER: trunc_b" in text.output
-    assert "Baseline results:   2" in text.output
-    assert "Experiment results: 2" in text.output
+    plain = Text.from_ansi(text.output).plain
+    assert "0.5000" in plain
+    assert "0.7000" in plain
+    assert ">> WINNER: trunc_b" in plain
+    assert "Baseline results:   2" in plain
+    assert "Experiment results: 2" in plain
     assert json_result.exit_code == 0, json_result.output
     payload = json.loads(json_result.stdout)
     assert payload["experiment_a"]["metrics"]["f1"] == 0.5
@@ -225,10 +227,29 @@ def test_compare_metrics_filter_applies_to_truncated_summary(
         ],
     )
 
+    json_result = runner.invoke(
+        app,
+        [
+            "--json",
+            "compare",
+            "filter_trunc_a",
+            "filter_trunc_b",
+            "--metrics",
+            "f1",
+            "-d",
+            str(reports_dir),
+        ],
+    )
+
     assert result.exit_code == 0, result.output
-    assert "0.5000" in result.output
-    assert "0.7000" in result.output
-    assert "latency" not in result.output
+    plain = Text.from_ansi(result.output).plain
+    assert "0.5000" in plain
+    assert "0.7000" in plain
+    assert "latency" not in plain
+    assert json_result.exit_code == 0, json_result.output
+    payload = json.loads(json_result.stdout)
+    assert payload["experiment_a"]["metrics"] == {"f1": 0.5}
+    assert payload["experiment_b"]["metrics"] == {"f1": 0.7}
 
 
 def test_compare_json_falls_back_to_item_averages(
@@ -288,9 +309,10 @@ def test_compare_legacy_top_level_metrics_agree(
     )
 
     assert text.exit_code == 0, text.output
-    assert "0.2000" in text.output
-    assert "0.8000" in text.output
-    assert ">> WINNER: legacy_b" in text.output
+    plain = Text.from_ansi(text.output).plain
+    assert "0.2000" in plain
+    assert "0.8000" in plain
+    assert ">> WINNER: legacy_b" in plain
     assert json_result.exit_code == 0, json_result.output
     payload = json.loads(json_result.stdout)
     assert payload["experiment_a"]["metrics"]["f1"] == 0.2

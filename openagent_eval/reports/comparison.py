@@ -53,9 +53,7 @@ def _stored_metric_averages(summary: object) -> dict[str, float] | None:
         return None
     for key in ("metrics_summary", "metrics"):
         if key in summary:
-            return (
-                _numeric_metrics(summary[key]) if isinstance(summary[key], dict) else {}
-            )
+            return _numeric_metrics(summary[key])
     return None
 
 

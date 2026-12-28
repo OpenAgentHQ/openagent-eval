@@ -471,3 +471,57 @@ def test_non_finite_and_overflowing_summary_metrics_are_skipped() -> None:
     assert "nan" not in text
     assert "inf" not in text
     assert "huge" not in text
+
+
+@pytest.mark.parametrize("total_items", [-1, True, "2", None])
+def test_invalid_total_items_falls_back_to_result_count(total_items: Any) -> None:
+    result = PipelineResult(
+        results=[EvaluationResult(question="Q", answer="A", metrics={"f1": 0.5})],
+        summary={"metrics_summary": {"f1": 0.5}, "total_items": total_items},
+    )
+
+    text = ComparisonReport().generate(
+        ExperimentComparison("old", "new", result, result)
+    )
+    ranked = ComparisonReport().rank(MultiExperimentComparison(["old"], [result]))
+
+    assert "Baseline results:   1" in text
+    assert ranked[0].items == 1
+
+
+def test_bool_metric_scores_are_skipped() -> None:
+    result = PipelineResult(
+        results=[EvaluationResult(question="Q", answer="A", metrics={"f1": 0.5})],
+        summary={
+            "metrics_summary": {"ok": 0.5, "flag_true": True, "flag_false": False}
+        },
+    )
+
+    text = ComparisonReport().generate(
+        ExperimentComparison("old", "new", result, result)
+    )
+
+    assert "ok" in text
+    assert "0.5000" in text
+    assert "flag_true" not in text
+    assert "flag_false" not in text
+
+
+def test_summary_metrics_key_used_when_metrics_summary_absent() -> None:
+    baseline = PipelineResult(
+        results=[EvaluationResult(question="Q", answer="A", metrics={"f1": 0.1})],
+        summary={"metrics": {"f1": 0.4}, "total_items": 3},
+    )
+    experiment = PipelineResult(
+        results=[EvaluationResult(question="Q", answer="A", metrics={"f1": 0.1})],
+        summary={"metrics": {"f1": 0.9}, "total_items": 3},
+    )
+
+    text = ComparisonReport().generate(
+        ExperimentComparison("old", "new", baseline, experiment)
+    )
+
+    assert "0.4000" in text
+    assert "0.9000" in text
+    assert ">> WINNER: new" in text
+    assert "Baseline results:   3" in text
