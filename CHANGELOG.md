@@ -4,12 +4,15 @@ All notable changes to OpenAgent Eval will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+Changes for the next release are listed in [`changelog.d/`](https://github.com/OpenAgentHQ/openagent-eval/tree/main/changelog.d).
+
 ---
 
 ## [Unreleased]
 
 ### Changed
 
+- Pull request checks finish sooner: lint, tests and the package build run in parallel, coverage is measured once, and the Docker image is built once and only when its inputs change. (#590) (@himanshu231204)
 - Add the Bityodha Developers Discord invite to the README for community discussions and collaboration. (@himanshu231204)
 
 ### Fixed
@@ -22,9 +25,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Preserve literal brackets and line breaks when redirecting Markdown and HTML reports, without the terminal header or footer. (@Pybsama)
 - Replace the invalid Discord invite on the documentation site with the working one. (@himanshu231204)
 - Fix provider class names (`LLMProvider`, `Retriever`) in `docs/contributing.md` and replace `Evaluator` with `Engine` in `docs/04_architecture.md`. (@sweetytweety2406-wq)
+- Fix `uvx` command in `docs/installation.md` to use `uvx --from openagent-eval oaeval`. (#521) (@sweetytweety2406-wq)
+
 
 
 ---
+
+<!-- towncrier release notes start -->
 
 ## [1.1.1] - 2026-12-25
 
