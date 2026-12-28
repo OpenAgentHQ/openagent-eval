@@ -25,7 +25,7 @@ Changes for the next release are listed in [`changelog.d/`](https://github.com/O
 - Remove literal `$PINECONE_API_KEY` from the Pinecone example in `docs/12_retrievers.md` and note that `PINECONE_API_KEY` should be exported instead. (#526) (@Song-d-s)
 - Normalize Chroma relevance scores so the closest match gets the highest score: `normalize_distance` now converts cosine, L2 and inner-product distances into similarities. (@srimon12)
 - Preserve literal brackets and line breaks when redirecting Markdown and HTML reports, without the terminal header or footer. (@Pybsama)
-- `get_retriever` no longer builds or injects an unused embedder, so Chroma works when `retriever.embedder` is configured. (#582) (@srimon12)
+- `oaeval run --metrics` exits with code 2 and lists the valid metrics when none of the given names is known. It used to run the whole evaluation, including paid LLM calls, and score nothing. (#512) (@PatrikPavlin)
 - Replace the invalid Discord invite on the documentation site with the working one. (@himanshu231204)
 - Fix provider class names (`LLMProvider`, `Retriever`) in `docs/contributing.md` and replace `Evaluator` with `Engine` in `docs/04_architecture.md`. (@sweetytweety2406-wq)
 - Fix `uvx` command in `docs/installation.md` to use `uvx --from openagent-eval oaeval`. (#521) (@sweetytweety2406-wq)
