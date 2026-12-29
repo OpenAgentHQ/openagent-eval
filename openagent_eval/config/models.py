@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 
 class OutputFormat(StrEnum):
@@ -19,6 +19,9 @@ class OutputFormat(StrEnum):
 
 class LLMConfig(BaseModel):
     """LLM provider configuration."""
+
+    # Errors would otherwise quote the input, which can contain an API key.
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     provider: str = Field(
         ..., description="LLM provider name (e.g., openai, gemini, anthropic)"
@@ -49,6 +52,8 @@ class LLMConfig(BaseModel):
 class RetrieverConfig(BaseModel):
     """Retriever configuration."""
 
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     provider: str = Field(..., description="Retriever provider name (e.g., chroma)")
     settings: dict[str, Any] = Field(
         default_factory=dict, description="Provider-specific settings"
@@ -73,6 +78,8 @@ class EmbedderConfig(BaseModel):
             model: all-MiniLM-L6-v2
         ```
     """
+
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     provider: str = Field(
         ..., description="Embedder provider name (e.g., sentence_transformers)"
@@ -130,7 +137,7 @@ class VariantConfig(BaseModel):
     other key must be a ``Config`` field.
     """
 
-    model_config = {"extra": "allow"}
+    model_config = ConfigDict(extra="allow", hide_input_in_errors=True)
 
     name: str = Field(
         ...,
@@ -337,6 +344,7 @@ class Config(BaseModel):
     )
 
     model_config = {
+        "hide_input_in_errors": True,
         "validate_assignment": True,
     }
 
