@@ -21,6 +21,7 @@ from openagent_eval.cli.commands.doctor import doctor_command
 from openagent_eval.cli.commands.history import history_command
 from openagent_eval.cli.commands.init import init_command
 from openagent_eval.cli.commands.list_evaluations import list_command
+from openagent_eval.cli.commands.mcp import mcp_command
 from openagent_eval.cli.commands.report import report_command
 from openagent_eval.cli.commands.run import run_command
 from openagent_eval.cli.commands.synth import synth_command
@@ -173,6 +174,7 @@ app.command(name="diagnose", cls=VerboseCommand)(diagnose_command)
 app.command(name="audit", cls=VerboseCommand)(audit_command)
 app.command(name="synth", cls=VerboseCommand)(synth_command)
 app.command(name="test", cls=VerboseCommand)(test_command)
+app.command(name="mcp")(mcp_command)
 app.add_typer(benchmark_app, name="benchmark")
 
 
@@ -226,7 +228,7 @@ _oaeval_completion() {
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
-    commands="init run report compare list doctor validate delete diagnose audit synth test completion"
+    commands="init run report compare list doctor validate delete diagnose audit synth test mcp completion"
 
     if [[ ${cur} == -* ]]; then
         COMPREPLY=( $(compgen -W "--help --version --quiet --json --no-color --verbose" -- ${cur}) )
@@ -296,6 +298,7 @@ _oaeval() {
         'diagnose:Diagnose evaluation failures and attribute blame'
         'audit:Audit corpus health'
         'test:Run evaluation as CI/CD test with threshold gating'
+        'mcp:Start the local MCP server'
         'completion:Generate shell completion script'
     )
 
@@ -442,6 +445,7 @@ complete -c oaeval -n __oaeval_no_subcommand -a delete -d 'Delete evaluation rep
 complete -c oaeval -n __oaeval_no_subcommand -a diagnose -d 'Diagnose evaluation failures and attribute blame'
 complete -c oaeval -n __oaeval_no_subcommand -a audit -d 'Audit corpus health'
 complete -c oaeval -n __oaeval_no_subcommand -a test -d 'Run evaluation as CI/CD test with threshold gating'
+complete -c oaeval -n __oaeval_no_subcommand -a mcp -d 'Start the local MCP server'
 complete -c oaeval -n __oaeval_no_subcommand -a completion -d 'Generate shell completion script'
 
 # run command options

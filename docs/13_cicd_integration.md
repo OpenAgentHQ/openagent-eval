@@ -400,11 +400,23 @@ workflows:
 
 ### 1. Start with Soft Gates
 
-Initially, use warnings instead of failures to avoid blocking your pipeline:
+`--no-fail-on-error` applies to evaluation errors. If a required threshold
+is missed, `oaeval test` still exits with code 1.
 
-```bash
-oaeval test config.yaml -t faithfulness:gte:0.8 --no-fail-on-error
+To report a missed threshold without failing a GitHub Actions job, add
+`continue-on-error: true` to the evaluation step. This example replaces
+the last step of the retrieval workflow from the quick start.
+
+```yaml
+- name: Report retrieval hit rate
+  continue-on-error: true
+  env:
+    EVAL_CONFIG: ${{ vars.OAEVAL_CONFIG || format('{0}/retrieval-eval.yaml', runner.temp) }}
+  run: oaeval test "$EVAL_CONFIG" -t hit_rate:gte:1
 ```
+
+This applies to any failure in that step, including configuration errors.
+Remove `continue-on-error` when the threshold should block the job.
 
 ### 2. Set Realistic Thresholds
 
