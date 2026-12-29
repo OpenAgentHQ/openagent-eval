@@ -18,30 +18,20 @@ table, so a run only has to embed the questions.
 ## Step 1 — Install
 
 ```bash
-pip install "openagent-eval[lancedb]"
+pip install "openagent-eval[lancedb]" sentence-transformers
 ```
 
-## Step 2 — Configure
+`sentence-transformers` is for the embedder in the examples below.
 
-```yaml title="config.yaml"
-retriever:
-  provider: lancedb
-  settings:
-    uri: ./data/lancedb
-    table: docs
-    # metric: cosine          # cosine | l2 | dot
-    # content_column: content
-    # vector_column: vector
-    # id_column: id
-  embedder:
-    provider: sentence_transformers
-    model: all-MiniLM-L6-v2
-```
+## Step 2 — Create a table and a dataset
 
-No table yet? This script creates one:
+Skip the table if you already have one. This script creates a small table, and a
+dataset with one question about it:
 
 ```python title="build_table.py"
 import asyncio
+import json
+from pathlib import Path
 
 import lancedb
 
@@ -50,6 +40,13 @@ from openagent_eval.providers.embedders.sentence_transformers import (
 )
 
 texts = ["Paris is the capital of France.", "The Nile is a river in Africa."]
+questions = [
+    {
+        "question": "What is the capital of France?",
+        "ground_truth": "Paris",
+        "ground_truth_contexts": [texts[0]],
+    }
+]
 
 
 async def main() -> None:
@@ -62,12 +59,49 @@ async def main() -> None:
             for i, (text, vector) in enumerate(zip(texts, vectors, strict=True))
         ],
     )
+    Path("data/questions.json").write_text(json.dumps(questions), encoding="utf-8")
 
 
 asyncio.run(main())
 ```
 
-## Step 3 — Run
+```bash
+python build_table.py
+```
+
+## Step 3 — Configure
+
+The `mock` LLM needs no API key. Swap it for a real one to score the answers too.
+
+```yaml title="config.yaml"
+dataset:
+  path: data/questions.json
+
+llm:
+  provider: mock
+  model: mock
+
+retriever:
+  provider: lancedb
+  settings:
+    uri: ./data/lancedb
+    table: docs
+    # metric: cosine          # cosine | l2 | dot
+    # content_column: content
+    # vector_column: vector
+    # id_column: id
+  embedder:
+    provider: sentence_transformers
+    model: all-MiniLM-L6-v2
+
+metrics:
+  retrieval:
+    - context_precision
+    - context_recall
+    - mrr
+```
+
+## Step 4 — Run
 
 ```bash
 oaeval run config.yaml
@@ -75,11 +109,14 @@ oaeval run config.yaml
 
 ## Python SDK example
 
+This uses the table and dataset from step 2.
+
 ```python title="eval_lancedb.py"
 import asyncio
 
 from openagent_eval.config.models import Config, EmbedderConfig, RetrieverConfig
 from openagent_eval.core.engine import Engine
+from openagent_eval.datasets.factory import load_dataset
 
 config = Config(
     dataset={"path": "data/questions.json"},
@@ -94,9 +131,17 @@ config = Config(
     metrics={"retrieval": ["context_precision", "context_recall", "mrr"]},
 )
 
-engine = Engine(config)
-report = asyncio.run(engine.run(dataset))
-print(report.summary["metrics_summary"])
+
+async def main() -> None:
+    engine = Engine(config)
+    try:
+        report = await engine.run(load_dataset(config.dataset))
+    finally:
+        engine.shutdown()
+    print(report.summary["metrics_summary"])
+
+
+asyncio.run(main())
 ```
 
 ## All configuration options
