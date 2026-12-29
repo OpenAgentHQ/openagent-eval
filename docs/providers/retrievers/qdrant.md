@@ -31,7 +31,7 @@ retriever:
     collection_name: my_docs
     url: http://localhost:6333
     # api_key: <your-qdrant-key>     # for Qdrant Cloud
-    distance: Cosine                  # Cosine | Euclid | Dot
+    distance: Cosine                  # Cosine | Euclid | Dot | Manhattan
   embedder:
     provider: sentence_transformers
     model: all-MiniLM-L6-v2
@@ -82,7 +82,7 @@ print(report.summary["metrics_summary"])
 | `url` | `str \| null` | `null` | Qdrant URL; `null` connects to `http://localhost:6333`. |
 | `api_key` | `str \| null` | `null` | For Qdrant Cloud. |
 | `prefer_grpc` | `bool` | `False` | Use gRPC transport. |
-| `distance` | `str` | `Cosine` | `Cosine`, `Euclid`, or `Dot`. |
+| `distance` | `str` | `Cosine` | Match the collection metric. `Euclid` and `Manhattan` use `1 / (1 + distance)`. `Cosine` and `Dot` scores are clamped to `[0, 1]`. |
 
 ## Troubleshooting
 

@@ -17,6 +17,7 @@ from openagent_eval.exceptions.provider import (
 from openagent_eval.providers._api_keys import clean_api_key
 from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document
+from openagent_eval.providers.retrievers._scoring import normalize_distance
 
 if TYPE_CHECKING:
     from openagent_eval.providers.embedders.base import Embedder
@@ -53,7 +54,7 @@ class QdrantRetriever(Retriever):
             url: Qdrant URL (omit to connect to ``http://localhost:6333``).
             api_key: API key for Qdrant Cloud.
             prefer_grpc: Use gRPC transport.
-            distance: Distance metric for collection creation (Cosine/Euclid/Dot).
+            distance: Metric of the existing collection (Cosine/Dot/Euclid/Manhattan).
         """
         if embedder is None:
             raise ProviderConnectionError(
@@ -110,6 +111,11 @@ class QdrantRetriever(Retriever):
                 original_error=exc,
             ) from exc
 
+        # Euclid and Manhattan are unbounded distances. Qdrant already returns
+        # a higher-is-better similarity for Cosine and Dot.
+        space = (
+            "l2" if self._distance.lower() in ("euclid", "manhattan") else "similarity"
+        )
         documents: list[Document] = []
         for hit in hits:
             payload = hit.payload or {}
@@ -117,7 +123,7 @@ class QdrantRetriever(Retriever):
                 Document(
                     content=str(payload.get("content", "")),
                     metadata={k: v for k, v in payload.items() if k != "content"},
-                    score=max(0.0, min(1.0, float(hit.score))),
+                    score=normalize_distance(float(hit.score), space=space),
                     id=str(hit.id),
                 )
             )

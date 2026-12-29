@@ -14,14 +14,18 @@ from openagent_eval.providers.embedders.mock import MockEmbedder  # noqa: E402
 from openagent_eval.providers.retrievers.qdrant import QdrantRetriever  # noqa: E402
 
 
-@pytest.fixture
-def retriever() -> QdrantRetriever:
+@pytest.fixture(
+    params=[Distance.COSINE, Distance.DOT, Distance.EUCLID, Distance.MANHATTAN]
+)
+def retriever(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> QdrantRetriever:
+    distance: Distance = request.param
     embedder = MockEmbedder(dimension=8)
-    retriever = QdrantRetriever(collection_name="docs", embedder=embedder)
     client = qdrant_client.QdrantClient(location=":memory:")
     client.create_collection(
         collection_name="docs",
-        vectors_config=VectorParams(size=8, distance=Distance.COSINE),
+        vectors_config=VectorParams(size=8, distance=distance),
     )
     texts = ["Paris is the capital of France.", "The Nile is a river."]
     vectors = asyncio.run(embedder.embed(texts))
@@ -32,8 +36,10 @@ def retriever() -> QdrantRetriever:
             for i, (text, vector) in enumerate(zip(texts, vectors, strict=True))
         ],
     )
-    retriever._client = client
-    return retriever
+    monkeypatch.setattr(qdrant_client, "QdrantClient", lambda **kwargs: client)
+    return QdrantRetriever(
+        collection_name="docs", embedder=embedder, distance=distance.value
+    )
 
 
 def test_retrieve_returns_documents_with_payload(retriever: QdrantRetriever) -> None:
@@ -42,6 +48,8 @@ def test_retrieve_returns_documents_with_payload(retriever: QdrantRetriever) -> 
     assert docs[0].content == "Paris is the capital of France."
     assert docs[0].metadata == {"source": 0}
     assert docs[0].id == "0"
+    assert docs[0].score == pytest.approx(1.0)
+    assert docs[0].score > docs[1].score
     assert all(0.0 <= doc.score <= 1.0 for doc in docs)
 
 
