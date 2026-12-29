@@ -106,6 +106,33 @@ class TestStalenessDetector:
         assert report.issues[0].document_ids == ["stale.txt"]
 
     @pytest.mark.asyncio
+    async def test_boolean_timestamps_are_ignored_but_numeric_timestamps_are_used(
+        self, detector
+    ):
+        """Test that booleans are ignored without rejecting valid numeric timestamps."""
+        documents = [
+            CorpusDocument(
+                doc_id="true.txt",
+                content="Boolean timestamp.",
+                metadata={"updated_at": True},
+            ),
+            CorpusDocument(
+                doc_id="false.txt",
+                content="Boolean timestamp.",
+                metadata={"updated_at": False},
+            ),
+            CorpusDocument(
+                doc_id="numeric.txt",
+                content="Valid numeric timestamp.",
+                metadata={"updated_at": datetime(2020, 1, 15, tzinfo=UTC).timestamp()},
+            ),
+        ]
+
+        report = await detector.analyze(documents)
+
+        assert [issue.document_ids for issue in report.issues] == [["numeric.txt"]]
+
+    @pytest.mark.asyncio
     async def test_health_score_decreases_with_staleness(
         self, detector, recent_doc, stale_doc
     ):
