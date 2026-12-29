@@ -42,6 +42,8 @@ Everyone else with a commit on `main`, loaded from GitHub and sorted by number o
   <p class="oae-people__status">See the <a href="https://github.com/OpenAgentHQ/openagent-eval/graphs/contributors">full list of contributors on GitHub</a>.</p>
 </div>
 
+Thanks also to [@dantebo3010](https://github.com/dantebo3010) and **Muhamed Fazal PS**, whose commits GitHub doesn't link to an account in this list.
+
 ## Join them
 
 Read the [contributing guide](contributing.md), then pick an [open issue](https://github.com/OpenAgentHQ/openagent-eval/issues). Your photo appears here after your first pull request is merged.
