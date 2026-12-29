@@ -170,3 +170,25 @@ def test_reports_dir_comes_from_the_config(project: Path) -> None:
 
     (project / "config.yaml").write_text("not: valid", encoding="utf-8")
     assert default_reports_dir(project) == project / "reports"
+
+
+async def test_unreadable_report_does_not_hide_the_others(project: Path) -> None:
+    save(project, "ok", 1.0, day=2)
+    text = '{"created_at": "2026-12-01T00:00:00+00:00", "summary": [1], "results": []}'
+    (project / "reports" / "broken.json").write_text(text, encoding="utf-8")
+    async with Client(create_server(make_settings(project))) as client:
+        listed = (await call(client, "list_reports"))["result"]
+        with pytest.raises(ToolError, match="isn't a readable evaluation report"):
+            await client.call_tool("get_report", {"report_id": "broken"})
+
+    assert [entry["report_id"] for entry in listed] == ["ok", "broken"]
+    assert listed[0]["measurement_problems"] == []
+    assert "isn't a readable" in listed[1]["measurement_problems"][0]
+
+
+async def test_report_with_nan_can_be_listed(project: Path) -> None:
+    save(project, "nan", float("nan"), day=1)
+    async with Client(create_server(make_settings(project))) as client:
+        listed = (await call(client, "list_reports"))["result"]
+
+    assert listed[0]["metrics"] == {}

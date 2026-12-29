@@ -32,6 +32,7 @@ from openagent_eval.mcp.models import (
     ServerSettings,
 )
 from openagent_eval.mcp.runs import RunManager
+from openagent_eval.mcp.saved import clean
 from openagent_eval.reports.lookup import resolve_saved_id
 from openagent_eval.reports.manager import ReportManager
 
@@ -236,14 +237,21 @@ class EvalTools:
         if not isinstance(report, dict):
             raise MCPRequestError(f"{found} isn't an evaluation report")
         # The file name is the ID that finds this report again.
-        return {**report, "report_id": found}
+        return {**clean(report), "report_id": found}
 
     def _list(self, limit: int) -> list[ReportOverview]:
         folder = self._settings.reports_dir
         if not folder.is_dir():
             return []
         saved = self._manager.list_reports(folder)[:limit]
-        return [results.overview(self._load(entry["report_id"])) for entry in saved]
+        return [self._describe(**entry) for entry in saved]
+
+    def _describe(self, report_id: str, created_at: str) -> ReportOverview:
+        try:
+            return results.overview(self._load(report_id))
+        except MCPRequestError as e:
+            # One bad file shouldn't hide the other reports.
+            return results.unreadable(report_id, created_at, e.message)
 
 
 def create_server(settings: ServerSettings, runs: RunManager | None = None) -> FastMCP:

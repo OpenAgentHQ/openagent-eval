@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
-from typing import Any
+from collections import Counter, defaultdict
+from typing import TYPE_CHECKING, Any
 
 from openagent_eval.diagnosis.analyzer import DiagnosisAnalyzer
 from openagent_eval.exceptions.mcp import MCPRequestError
@@ -17,12 +17,16 @@ from openagent_eval.mcp.models import (
     ReportDetails,
     ReportOverview,
 )
+from openagent_eval.mcp.saved import sendable_text
 from openagent_eval.utils.metric_direction import (
     average_quality,
     lower_is_better_metrics,
     quality,
 )
 from openagent_eval.utils.summary import describe_measurement_failures
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 MAX_TEXT = 500
 MAX_CONTEXTS = 5
@@ -31,6 +35,9 @@ _SAME = 0.001
 
 Report = dict[str, Any]
 Item = dict[str, Any]
+Pair = tuple[Item, Item]
+# A metric's score in the baseline and the candidate run.
+Scores = dict[str, tuple[float, float]]
 
 
 def overview(report: Report) -> ReportOverview:
@@ -53,10 +60,26 @@ def overview(report: Report) -> ReportOverview:
         model=llm.get("model"),
         items=total,
         failed_items=len(report.get("errors") or []),
-        metrics=summary.get("metrics_summary") or {},
+        metrics=_numbers(summary.get("metrics_summary")),
         lower_is_better=sorted(lower_is_better_metrics(summary)),
         skipped_metrics=summary.get("skipped_metrics") or {},
-        measurement_problems=problems,
+        measurement_problems=[_cut(problem)[0] for problem in problems],
+    )
+
+
+def unreadable(report_id: str, created_at: str, reason: str) -> ReportOverview:
+    """Describe a report file that can't be used, so a list can still show it."""
+    return ReportOverview(
+        report_id=sendable_text(report_id),
+        created_at=sendable_text(created_at),
+        provider=None,
+        model=None,
+        items=0,
+        failed_items=0,
+        metrics={},
+        lower_is_better=[],
+        skipped_metrics={},
+        measurement_problems=[_cut(reason)[0]],
     )
 
 
@@ -97,39 +120,32 @@ def details(report: Report, worst: int, metric: str | None = None) -> ReportDeta
 
 
 def compare(baseline: Report, candidate: Report) -> Comparison:
-    """Compare two runs on the items and metrics both of them scored."""
-    before, after = _by_question(baseline), _by_question(candidate)
-    shared = [key for key in before if key in after]
+    """Compare two runs on the scores that both of them really measured."""
     base, cand = overview(baseline), overview(candidate)
     lower = set(base.lower_is_better) | set(cand.lower_is_better)
+    pairs, notes = _pair_items(_items(baseline), _items(candidate))
+    left_out: Counter[str] = Counter()
+    scores = []
+    for pair in pairs:
+        shared, reasons = _comparable(*pair)
+        scores.append(shared)
+        left_out.update(reasons)
+    notes += [f"{reason} on {count} item(s)" for reason, count in left_out.items()]
+    if missing := _never_shared(baseline, candidate, pairs):
+        notes.append(f"Not scored by both runs on any item: {', '.join(missing)}")
 
-    changes = _metric_changes([(before[k], after[k]) for k in shared], lower)
     ignored = _call_metrics(baseline) | _call_metrics(candidate)
-    names = {change.name for change in changes} - ignored
-    moved: list[tuple[float, ItemChange]] = []
-    for key in shared:
-        old, new = _metrics(before[key]), _metrics(after[key])
-        both = names & old.keys() & new.keys()
-        was = average_quality({n: old[n] for n in both}, lower)
-        now = average_quality({n: new[n] for n in both}, lower)
-        if was is not None and now is not None and abs(now - was) > _SAME:
-            text, _ = _cut(key[0])
-            moved.append(
-                (now - was, ItemChange(question=text, baseline=old, candidate=new))
-            )
-    moved.sort(key=lambda entry: entry[0])
-    regressed = [change for delta, change in moved if delta < 0]
-    improved = [change for delta, change in reversed(moved) if delta > 0]
-
+    questions = [_cut(old.get("question"))[0] for old, _ in pairs]
+    improved, regressed = _changed_items(questions, scores, ignored, lower)
     return Comparison(
         baseline=base,
         candidate=cand,
-        metrics=changes,
+        metrics=_metric_changes(scores, lower),
         improved_count=len(improved),
         regressed_count=len(regressed),
         improved=improved[:MAX_CHANGED_ITEMS],
         regressed=regressed[:MAX_CHANGED_ITEMS],
-        not_compared=_not_compared(before, after, {c.name for c in changes}),
+        not_compared=[_cut(note)[0] for note in notes],
     )
 
 
@@ -177,9 +193,13 @@ def _items(report: Report) -> list[Item]:
 
 
 def _metrics(item: Item) -> dict[str, float]:
+    return _numbers(item.get("metrics"))
+
+
+def _numbers(values: dict[str, Any] | None) -> dict[str, float]:
     return {
         name: float(value)
-        for name, value in (item.get("metrics") or {}).items()
+        for name, value in (values or {}).items()
         if isinstance(value, (int, float)) and not isinstance(value, bool)
     }
 
@@ -241,25 +261,118 @@ def _detail(item: Item) -> ItemDetail:
     )
 
 
-def _by_question(report: Report) -> dict[tuple[str, int], Item]:
-    """Index items by question, numbering repeats so each one keeps its match."""
-    seen: dict[str, int] = defaultdict(int)
-    indexed: dict[tuple[str, int], Item] = {}
-    for item in _items(report):
-        question = str(item.get("question") or "")
-        indexed[question, seen[question]] = item
-        seen[question] += 1
-    return indexed
+def _pair_items(before: list[Item], after: list[Item]) -> tuple[list[Pair], list[str]]:
+    """Match the items of two runs, and describe those that don't match.
+
+    Items match if their question and ground truth are the same. What is left
+    is matched by question alone, in case the ground truth was corrected.
+    """
+    same, before, after = _match(before, after, _question_and_truth)
+    relabelled, before, after = _match(before, after, _question)
+    notes = [
+        f"{len(only)} item(s) are only in the {label} run"
+        for label, only in (("baseline", before), ("candidate", after))
+        if only
+    ]
+    if relabelled:
+        notes.append(
+            f"{len(relabelled)} item(s) have a different ground truth in the two "
+            "runs, so their scores can change even if the answers didn't"
+        )
+    return same + relabelled, notes
 
 
-def _metric_changes(
-    pairs: list[tuple[Item, Item]], lower: set[str]
-) -> list[MetricChange]:
+def _question(item: Item) -> str:
+    return str(item.get("question") or "")
+
+
+def _question_and_truth(item: Item) -> str:
+    return repr((_question(item), item.get("ground_truth")))
+
+
+def _match(
+    before: list[Item], after: list[Item], key: Callable[[Item], str]
+) -> tuple[list[Pair], list[Item], list[Item]]:
+    """Pair items with the same key, in order. Also returns those left over."""
+    waiting: dict[str, list[Item]] = defaultdict(list)
+    for item in reversed(after):
+        waiting[key(item)].append(item)
+    pairs, unmatched = [], []
+    for item in before:
+        candidates = waiting[key(item)]
+        if candidates:
+            pairs.append((item, candidates.pop()))
+        else:
+            unmatched.append(item)
+    paired = {id(item) for _, item in pairs}
+    return pairs, unmatched, [item for item in after if id(item) not in paired]
+
+
+def _comparable(before: Item, after: Item) -> tuple[Scores, list[str]]:
+    """The scores both runs measured in the same way, and why others aren't."""
+    old, new = before.get("metadata") or {}, after.get("metadata") or {}
+    sides = (("baseline", old, new), ("candidate", new, old))
+    for label, own, _ in sides:
+        if own.get("failed"):
+            return {}, [f"Evaluation failed in the {label} run"]
+    for label, own, other in sides:
+        # If both failed, both answered from the dataset's context.
+        if own.get("retrieval_error") and not other.get("retrieval_error"):
+            return {}, [f"Retrieval failed only in the {label} run"]
+
+    reasons = []
+    was, now = _metrics(before), _metrics(after)
+    scores = {name: (was[name], now[name]) for name in was if name in now}
+    for label, own, _ in sides:
+        for name in own.get("metric_errors") or {}:
+            if scores.pop(name, None) is not None:
+                reasons.append(f"{name} failed in the {label} run")
+    methods, new_methods = old.get("metric_methods"), new.get("metric_methods")
+    for name in list(scores):
+        first, second = (methods or {}).get(name), (new_methods or {}).get(name)
+        if first and second and first != second:
+            del scores[name]
+            reasons.append(
+                f"{name} was scored by {first} in the baseline run and by "
+                f"{second} in the candidate run"
+            )
+    return scores, reasons
+
+
+def _never_shared(baseline: Report, candidate: Report, pairs: list[Pair]) -> list[str]:
+    """Metrics that no matching pair of items has a score for in both runs."""
+    items = (*_items(baseline), *_items(candidate))
+    scored = {name for item in items for name in _metrics(item)}
+    shared = {
+        name for old, new in pairs for name in _metrics(old) if name in _metrics(new)
+    }
+    return sorted(scored - shared)
+
+
+def _changed_items(
+    questions: list[str], scores: list[Scores], ignored: set[str], lower: set[str]
+) -> tuple[list[ItemChange], list[ItemChange]]:
+    """Items whose mean quality went up, and down, largest change first."""
+    moved: list[tuple[float, ItemChange]] = []
+    for question, shared in zip(questions, scores, strict=True):
+        old = {name: pair[0] for name, pair in shared.items()}
+        new = {name: pair[1] for name, pair in shared.items()}
+        was = average_quality({n: old[n] for n in old.keys() - ignored}, lower)
+        now = average_quality({n: new[n] for n in new.keys() - ignored}, lower)
+        if was is not None and now is not None and abs(now - was) > _SAME:
+            change = ItemChange(question=question, baseline=old, candidate=new)
+            moved.append((now - was, change))
+    moved.sort(key=lambda entry: entry[0])
+    regressed = [change for delta, change in moved if delta < 0]
+    improved = [change for delta, change in reversed(moved) if delta > 0]
+    return improved, regressed
+
+
+def _metric_changes(items: list[Scores], lower: set[str]) -> list[MetricChange]:
     scores: dict[str, list[tuple[float, float]]] = defaultdict(list)
-    for before, after in pairs:
-        old, new = _metrics(before), _metrics(after)
-        for name in old.keys() & new.keys():
-            scores[name].append((old[name], new[name]))
+    for shared in items:
+        for name, pair in shared.items():
+            scores[name].append(pair)
     changes = []
     for name, values in sorted(scores.items()):
         was = sum(old for old, _ in values) / len(values)
@@ -278,23 +391,3 @@ def _metric_changes(
             )
         )
     return changes
-
-
-def _not_compared(
-    before: dict[tuple[str, int], Item],
-    after: dict[tuple[str, int], Item],
-    compared: set[str],
-) -> list[str]:
-    notes = []
-    for label, only in (
-        ("baseline", before.keys() - after.keys()),
-        ("candidate", after.keys() - before.keys()),
-    ):
-        if only:
-            notes.append(f"{len(only)} item(s) are only in the {label} run")
-    every = {
-        name for item in (*before.values(), *after.values()) for name in _metrics(item)
-    }
-    if missing := sorted(every - compared):
-        notes.append(f"Not scored by both runs on any item: {', '.join(missing)}")
-    return notes

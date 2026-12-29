@@ -6,6 +6,7 @@ import pytest
 
 from openagent_eval.exceptions.mcp import MCPRequestError
 from openagent_eval.mcp import results
+from openagent_eval.mcp.saved import clean
 from tests.unit.test_mcp.conftest import make_item, make_report
 
 
@@ -160,3 +161,135 @@ def test_reports_that_leave_out_items_say_so() -> None:
     problems = results.diagnose(report, limit=10).measurement_problems
 
     assert problems == ["Only 1 of 5 items are in this report; the rest aren't shown"]
+
+
+@pytest.mark.parametrize(
+    ("metadata", "reason"),
+    [
+        ({"failed": True, "error": "boom"}, "Evaluation failed"),
+        ({"retrieval_error": "refused"}, "Retrieval failed"),
+        ({"metric_errors": {"exact_match": "boom"}}, "exact_match failed"),
+    ],
+)
+@pytest.mark.parametrize("broken_side", ["baseline", "candidate"])
+def test_compare_leaves_out_scores_that_were_not_measured(
+    metadata: dict[str, object], reason: str, broken_side: str
+) -> None:
+    good = make_report([make_item("q", {"exact_match": 1.0})])
+    broken = make_report([make_item("q", {"exact_match": 0.0}, metadata=metadata)])
+    pair = (broken, good) if broken_side == "baseline" else (good, broken)
+
+    found = results.compare(*pair)
+
+    assert found.metrics == []
+    assert (found.improved_count, found.regressed_count) == (0, 0)
+    assert any(
+        reason in note and broken_side in note and "1 item(s)" in note
+        for note in found.not_compared
+    ), found.not_compared
+
+
+def test_compare_keeps_items_that_both_used_the_dataset_context() -> None:
+    # A config without a retriever gets a default one, which may not be installed.
+    metadata = {"retrieval_error": "No module named 'chromadb'"}
+    before = make_report([make_item("q", {"exact_match": 0.0}, metadata=metadata)])
+    after = make_report([make_item("q", {"exact_match": 1.0}, metadata=metadata)])
+
+    assert results.compare(before, after).improved_count == 1
+
+
+def test_compare_keeps_the_other_metrics_of_an_item() -> None:
+    metadata = {"metric_errors": {"rouge": "boom"}}
+    before = make_report([make_item("q", {"exact_match": 0.0, "rouge": 0.5})])
+    after = make_report(
+        [make_item("q", {"exact_match": 1.0, "rouge": 0.0}, metadata=metadata)]
+    )
+
+    found = results.compare(before, after)
+
+    assert [m.name for m in found.metrics] == ["exact_match"]
+    assert found.improved_count == 1
+
+
+def test_compare_matches_repeated_questions_by_ground_truth() -> None:
+    items = [
+        make_item("Summarize", {"mrr": score}, ground_truth=truth)
+        for truth, score in (("alpha", 1.0), ("beta", 0.0), ("gamma", 1.0))
+    ]
+    reordered = [items[2], items[0], items[1]]
+
+    for candidate in (reordered, items[1:]):
+        found = results.compare(make_report(items), make_report(candidate))
+        assert (found.improved_count, found.regressed_count) == (0, 0)
+
+
+def test_compare_points_out_changed_ground_truth() -> None:
+    before = make_report([make_item("q", {"mrr": 0.0}, ground_truth="old")])
+    after = make_report([make_item("q", {"mrr": 1.0}, ground_truth="new")])
+
+    found = results.compare(before, after)
+
+    assert found.improved_count == 1
+    assert found.not_compared == [
+        "1 item(s) have a different ground truth in the two runs, "
+        "so their scores can change even if the answers didn't"
+    ]
+
+
+def test_compare_leaves_out_metrics_scored_by_another_method() -> None:
+    def report(score: float, method: str) -> dict[str, object]:
+        metadata = {"metric_methods": {"faithfulness": method}}
+        return make_report([make_item("q", {"faithfulness": score}, metadata=metadata)])
+
+    found = results.compare(report(0.0, "nli"), report(1.0, "word_overlap"))
+
+    assert (found.metrics, found.improved_count) == ([], 0)
+    assert (
+        "faithfulness was scored by nli in the baseline run and by word_overlap in "
+        "the candidate run on 1 item(s)"
+    ) in found.not_compared
+
+
+def test_long_errors_are_cut() -> None:
+    report = make_report(
+        [make_item("q", {"mrr": 0.0})], retrieval_failures=1, retrieval_error="x" * 9999
+    )
+
+    assert len(results.overview(report).measurement_problems[0]) <= 501
+
+
+def test_clean_replaces_text_that_cannot_be_sent() -> None:
+    report = make_report([make_item("bad \udce9 name", {"mrr": 0.0})])
+
+    question = results.details(clean(report), 1).worst_items[0].question
+
+    assert question.encode("utf-8") == b"bad ? name"
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), 10**400])
+def test_clean_drops_numbers_that_cannot_be_sent(value: float) -> None:
+    report = make_report(
+        [make_item("q", {"mrr": value, "ndcg": 0.5})],
+        metrics_summary={"mrr": value, "ndcg": 0.5},
+    )
+
+    found = results.details(clean(report), 1)
+
+    assert found.metrics == {"ndcg": 0.5}
+    assert found.worst_items[0].metrics == {"ndcg": 0.5}
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        {"summary": [1]},
+        {"results": {"a": 1}},
+        {"config": {"llm": "openai"}},
+        {"results": [{"metrics": [1]}]},
+        {"results": [{"metadata": "x"}]},
+        {"summary": {"metric_errors": 3}},
+    ],
+)
+def test_clean_refuses_malformed_reports(broken: dict[str, object]) -> None:
+    with pytest.raises(MCPRequestError, match="isn't a readable"):
+        clean({**make_report([]), **broken})
