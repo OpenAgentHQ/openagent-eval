@@ -43,7 +43,7 @@ async def main() -> None:
     try:
         report = await engine.run(dataset)
     finally:
-        engine.shutdown()
+        await engine.aclose()
     print(report.summary)
 
 
@@ -101,9 +101,16 @@ def test_faithfulness():
         retriever={"provider": "chroma", "settings": {"collection_name": "my_collection"}},
         metrics={"generation": ["faithfulness"], "retrieval": ["context_precision"]},
     )
-    engine = Engine(config)
     dataset = load_dataset(config.dataset)
-    report = asyncio.run(engine.run(dataset))
+
+    async def evaluate():
+        engine = Engine(config)
+        try:
+            return await engine.run(dataset)
+        finally:
+            await engine.aclose()
+
+    report = asyncio.run(evaluate())
 
     assert report.summary["metrics_summary"]["faithfulness"] >= 0.8
     assert report.summary["failed_evaluations"] == 0
@@ -160,7 +167,7 @@ async def score_model(config: Config, dataset: list) -> dict:
     try:
         report = await engine.run(dataset)
     finally:
-        engine.shutdown()
+        await engine.aclose()
     return report.summary["metrics_summary"]
 
 
@@ -296,7 +303,7 @@ async def evaluate(config_path: str, dataset: list) -> dict:
     try:
         report = await engine.run(dataset)
     finally:
-        engine.shutdown()
+        await engine.aclose()
     return report.summary["metrics_summary"]
 
 

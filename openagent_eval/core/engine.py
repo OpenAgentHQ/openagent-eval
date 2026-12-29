@@ -89,33 +89,39 @@ class Engine:
         self._agent: Agent | None = None
         self._retriever_error: str | None = None
         self.pipeline: Pipeline
-        if config.pipeline == "agent":
-            # Agent mode needs no retriever or LLM provider of its own.
-            self._retriever = retriever
-            self._llm = llm
-            self._agent = agent if agent is not None else self._build_agent()
+        self._retriever = retriever
+        try:
+            if config.pipeline == "agent":
+                # Agent mode needs no retriever or LLM provider of its own.
+                self._llm = llm
+                self._agent = agent if agent is not None else self._build_agent()
+                self._metrics = (
+                    metrics if metrics is not None else self._build_metrics()
+                )
+                self.pipeline = AgentPipeline(
+                    config,
+                    agent=self._agent,
+                    tools=tools if tools is not None else self._build_tools(),
+                    metrics=self._metrics,
+                    executor=self.executor,
+                )
+                return
+            if self._retriever is None:
+                self._retriever = self._build_retriever()
+            self._llm = llm if llm is not None else self._build_llm()
             self._metrics = metrics if metrics is not None else self._build_metrics()
-            self.pipeline = AgentPipeline(
+            self.pipeline = Pipeline(
                 config,
-                agent=self._agent,
-                tools=tools if tools is not None else self._build_tools(),
+                retriever=self._retriever,
+                llm=self._llm,
                 metrics=self._metrics,
                 executor=self.executor,
+                retriever_error=self._retriever_error,
             )
-            return
-        self._retriever = (
-            retriever if retriever is not None else self._build_retriever()
-        )
-        self._llm = llm if llm is not None else self._build_llm()
-        self._metrics = metrics if metrics is not None else self._build_metrics()
-        self.pipeline = Pipeline(
-            config,
-            retriever=self._retriever,
-            llm=self._llm,
-            metrics=self._metrics,
-            executor=self.executor,
-            retriever_error=self._retriever_error,
-        )
+        except Exception:
+            # The caller never receives the engine if setup fails.
+            self.shutdown()
+            raise
 
     @property
     def retriever_error(self) -> str | None:

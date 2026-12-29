@@ -15,6 +15,7 @@ from openagent_eval.core.executor import Executor
 from openagent_eval.core.pipeline import EvaluationResult, Pipeline, PipelineResult
 from openagent_eval.core.registry import Registry
 from openagent_eval.exceptions import ConfigurationError, PluginNotFoundError
+from openagent_eval.exceptions.metric import MetricNotFoundError
 from openagent_eval.exceptions.provider import ProviderError
 
 if TYPE_CHECKING:
@@ -190,6 +191,15 @@ class TestEngine:
         assert report.summary["successful_evaluations"] == 1
         assert report.summary["failed_evaluations"] == 1
         engine.shutdown()
+
+
+def test_invalid_metric_closes_constructed_retriever(sample_config, monkeypatch):
+    retriever = AsyncMock()
+    monkeypatch.setattr("openagent_eval.core.engine.get_retriever", lambda _: retriever)
+    sample_config.metrics.retrieval = ["missing_metric"]
+    with pytest.raises(MetricNotFoundError):
+        Engine(sample_config)
+    retriever.close.assert_awaited_once_with()
 
 
 def test_shutdown_closes_retriever_once(sample_config):

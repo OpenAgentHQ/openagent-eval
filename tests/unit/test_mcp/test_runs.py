@@ -82,6 +82,37 @@ def test_run_uses_code_edited_since_the_last_run(
     assert scores == [0.0, 1.0]
 
 
+@pytest.mark.parametrize("fail", [False, True])
+async def test_worker_closes_retriever(
+    project: Path, monkeypatch: pytest.MonkeyPatch, fail: bool
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from openagent_eval.mcp import worker
+    from openagent_eval.mcp.models import RunRequest
+    from openagent_eval.providers.retrievers.mock import MockRetriever
+
+    monkeypatch.setattr(worker, "_always_compile_user_code", lambda: None)
+    close = AsyncMock()
+    monkeypatch.setattr(MockRetriever, "close", close, raising=False)
+    request = RunRequest(
+        run_id="test",
+        config_path=project / "config.yaml",
+        reports_dir=project / "reports",
+        settings=make_settings(project),
+    )
+    if fail:
+        monkeypatch.setattr(
+            "openagent_eval.core.engine.Engine.run",
+            AsyncMock(side_effect=RuntimeError("run failed")),
+        )
+        with pytest.raises(RuntimeError, match="run failed"):
+            await worker._evaluate(request, project)
+    else:
+        await worker._evaluate(request, project)
+    close.assert_awaited_once_with()
+
+
 def test_worker_checks_the_item_limit_before_any_model_call(
     project: Path, start_runs: Callable[..., RunManager]
 ) -> None:

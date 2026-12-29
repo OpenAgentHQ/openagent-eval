@@ -73,7 +73,7 @@ async def main() -> None:
     try:
         report = await engine.run(dataset)
     finally:
-        engine.shutdown()
+        await engine.aclose()
 
     print("\n==================== EVALUATION REPORT ====================")
     print(f"LLM provider : {report.metadata.get('llm_provider')}")
