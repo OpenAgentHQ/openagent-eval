@@ -9,7 +9,7 @@ title: OpenAgent Eval — The pytest of AI evaluation
   <div class="oae-hero__copy">
     <a href="https://github.com/OpenAgentHQ/openagent-eval/releases" class="oae-badge">
       <span class="oae-badge__dot" aria-hidden="true"></span>
-      <span>v1.1.1 &middot; local-first &middot; apache-2.0</span>
+      <span>v2.0.0 &middot; local-first &middot; apache-2.0</span>
     </a>
     <h1>The pytest of AI <em>evaluation</em></h1>
     <p class="oae-lede">
@@ -68,7 +68,7 @@ report = asyncio.run(Engine(config).run(load_dataset(config.dataset)))
 
     <div class="oae-terminal__panel" id="panel-ci" role="tabpanel" aria-labelledby="tab-ci" hidden>
       <pre class="oae-terminal__body"><code><span class="oae-prompt">$</span>oaeval validate config.yaml
-<span class="oae-ok"><span class="oae-ok-mark">✓</span> schema valid · 18 metrics registered</span>
+<span class="oae-ok"><span class="oae-ok-mark">✓</span> schema valid · 22 metrics registered</span>
 <span class="oae-prompt">$</span>oaeval test config.yaml --threshold faithfulness:gte:0.85
 <span class="oae-out">  faithfulness 0.87 · threshold 0.85</span>
 <span class="oae-ok"><span class="oae-ok-mark">✓</span> CI gate passed (exit 0)</span></code></pre>
@@ -82,7 +82,7 @@ report = asyncio.run(Engine(config).run(load_dataset(config.dataset)))
     <div class="wm-stat__label">CLI commands</div>
   </div>
   <div class="wm-stat">
-    <div class="wm-stat__value">18</div>
+    <div class="wm-stat__value">22</div>
     <div class="wm-stat__label">Built-in metrics</div>
   </div>
   <div class="wm-stat">
@@ -234,7 +234,7 @@ Read more on the [Architecture](architecture.md) page.
 
 <div class="oae-section" data-wm-reveal>
   <span class="oae-eyebrow">Evaluation Metrics</span>
-  <h2>Four categories, 18 consistent scores</h2>
+  <h2>Five categories, 22 consistent scores</h2>
 </div>
 
 <div class="grid cards oae-features" markdown>
@@ -242,14 +242,17 @@ Read more on the [Architecture](architecture.md) page.
 - :material-magnify: **Retrieval (7)**
   `context_precision`, `context_recall`, `recall_at_k`, `precision_at_k`, `hit_rate`, `mrr`, `ndcg`
 
-- :material-message-text: **Generation (9)**
-  `faithfulness`, `answer_relevancy`, `hallucination`, `semantic_similarity`, `exact_match`, `f1_score`, `bleu`, `rouge`, `bertscore`
+- :material-message-text: **Generation (11)**
+  `faithfulness`, `answer_relevancy`, `hallucination`, `semantic_similarity`, `exact_match`, `f1_score`, `bleu`, `rouge`, `bertscore`, `safety`, `schema_conformance`
 
 - :material-timer: **Performance (1)**
   `latency`
 
-- :material-currency-usd: **Cost (1)**
-  `token_count`
+- :material-currency-usd: **Cost (2)**
+  `token_count`, `cost_estimate`
+
+- :material-robot: **Agent (1)**
+  `tool_call_correctness`
 
 </div>
 
@@ -379,7 +382,7 @@ Full command documentation lives in [CLI Reference](cli.md).
   <div class="wm-social-pills">
     <a class="wm-social-pill" href="https://github.com/OpenAgentHQ/openagent-eval">GitHub</a>
     <a class="wm-social-pill" href="https://x.com/openagenthq">X / Twitter</a>
-    <a class="wm-social-pill" href="https://discord.gg/openagenthq">Discord</a>
+    <a class="wm-social-pill" href="https://discord.gg/M62QZ7YwPV">Discord</a>
     <a class="wm-social-pill" href="https://www.linkedin.com/company/openagenthq">LinkedIn</a>
     <a class="wm-social-pill" href="https://github.com/OpenAgentHQ/openagent-eval/issues">Issues</a>
     <a class="wm-social-pill" href="https://github.com/OpenAgentHQ/openagent-eval/discussions">Discussions</a>

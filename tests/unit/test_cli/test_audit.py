@@ -145,6 +145,17 @@ class TestAuditArgumentParsing:
         assert result.exit_code == 2
         assert "unknown check" in result.output.lower()
 
+    def test_audit_rejects_unknown_output_before_auditing(self, corpus_dir) -> None:
+        with patch("openagent_eval.cli.commands.audit.CorpusAuditor") as auditor:
+            auditor.return_value.audit = AsyncMock(return_value=make_report())
+            result = runner.invoke(app, ["audit", str(corpus_dir), "--output", "bogus"])
+
+        assert result.exit_code == 2
+        error = strip_ansi(result.output)
+        assert "--output" in error
+        assert "json" in error
+        auditor.assert_not_called()
+
     def test_audit_partial_unknown_check_rejected(self, corpus_dir):
         result = runner.invoke(
             app, ["audit", str(corpus_dir), "--checks", "contradiction,bogus"]

@@ -7,7 +7,7 @@ import json
 import re
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from typer.testing import CliRunner
@@ -48,8 +48,6 @@ def test_mock_provider_never_instantiates_openai() -> None:
     required API keys and could incur real API costs.  This test verifies
     that the OpenAI constructor is never called when provider='mock'.
     """
-    from unittest.mock import patch
-
     openai_init = patch(
         "openagent_eval.providers.llm.openai.AsyncOpenAI", autospec=True
     )
@@ -301,6 +299,25 @@ def test_synth_synthesis_error_exits_one(fake_generator: dict) -> None:
     result = runner.invoke(app, ["synth", "--llm-provider", "mock", "--corpus", "kb/"])
     assert result.exit_code == 1
     assert "corpus was empty" in strip_ansi(result.output)
+
+
+def test_synth_rejects_unknown_format_before_creating_provider(
+    fake_generator: dict, tmp_path: Path
+) -> None:
+    path = tmp_path / "dataset.json"
+    with patch("openagent_eval.cli.commands.synth._create_provider") as provider:
+        result = runner.invoke(
+            app,
+            ["synth", "--text", "hi", "--format", "bogus", "--output", str(path)],
+        )
+
+    assert result.exit_code == 2
+    error = strip_ansi(result.output)
+    assert "--format" in error
+    for choice in ("huggingface", "json", "jsonl"):
+        assert re.search(rf"\b{choice}\b", error)
+    provider.assert_not_called()
+    assert not path.exists()
 
 
 def test_synth_output_writes_dataset_file(fake_generator: dict, tmp_path: Path) -> None:

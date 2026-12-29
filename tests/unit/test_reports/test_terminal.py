@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 from typing import Any
 
+import pytest
 from rich.console import Console
 
 from openagent_eval.reports.terminal import TerminalReport
@@ -123,6 +125,35 @@ class TestTerminalReport:
         report = TerminalReport(console=console)
         # Should not raise
         report.print_report(evaluation_report)
+
+    @pytest.mark.parametrize("marker", ["[text]", "[/x]"])
+    def test_print_report_keeps_brackets_in_question(
+        self, evaluation_report: Any, marker: str
+    ) -> None:
+        """Question text with brackets is rendered literally, not parsed as markup."""
+        question = f"What is RAG in {marker}?"
+        evaluation_report.result.results[0].question = question
+        output = io.StringIO()
+        console = Console(file=output, width=200, color_system=None)
+        report = TerminalReport(console=console)
+
+        report.print_report(evaluation_report)
+
+        assert question in output.getvalue()
+
+    def test_print_report_truncates_question_before_escaping(
+        self, evaluation_report: Any
+    ) -> None:
+        """The 40-character question limit is applied before markup escaping."""
+        prefix = "Q" * 37
+        evaluation_report.result.results[0].question = prefix + "[b]old[/b]"
+        output = io.StringIO()
+        console = Console(file=output, width=200, color_system=None)
+        report = TerminalReport(console=console)
+
+        report.print_report(evaluation_report)
+
+        assert prefix + "[b]" in output.getvalue()
 
     def test_custom_console(self) -> None:
         """TerminalReport accepts a custom Console."""
