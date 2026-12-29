@@ -146,6 +146,7 @@ llm:
 ```yaml title="config.yaml"
 llm:
   provider: mock
+  model: mock
 ```
 
 ## Run
