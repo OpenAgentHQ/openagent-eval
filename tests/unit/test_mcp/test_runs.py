@@ -96,6 +96,21 @@ def test_worker_checks_the_item_limit_before_any_model_call(
     assert not (project / "reports").exists()
 
 
+def test_failed_run_names_the_invalid_dataset_item(
+    project: Path, start_runs: Callable[..., RunManager]
+) -> None:
+    items = [{"question": "q", "ground_truth": 5}, {"question": "r"}]
+    (project / "data.json").write_text(json.dumps(items), encoding="utf-8")
+    runs = start_runs()
+
+    status = finish(runs, runs.start(project / "config.yaml"))
+
+    assert status.state == "failed"
+    error = status.error or ""
+    assert error.startswith("DatasetValidationError: Failed to parse 1 item(s): Item 0")
+    assert "ground_truth Input should be a valid string" in error
+
+
 def test_crash_is_reported_with_the_log(
     project: Path, start_runs: Callable[..., RunManager]
 ) -> None:
