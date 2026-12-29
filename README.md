@@ -82,7 +82,7 @@ docker run --rm -v "$PWD:/work" -w /work -e GROQ_API_KEY \
   ghcr.io/openagenthq/openagent-eval:latest run config.yaml
 ```
 
-`latest` follows the `main` branch. For a fixed version, use a release tag such as `1.1.2`.
+`latest` follows the `main` branch. For a fixed version, use a release tag such as `2.0.0`.
 
 ### Development
 
@@ -94,25 +94,28 @@ uv sync --extra corpus --extra bm25
 
 ---
 
-## What's New in 1.1.2
+## What's New in 2.0.0
 
 Released on 29 December 2026.
 
-- **API keys stay out of errors** — a key with a stray space or line break could appear in error messages, logs and saved reports. Upgrade, then search old reports and logs for `Illegal header value` and replace any key you find.
+- **MCP server** — `oaeval mcp` lets assistants such as Claude Code run your evaluations, explain failures and compare runs. See the [MCP server guide](docs/mcp.md).
+- **Only the metrics you name** — naming any metric group in a config now turns off the groups you leave out. This is a breaking change.
+- **More accurate diagnosis** — `oaeval diagnose` blames failed model calls on the model, warns when scores are missing, and no longer calls a run healthy when it isn't.
+- **Retriever fixes** — `chroma` gives the closest match the highest score, `pgvector` L2 scores stay distinct, and local retrievers accept integer document ids.
 
-**New in 1.1.1:**
+**Upgrading from 1.x?** If your config has a `metrics` section, name every group you want to keep. These are the defaults:
 
-- **Lists are scored correctly** — `faithfulness` and `hallucination` no longer mark a correct answer such as "English, Hindi, and Tamil" as made up.
-- **LLM judge works in evaluation runs** — `LLMJudgeMetric` now scores pipeline answers, and custom criteria can compare them with a reference answer.
+```yaml
+metrics:
+  retrieval: [context_precision, context_recall, mrr]
+  generation: [faithfulness, answer_relevancy]
+  performance: [latency]
+  cost: [token_count]
+```
 
-**Also new since 1.0:**
+The [changelog](CHANGELOG.md) has the full list of changes.
 
-- **More reliable scores** — `answer_relevancy`, `safety` and `hallucination` use better scoring methods, and `compare` no longer treats more hallucination as an improvement.
-- **Retriever fixes** — `pgvector` works on Windows and reconnects after a dropped connection. `elasticsearch` works with version 8 and 9 servers.
-- **Clearer reports** — failed retrievals are shown with the reason, and lower-is-better metrics are marked.
-- **Easier setup** — `oaeval validate` loads your dataset and reports problems, and `oaeval run` accepts every format that `oaeval synth` writes.
-
-**Upgrading from 1.0?** Some scores change, so check your CI thresholds first. The [changelog](CHANGELOG.md) has the full list.
+**New in 1.1.2:** API keys no longer appear in error messages, logs or saved reports. If you used an older version, search old reports and logs for `Illegal header value` and replace any key you find.
 
 ---
 
@@ -276,6 +279,26 @@ Thank you to everyone who has contributed to OpenAgent Eval:
     <td align="center" width="16%"><a href="https://github.com/sweetytweety2406-wq"><img src="https://avatars.githubusercontent.com/u/252781062?s=80&amp;v=4" width="80" height="80" alt="Sweety M"><br><sub><b>Sweety M</b></sub></a></td>
     <td align="center" width="16%"><a href="https://github.com/nwinkelman2"><img src="https://avatars.githubusercontent.com/u/300634589?s=80&amp;v=4" width="80" height="80" alt="Noah Winkelman"><br><sub><b>Noah Winkelman</b></sub></a></td>
     <td align="center" width="16%"><a href="https://github.com/dantebo3010"><img src="https://avatars.githubusercontent.com/u/307646199?s=80&amp;v=4" width="80" height="80" alt="dantebo3010"><br><sub><b>dantebo3010</b></sub></a></td>
+  </tr>
+  <tr>
+    <td align="center" width="16%"><a href="https://github.com/PatrikPavlin"><img src="https://avatars.githubusercontent.com/u/63707057?s=80&amp;v=4" width="80" height="80" alt="Patrik Pavlin"><br><sub><b>Patrik Pavlin</b></sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/srimon12"><img src="https://avatars.githubusercontent.com/u/33979603?s=80&amp;v=4" width="80" height="80" alt="Srimon Danguria"><br><sub><b>Srimon Danguria</b></sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/jay23606"><img src="https://avatars.githubusercontent.com/u/4602056?s=80&amp;v=4" width="80" height="80" alt="Jay"><br><sub><b>Jay</b></sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/Pybsama"><img src="https://avatars.githubusercontent.com/u/294532706?s=80&amp;v=4" width="80" height="80" alt="sama Pyb"><br><sub><b>sama Pyb</b></sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/SpringYearn"><img src="https://avatars.githubusercontent.com/u/252798433?s=80&amp;v=4" width="80" height="80" alt="SpringYearn"><br><sub><b>SpringYearn</b></sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/Harshit-2118"><img src="https://avatars.githubusercontent.com/u/70027602?s=80&amp;v=4" width="80" height="80" alt="Harshit-2118"><br><sub><b>Harshit-2118</b></sub></a></td>
+  </tr>
+  <tr>
+    <td align="center" width="16%"><a href="https://github.com/iyuzhang"><img src="https://avatars.githubusercontent.com/u/17938626?s=80&amp;v=4" width="80" height="80" alt="iyuzhang"><br><sub><b>iyuzhang</b></sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/Ranjan-R-2001"><img src="https://avatars.githubusercontent.com/u/173443066?s=80&amp;v=4" width="80" height="80" alt="ranjan"><br><sub><b>ranjan</b></sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/Nabeel-Ahmad07"><img src="https://avatars.githubusercontent.com/u/152245868?s=80&amp;v=4" width="80" height="80" alt="Nabeel Ahmad Kayani"><br><sub><b>Nabeel Ahmad Kayani</b></sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/MuhammadWaqas5775"><img src="https://avatars.githubusercontent.com/u/219977170?s=80&amp;v=4" width="80" height="80" alt="MuhammadWaqas5775"><br><sub><b>MuhammadWaqas5775</b></sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/kakashsunny"><img src="https://avatars.githubusercontent.com/u/220828611?s=80&amp;v=4" width="80" height="80" alt="K AKASH"><br><sub><b>K AKASH</b></sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/Song-d-s"><img src="https://avatars.githubusercontent.com/u/110221789?s=80&amp;v=4" width="80" height="80" alt="Dansaem Song"><br><sub><b>Dansaem Song</b></sub></a></td>
+  </tr>
+  <tr>
+    <td align="center" width="16%"><a href="https://github.com/PHJ2000"><img src="https://avatars.githubusercontent.com/u/105151063?s=80&amp;v=4" width="80" height="80" alt="박재홍"><br><sub><b>박재홍</b></sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/llllixin"><img src="https://avatars.githubusercontent.com/u/143795088?s=80&amp;v=4" width="80" height="80" alt="LI JIAXIN"><br><sub><b>LI JIAXIN</b></sub></a></td>
   </tr>
 </table>
 
