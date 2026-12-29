@@ -57,7 +57,7 @@
 
 ## Coding Standards
 
-- Python 3.10+, type hints on all public functions
+- Python 3.11+, type hints on all public functions
 - Pydantic v2 for all data models
 - `snake_case` functions, `PascalCase` classes, `UPPER_SNAKE_CASE` constants
 - Functions under 50 lines, single responsibility per module
