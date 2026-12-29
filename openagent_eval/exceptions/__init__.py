@@ -29,6 +29,7 @@ from openagent_eval.exceptions.diagnosis import (
     DiagnosisError,
     DiagnosisExecutionError,
 )
+from openagent_eval.exceptions.mcp import MCPError, MCPRequestError, RunRefusedError
 from openagent_eval.exceptions.metric import (
     MetricError,
     MetricExecutionError,
@@ -47,6 +48,7 @@ from openagent_eval.exceptions.provider import (
     ProviderExecutionError,
     ProviderNotFoundError,
 )
+from openagent_eval.exceptions.report import ReportNotFoundError
 from openagent_eval.exceptions.synthesis import SynthesisError, SynthesisExecutionError
 
 __all__ = [
@@ -84,4 +86,8 @@ __all__ = [
     "BlameAttributionError",
     "SynthesisError",
     "SynthesisExecutionError",
+    "MCPError",
+    "MCPRequestError",
+    "RunRefusedError",
+    "ReportNotFoundError",
 ]

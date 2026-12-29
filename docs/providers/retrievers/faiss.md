@@ -56,7 +56,7 @@ from openagent_eval.core.engine import Engine
 
 config = Config(
     dataset={"path": "data/questions.json"},
-    llm={"provider": "mock"},
+    llm={"provider": "mock", "model": "mock"},
     retriever=RetrieverConfig(
         provider="faiss",
         settings={"documents_path": "data/corpus.json", "metric": "cosine", "k": 5},
