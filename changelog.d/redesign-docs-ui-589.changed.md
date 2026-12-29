@@ -1,0 +1,1 @@
+Redesign the GitHub Pages homepage and documentation UI, add a dedicated Metrics Reference covering all 22 built-in metrics, and surface CLI, SDK, Metrics, and CI/CD in top-level navigation. (#589) (@himanshu231204)

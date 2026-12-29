@@ -146,10 +146,13 @@ extra_javascript:
 # -----------------------------------------------------------------------------
 nav:
   - Home: index.md
-  - Getting Started:
+  - Quickstart:
+      - quickstart.md
       - Installation: installation.md
-      - Quickstart: quickstart.md
       - Testing Offline: testing-offline.md
+  - CLI: cli.md
+  - SDK: api.md
+  - Metrics: metrics.md
   - Providers:
       - providers/index.md
       - LLM:
@@ -181,15 +184,14 @@ nav:
           - providers/embedders/index.md
           - Sentence Transformers: providers/embedders/sentence_transformers.md
           - Mock: providers/embedders/mock.md
+  - CI/CD: 13_cicd_integration.md
   - Guide:
       - Architecture: architecture.md
-      - CLI Reference: cli.md
-      - MCP Server: mcp.md
       - Configuration Reference: config-reference.md
-      - Plugin Development: plugin-development.md
-      - Environment Variables: environment-variables.md
-      - API Reference: api.md
       - Report Output Formats: reports-output-formats.md
+      - Environment Variables: environment-variables.md
+      - MCP Server: mcp.md
+      - Plugin Development: plugin-development.md
       - Community Benchmarks: benchmarks.md
   - Examples:
       - examples/index.md
