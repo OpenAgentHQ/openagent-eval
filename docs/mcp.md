@@ -34,7 +34,7 @@ Some clients don't pass your shell's environment to the server. If `check_config
 
 | Tool | What it does |
 | --- | --- |
-| `check_config` | Shows the item count, provider, model, metrics and anything that would stop a run |
+| `check_config` | Shows the item count, provider, model and metrics, and problems such as missing packages or settings |
 | `start_evaluation` | Starts an evaluation in the background and returns its `run_id` |
 | `get_run` | Shows progress, or the summary once the run has finished |
 | `cancel_run` | Stops a run without saving a report |
@@ -43,7 +43,11 @@ Some clients don't pass your shell's environment to the server. If `check_config
 | `compare_reports` | Shows which metrics and items got better or worse |
 | `diagnose_report` | Finds which component caused the failures |
 
-Each run starts a new process, so it always uses your current code and config. One evaluation runs at a time, and closing the client stops it. The server deletes its temporary files when it stops, or the next time it starts if it was killed. Configs with `variants` need `oaeval run`.
+Each run starts a new process, so it always uses your current code and config. One evaluation runs at a time. Cancelling it or closing the client stops it, along with any processes your code started. The server deletes its temporary files when it stops, or the next time it starts if it was killed. Configs with `variants` need `oaeval run`.
+
+Unlike `oaeval run`, a run stops before its first item if the retriever named in the config isn't available.
+
+`compare_reports` uses only scores that both runs measured in the same way. `not_compared` lists what it left out, such as items that failed in one run, or a metric that used another scoring method.
 
 ## Limits
 
@@ -52,10 +56,16 @@ Set these when you start the server. Tools can't change them.
 | Option | Default | Description |
 | --- | --- | --- |
 | `--project-dir` | Current directory | Project to evaluate. Configs outside it are refused |
-| `--reports-dir` | The config's `report.output_dir` | Where reports are read and saved |
-| `--max-items` | 50 | Most items per run. RAG runs with the `mock` or `ollama` provider have no limit |
+| `--reports-dir` | `report.output_dir` of the project's config, or `reports` | Where reports are read and saved |
+| `--max-items` | 50 | Most items per run, unless everything it calls is local |
 | `--allow-agent-code` | Off | Allows `pipeline: agent`, which runs Python code named in the config |
 | `--read-only` | Off | Removes `start_evaluation` and `cancel_run` |
+
+Without `--reports-dir`, the folder follows the config the server finds in the project. Passing another `config_path` doesn't change it.
+
+A run counts as local if its LLM (`mock` or `ollama`), retriever (`mock`, `bm25`, `memory`, `faiss` or `chroma`) and embedder run on your machine. It doesn't if a plugin replaces one of them, or if it uses a metric that calls OpenAI: `faithfulness` and `answer_relevancy` do when Ragas is installed, and `hallucination` does when DeepEval is.
+
+Datasets, and the reports folder you choose, can be outside the project. `get_report` refuses files in the reports folder that link to somewhere else.
 
 These limits prevent accidents. They aren't a sandbox: an assistant that can run shell commands can still run `oaeval run`.
 

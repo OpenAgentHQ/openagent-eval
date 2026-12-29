@@ -10,11 +10,6 @@ Changes for the next release are listed in [`changelog.d/`](https://github.com/O
 
 ## [Unreleased]
 
-### Added
-
-- `oaeval mcp` starts a local MCP server, so AI assistants can run evaluations, find out why items failed and compare runs. Install it with `openagent-eval[mcp]`. Runs are limited to 50 items by default, and agent evaluations need `--allow-agent-code`. (@himanshu231204)
-- `Engine.run` accepts an `on_item_done` callback that reports progress after each item. (@himanshu231204)
-
 ### Changed
 
 - Pull request checks finish sooner: lint, tests and the package build run in parallel, coverage is measured once, and the Docker image is built once and only when its inputs change. (#590) (@himanshu231204)

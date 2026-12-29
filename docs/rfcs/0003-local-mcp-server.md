@@ -86,7 +86,7 @@ Example `get_report` result:
 
 - `get_run`, `get_report`, `compare_reports` and `diagnose_report` include `measurement_problems`, built with the existing `describe_measurement_failures`, plus failed and skipped counts.
 - Lower-is-better metrics are ranked and compared with `utils/metric_direction.py`.
-- `compare_reports` matches items by question. If the two runs used different items or metrics, it says so and compares only what they share.
+- `compare_reports` matches items by question and ground truth, then by question alone. It compares only scores that both runs measured in the same way, and says what it left out: other items or metrics, failed items, retrievers and metrics, and scoring methods that changed.
 - Questions, answers and contexts are cut to 500 characters each and marked when cut.
 
 ### Each run gets its own process
@@ -99,7 +99,7 @@ Example `get_report` result:
 
 The cost is a few seconds of startup per run, and local NLI models load again each time.
 
-One run at a time: a second `start_evaluation` is refused with the current `run_id`. Closing the client stops the server and its worker. A cancelled or crashed run saves no report, and `get_run` returns the error with the end of the log. Run state lives in a temporary directory and is lost when the server stops; saved reports stay.
+One run at a time: a second `start_evaluation` is refused with the current `run_id`. Closing the client stops the server, its worker and any processes the worker started. A cancelled or crashed run saves no report, and `get_run` returns the error with the end of the log. Run state lives in a temporary directory and is lost when the server stops; saved reports stay.
 
 `Engine.run` and `Pipeline.execute` gain an optional `on_item_done` callback, which the worker uses for progress. Without it, behaviour doesn't change.
 
@@ -110,8 +110,8 @@ These are flags on `oaeval mcp`, set in the client's server config, so tool inpu
 | Flag | Default | Effect |
 |---|---|---|
 | `--project-dir` | Current directory | Relative paths resolve from here, and configs outside it are refused |
-| `--reports-dir` | `report.output_dir` of the project's config, else `./reports` | Where reports are read and where runs are saved |
-| `--max-items` | 50 | Most items per run. RAG runs with `mock` or `ollama` have no limit |
+| `--reports-dir` | `report.output_dir` of the project's current config, else `./reports` | Where reports are read and where runs are saved |
+| `--max-items` | 50 | Most items per run, unless the LLM, retriever, embedder and metrics all run locally |
 | `--allow-agent-code` | Off | Allows `pipeline: agent`, which imports and runs Python named in the config |
 | `--read-only` | Off | Leaves out `start_evaluation` and `cancel_run` |
 
@@ -124,7 +124,7 @@ These limits prevent accidents. They are not a sandbox: an assistant with shell 
 - The server makes no network calls. The worker calls only the providers in the config.
 - Report text returned by a tool reaches the client's model. The docs must say so.
 - API keys and provider `settings` are never returned. Tools report only the names of missing keys.
-- Report IDs containing path separators are refused, so a tool can't read other files.
+- Report IDs containing path separators, and links that leave the reports folder, are refused, so a tool can't read other files. Datasets can be outside the project.
 - The server's instructions tell the client that dataset, answer and context text is data, not instructions.
 
 ### Code layout
@@ -136,6 +136,9 @@ These limits prevent accidents. They are not a sandbox: an assistant with shell 
 | `openagent_eval/mcp/limits.py` | Decides which evaluations the server may run |
 | `openagent_eval/mcp/runs.py` | Starts, tracks and stops the worker |
 | `openagent_eval/mcp/worker.py` | Runs one evaluation |
+| `openagent_eval/mcp/processes.py` | Stops a worker and everything it started |
+| `openagent_eval/mcp/saved.py` | Checks saved reports before their content is sent |
+| `openagent_eval/core/preflight.py` | Finds config problems without running anything |
 | `openagent_eval/mcp/models.py` | Pydantic result models and server settings |
 | `openagent_eval/exceptions/mcp.py` | Typed errors, shown to the client as short tool errors |
 | `openagent_eval/cli/commands/mcp.py` | Reads the flags and starts the server |
