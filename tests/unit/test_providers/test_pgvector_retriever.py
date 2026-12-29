@@ -62,8 +62,11 @@ def _make_psycopg_mock() -> MagicMock:
 
 def _build_retriever(
     dsn: str | None = "postgresql://localhost/test",
+    metric: str = "cosine",
 ) -> PGVectorRetriever:
-    return PGVectorRetriever(table="docs", embedder=_FakeEmbedder(), dsn=dsn)
+    return PGVectorRetriever(
+        table="docs", embedder=_FakeEmbedder(), dsn=dsn, metric=metric
+    )
 
 
 class _CallTracker:
@@ -85,6 +88,36 @@ class _CallTracker:
             return result
 
         return call
+
+
+class TestPGVectorScores:
+    async def test_l2_scores_stay_distinct_and_decreasing_above_one(self):
+        psycopg = _make_psycopg_mock()
+        cursor = psycopg.connect.return_value.cursor.return_value.__enter__.return_value
+        cursor.fetchall.return_value = [
+            ("a", 0.0),
+            ("b", 0.4),
+            ("c", 1.1),
+            ("d", 9.0),
+        ]
+
+        with patch.dict("sys.modules", {"psycopg": psycopg}):
+            docs = await _build_retriever(metric="l2").retrieve("q", k=4)
+
+        scores = [doc.score for doc in docs]
+        assert scores == pytest.approx([1.0, 1.0 / 1.4, 1.0 / 2.1, 0.1])
+        assert all(score is not None and 0.0 < score <= 1.0 for score in scores)
+        assert all(a > b for a, b in zip(scores, scores[1:], strict=False))
+
+    async def test_l2_negative_distance_does_not_break_score(self):
+        psycopg = _make_psycopg_mock()
+        cursor = psycopg.connect.return_value.cursor.return_value.__enter__.return_value
+        cursor.fetchall.return_value = [("a", -1.0), ("b", -9.0)]
+
+        with patch.dict("sys.modules", {"psycopg": psycopg}):
+            docs = await _build_retriever(metric="l2").retrieve("q", k=2)
+
+        assert [doc.score for doc in docs] == [1.0, 1.0]
 
 
 class TestPGVectorConnection:

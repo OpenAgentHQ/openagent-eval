@@ -134,10 +134,27 @@ class TestChromaRetrieve:
     async def test_retrieve_scores_normalised(self, retriever: ChromaRetriever):
         """retrieve() normalises cosine distance to 0-1 range."""
         docs = await retriever.retrieve("test", k=2)
-        # Cosine distance 0.1 / 2.0 = 0.05
-        assert docs[0].score == pytest.approx(0.05)
-        # Cosine distance 0.3 / 2.0 = 0.15
-        assert docs[1].score == pytest.approx(0.15)
+        # Cosine distance 0.1: 1 - 0.1 / 2.0 = 0.95
+        assert docs[0].score == pytest.approx(0.95)
+        # Cosine distance 0.3: 1 - 0.3 / 2.0 = 0.85
+        assert docs[1].score == pytest.approx(0.85)
+
+    @pytest.mark.asyncio
+    async def test_retrieve_best_match_has_highest_score(self, mock_chromadb):
+        """The closest match gets the highest score."""
+        _, _, mock_collection = mock_chromadb
+        mock_collection.query.return_value = {
+            "ids": [["best", "middle", "worst"]],
+            "documents": [["Best doc", "Middle doc", "Worst doc"]],
+            "metadatas": [[{}, {}, {}]],
+            "distances": [[0.0, 0.6, 1.8]],
+        }
+        retriever = ChromaRetriever(collection_name="ranking")
+        docs = await retriever.retrieve("test", k=3)
+        scores = [doc.score for doc in docs]
+        assert scores[0] == 1.0
+        assert scores[0] > scores[1] > scores[2]
+        assert all(0.0 <= score <= 1.0 for score in scores)
 
     @pytest.mark.asyncio
     async def test_retrieve_empty_results(self, mock_chromadb):
@@ -165,31 +182,45 @@ class TestChromaRetrieve:
 
     @pytest.mark.asyncio
     async def test_retrieve_with_l2_distance(self, mock_chromadb):
-        """retrieve() handles L2 distance normalisation (clamped)."""
+        """retrieve() inverts L2 distance into a decreasing similarity."""
         _, _, mock_collection = mock_chromadb
         mock_collection.query.return_value = {
             "ids": [["doc-1"]],
             "documents": [["Test doc"]],
             "metadatas": [[{}]],
-            "distances": [[2.5]],  # L2 distance > 1, should be clamped
+            "distances": [[2.5]],  # L2 distance 2.5 -> 1 / (1 + 2.5)
         }
         retriever = ChromaRetriever(collection_name="l2_test", distance_fn="l2")
         docs = await retriever.retrieve("test", k=1)
-        assert docs[0].score == 1.0  # Clamped to 1.0
+        assert docs[0].score == pytest.approx(1 / 3.5)
 
     @pytest.mark.asyncio
-    async def test_retrieve_negative_distance_clamped(self, mock_chromadb):
-        """retrieve() clamps negative distances to 0.0."""
+    async def test_retrieve_with_ip_distance(self, mock_chromadb):
+        """retrieve() converts IP distance to similarity."""
         _, _, mock_collection = mock_chromadb
         mock_collection.query.return_value = {
             "ids": [["doc-1"]],
             "documents": [["Test doc"]],
             "metadatas": [[{}]],
-            "distances": [[-0.5]],  # Negative distance, should be clamped
+            "distances": [[0.2]],  # IP distance 0.2 -> 1 - 0.2
+        }
+        retriever = ChromaRetriever(collection_name="ip_test", distance_fn="ip")
+        docs = await retriever.retrieve("test", k=1)
+        assert docs[0].score == pytest.approx(0.8)
+
+    @pytest.mark.asyncio
+    async def test_retrieve_negative_distance_clamped(self, mock_chromadb):
+        """retrieve() clamps negative cosine distances to 1.0."""
+        _, _, mock_collection = mock_chromadb
+        mock_collection.query.return_value = {
+            "ids": [["doc-1"]],
+            "documents": [["Test doc"]],
+            "metadatas": [[{}]],
+            "distances": [[-0.5]],  # 1 - (-0.5) / 2 = 1.25 -> clamped
         }
         retriever = ChromaRetriever(collection_name="neg_test")
         docs = await retriever.retrieve("test", k=1)
-        assert docs[0].score == 0.0  # Clamped to 0.0
+        assert docs[0].score == 1.0
 
     @pytest.mark.asyncio
     async def test_retrieve_passes_query_to_collection(
@@ -233,17 +264,17 @@ class TestChromaNormaliseDistance:
     """Tests for normalize_distance() from _scoring module."""
 
     def test_cosine_normalisation(self):
-        """Cosine distance is divided by 2."""
-        assert normalize_distance(0.0, space="cosine") == 0.0
+        """Cosine distance is inverted and divided by 2."""
+        assert normalize_distance(0.0, space="cosine") == 1.0
         assert normalize_distance(1.0, space="cosine") == 0.5
-        assert normalize_distance(2.0, space="cosine") == 1.0
+        assert normalize_distance(2.0, space="cosine") == 0.0
 
-    def test_l2_normalisation_clamped(self):
-        """L2 distance is clamped to 0-1."""
-        assert normalize_distance(0.0, space="l2") == 0.0
-        assert normalize_distance(0.5, space="l2") == 0.5
-        assert normalize_distance(1.5, space="l2") == 1.0
+    def test_l2_normalisation(self):
+        """L2 distance is inverted into a decreasing similarity."""
+        assert normalize_distance(0.0, space="l2") == 1.0
+        assert normalize_distance(0.5, space="l2") == pytest.approx(2 / 3)
+        assert normalize_distance(1.5, space="l2") == pytest.approx(1 / 2.5)
 
     def test_negative_distance_clamped(self):
-        """Negative distances are clamped to 0."""
-        assert normalize_distance(-1.0, space="cosine") == 0.0
+        """Negative cosine distances are clamped to 1."""
+        assert normalize_distance(-1.0, space="cosine") == 1.0
