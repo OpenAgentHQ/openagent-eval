@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import threading
+import time
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -12,7 +15,8 @@ pytest.importorskip("fastmcp")
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 
-from openagent_eval.mcp.server import create_server, default_reports_dir
+from openagent_eval.mcp.runs import RunManager
+from openagent_eval.mcp.server import EvalTools, create_server, default_reports_dir
 from tests.unit.test_mcp.conftest import (
     make_item,
     make_report,
@@ -192,3 +196,39 @@ async def test_report_with_nan_can_be_listed(project: Path) -> None:
         listed = (await call(client, "list_reports"))["result"]
 
     assert listed[0]["metrics"] == {}
+
+
+async def test_cancelled_start_leaves_no_run_behind(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_agent(project, "right", sleep=60)
+    settings = make_settings(project, allow_agent_code=True)
+    runs = RunManager(settings)
+    launching, launched = threading.Event(), threading.Event()
+    launch = runs._launch
+
+    def slow_launch(*args: Any) -> Any:
+        launching.set()
+        run = launch(*args)
+        time.sleep(0.3)
+        launched.set()
+        return run
+
+    monkeypatch.setattr(runs, "_launch", slow_launch)
+    try:
+        request = asyncio.create_task(EvalTools(settings, runs).start_evaluation())
+        await asyncio.to_thread(launching.wait, 30)
+        request.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await request
+        await asyncio.to_thread(launched.wait, 30)
+
+        deadline = time.monotonic() + 30
+        while not (states := [runs.status(run_id).state for run_id in runs._runs]) or (
+            "running" in states
+        ):
+            assert time.monotonic() < deadline, "the run is still going"
+            await asyncio.sleep(0.05)
+        assert states == ["cancelled"]
+    finally:
+        runs.close()

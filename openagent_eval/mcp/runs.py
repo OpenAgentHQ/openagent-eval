@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import contextlib
 import json
-import os
 import subprocess
 import sys
 import threading
+import time
 import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from openagent_eval.exceptions.mcp import MCPRequestError
 from openagent_eval.mcp.models import RunRequest, RunStatus
+from openagent_eval.mcp.processes import stop_tree
 from openagent_eval.mcp.run_files import RunFolder
+from openagent_eval.mcp.saved import sendable_text
 from openagent_eval.mcp.worker import EVENTS_FILE, LOG_FILE, REQUEST_FILE
 
 if TYPE_CHECKING:
@@ -23,7 +25,8 @@ if TYPE_CHECKING:
     from openagent_eval.mcp.models import ServerSettings
 
 _LOG_TAIL_CHARS = 2000
-_STOP_SECONDS = 10
+# User code may leave a thread open, which would keep a finished process going.
+_EXIT_SECONDS = 3
 
 
 @dataclass
@@ -31,6 +34,10 @@ class _Run:
     process: subprocess.Popen[bytes]
     folder: Path
     cancelled: bool = False
+    done_at: float | None = None
+    """When the worker was first seen to have reported its result."""
+    final: RunStatus | None = None
+    """How the run ended. Kept, because its files can disappear."""
 
 
 class RunManager:
@@ -51,12 +58,15 @@ class RunManager:
         """
         with self._lock:
             for run_id, run in self._runs.items():
-                if run.process.poll() is None:
+                if self._update(run_id, run) is None and run.done_at is not None:
+                    with contextlib.suppress(subprocess.TimeoutExpired):
+                        run.process.wait(timeout=_EXIT_SECONDS)
+                    self._update(run_id, run)
+                if run.final is None:
                     raise MCPRequestError(
                         f"Run {run_id} is still going. Wait for it with get_run, "
                         "or stop it with cancel_run."
                     )
-                self._settle(run_id, run)
             run_id = str(uuid.uuid4())
             request = RunRequest(
                 run_id=run_id,
@@ -74,52 +84,57 @@ class RunManager:
             MCPRequestError: If this server didn't start the run.
         """
         run = self._get(run_id)
-        # Check the process first: events written before it ended are then visible.
-        exit_code = run.process.poll()
+        with self._lock:
+            final = self._update(run_id, run)
+        if final is not None:
+            return final.model_copy()
         progress = _progress(run)
-        done, total = progress.get("done", 0), progress.get("total")
-        state = progress.get("state")
-        if exit_code is None:
-            return RunStatus(run_id=run_id, state="running", done=done, total=total)
-        self._settle(run_id, run)
-        if state == "finished":
-            return RunStatus(run_id=run_id, state="finished", done=done, total=total)
-        if run.cancelled:
-            return RunStatus(run_id=run_id, state="cancelled", done=done, total=total)
         return RunStatus(
             run_id=run_id,
-            state="failed",
-            done=done,
-            total=total,
-            error=progress.get("error")
-            or f"The evaluation process stopped unexpectedly (exit code {exit_code})",
-            log_tail=_tail(run.folder / LOG_FILE),
+            state="running",
+            done=progress.get("done", 0),
+            total=progress.get("total"),
         )
 
     def cancel(self, run_id: str) -> RunStatus:
         """Stop a run. A run that has already ended keeps its state."""
         run = self._get(run_id)
-        if run.process.poll() is None:
+        if self.status(run_id).state == "running":
             run.cancelled = True
-            _stop(run.process)
+            stop_tree(run.process)
         return self.status(run_id)
 
     def close(self) -> None:
-        """Stop any running evaluation and delete the run files."""
+        """Stop any running evaluation and delete the run files. Safe to repeat."""
         with self._lock:
             for run_id, run in self._runs.items():
-                _stop(run.process)
-                self._settle(run_id, run)
+                if run.final is None:
+                    stop_tree(run.process)
+                    self._update(run_id, run)
             self._folder.remove()
 
-    def _settle(self, run_id: str, run: _Run) -> None:
-        """Clean up after a process that has ended. Safe to repeat."""
+    def _update(self, run_id: str, run: _Run) -> RunStatus | None:
+        """Return how a run ended, or None while it is still going."""
+        if run.final is not None:
+            return run.final
+        # Check the process first: events written before it ended are then visible.
+        exit_code = run.process.poll()
+        progress = _progress(run)
+        if exit_code is None:
+            if "state" not in progress:
+                return None
+            run.done_at = run.done_at or time.monotonic()
+            if time.monotonic() - run.done_at < _EXIT_SECONDS:
+                return None
+        stop_tree(run.process)
         if run.process.stdin is not None:
             run.process.stdin.close()
-        if _progress(run).get("state") != "finished":
+        run.final = _describe_end(run_id, run, progress, exit_code)
+        if run.final.state != "finished":
             # The run may have been stopped while, or just after, saving it.
             with contextlib.suppress(OSError):
                 (self._settings.reports_dir / f"{run_id}.json").unlink()
+        return run.final
 
     def _get(self, run_id: str) -> _Run:
         run = self._runs.get(run_id)
@@ -138,25 +153,47 @@ class RunManager:
             process = subprocess.Popen(
                 # -P keeps the project folder off the import path, as for
                 # `oaeval run`, so a folder like ./datasets can't hide a package.
-                [sys.executable, "-P", "-m", "openagent_eval.mcp.worker", str(folder)],
+                # -u keeps its output in order, and complete if it stops suddenly.
+                [
+                    sys.executable,
+                    "-P",
+                    "-u",
+                    "-m",
+                    "openagent_eval.mcp.worker",
+                    str(folder),
+                ],
                 cwd=self._settings.project_dir,
-                env={**os.environ, "PYTHONUTF8": "1"},
                 # Closes when this process ends, which tells the worker to stop.
                 stdin=subprocess.PIPE,
                 stdout=log,
                 stderr=subprocess.STDOUT,
+                # Lets stop_tree() find what the worker started.
+                start_new_session=True,
             )
         return _Run(process=process, folder=folder)
 
 
-def _stop(process: subprocess.Popen[bytes]) -> None:
-    if process.poll() is None:
-        process.terminate()
-        try:
-            process.wait(timeout=_STOP_SECONDS)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+def _describe_end(
+    run_id: str, run: _Run, progress: dict[str, Any], exit_code: int | None
+) -> RunStatus:
+    status = RunStatus(
+        run_id=run_id,
+        state="finished",
+        done=progress.get("done", 0),
+        total=progress.get("total"),
+    )
+    if progress.get("state") == "finished":
+        return status
+    if run.cancelled:
+        status.state = "cancelled"
+        return status
+    status.state = "failed"
+    status.error = sendable_text(
+        progress.get("error")
+        or f"The evaluation process stopped unexpectedly (exit code {exit_code})"
+    )
+    status.log_tail = _tail(run.folder / LOG_FILE)
+    return status
 
 
 def _progress(run: _Run) -> dict[str, Any]:

@@ -4,6 +4,7 @@ import asyncio
 import functools
 import os
 import signal
+import threading
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -111,8 +112,25 @@ class EvalTools:
         # The worker checks again once it knows the number of items.
         if reasons := refusals(config, None, self._settings):
             raise RunRefusedError(" ".join(reasons))
-        run_id = await asyncio.to_thread(self._runs.start, path, limit)
-        return self._runs.status(run_id)
+        return self._runs.status(await self._start(path, limit))
+
+    async def _start(self, path: Path, limit: int | None) -> str:
+        """Start a run, or stop it again if the client cancels the request."""
+        starting = asyncio.ensure_future(
+            asyncio.to_thread(self._runs.start, path, limit)
+        )
+        try:
+            # A thread can't be interrupted, so the run would start anyway.
+            return await asyncio.shield(starting)
+        except asyncio.CancelledError:
+            starting.add_done_callback(self._cancel_started)
+            raise
+
+    def _cancel_started(self, starting: asyncio.Future[str]) -> None:
+        if not starting.cancelled() and starting.exception() is None:
+            threading.Thread(
+                target=self._runs.cancel, args=(starting.result(),)
+            ).start()
 
     @_client_errors
     async def get_run(
@@ -128,10 +146,10 @@ class EvalTools:
         """
         clock = asyncio.get_running_loop().time
         deadline = clock() + wait_seconds
-        status = self._runs.status(run_id)
+        status = await asyncio.to_thread(self._runs.status, run_id)
         while status.state == "running" and clock() < deadline:
             await asyncio.sleep(_POLL_SECONDS)
-            status = self._runs.status(run_id)
+            status = await asyncio.to_thread(self._runs.status, run_id)
         if status.state == "finished":
             status.report = results.overview(
                 await asyncio.to_thread(self._load, run_id)

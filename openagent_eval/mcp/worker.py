@@ -8,11 +8,14 @@ evaluation prints can reach the server's protocol stream.
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 import os
+import site
 import sys
 import threading
 import traceback
+from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +23,7 @@ from openagent_eval.exceptions import OpenAgentEvalError
 from openagent_eval.exceptions.mcp import RunRefusedError
 from openagent_eval.mcp.limits import load_run_config, refusals, resolve_config_path
 from openagent_eval.mcp.models import RunRequest
+from openagent_eval.mcp.processes import end_this_tree, tie_children_to_this_process
 
 REQUEST_FILE = "request.json"
 EVENTS_FILE = "events.jsonl"
@@ -41,9 +45,42 @@ def _stop_with_server() -> None:
     def wait() -> None:
         while os.read(server, 1024):
             pass
-        os._exit(1)
+        end_this_tree()
 
     threading.Thread(target=wait, daemon=True).start()
+
+
+def _write_log_as_utf8() -> None:
+    """Let the server read this process's output, whatever the system encoding.
+
+    PYTHONUTF8 would do the same, but also change how user code opens files, and
+    so its scores.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
+def _always_compile_user_code() -> None:
+    """Ignore the compiled files that Python keeps for user code.
+
+    Two quick edits can leave a file with the same size and time (to the second),
+    and Python would then run the code compiled before the last edit. Installed
+    packages keep their compiled files, as they are slow to compile.
+    """
+    installed = tuple(
+        os.path.normcase(os.path.join(os.path.realpath(folder), ""))
+        for folder in (sys.prefix, sys.base_prefix, site.getusersitepackages())
+    )
+    path_stats = SourceFileLoader.path_stats
+
+    def only_installed(self: SourceFileLoader, path: str) -> Any:
+        if not os.path.normcase(os.path.realpath(path)).startswith(installed):
+            # Tells the import system that there is no compiled file to use or write.
+            raise OSError(f"{path} is always compiled")
+        return path_stats(self, path)
+
+    SourceFileLoader.path_stats = only_installed  # type: ignore[method-assign]
 
 
 async def _evaluate(request: RunRequest, run_dir: Path) -> None:
@@ -52,10 +89,7 @@ async def _evaluate(request: RunRequest, run_dir: Path) -> None:
     from openagent_eval.datasets.factory import load_dataset
     from openagent_eval.reports.manager import ReportManager
 
-    # Two quick edits can leave a file with the same size and time (to the second),
-    # and Python would then reuse the code compiled for an earlier run. Set after
-    # the imports above, so those are still cached.
-    sys.dont_write_bytecode = True
+    _always_compile_user_code()
 
     # Checked again in case the path now leads somewhere else.
     path = resolve_config_path(str(request.config_path), request.settings.project_dir)
@@ -85,6 +119,8 @@ def _write_event(run_dir: Path, **event: Any) -> None:
 
 def main(run_dir: Path) -> int:
     """Run the evaluation described in ``run_dir`` and record how it ended."""
+    _write_log_as_utf8()
+    tie_children_to_this_process()
     _stop_with_server()
     request = RunRequest.model_validate_json(
         (run_dir / REQUEST_FILE).read_text(encoding="utf-8")
