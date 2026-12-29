@@ -187,13 +187,13 @@ class FAISSRetriever(Retriever):
     async def retrieve(
         self,
         query: str,
-        k: int = 5,
+        k: int | None = None,
         *,
         ground_truth_contexts: list[str] | None = None,
     ) -> list[Document]:
         """Embed the query and search the FAISS index."""
+        k = self._k if k is None else k
         self.validate_inputs(query=query, k=k)
-        k = k or self._k
         await self._ensure_index()
         if self._index is None or self._index.ntotal == 0:
             return []
