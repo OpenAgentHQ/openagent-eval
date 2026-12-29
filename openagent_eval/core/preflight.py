@@ -53,6 +53,7 @@ RETRIEVERS: dict[str, RetrieverNeeds] = {
     "pgvector": RetrieverNeeds(("psycopg",), ("table",), embedder=True),
     # Only its knn mode needs an embedder.
     "elasticsearch": RetrieverNeeds(("elasticsearch",), ("index",)),
+    "lancedb": RetrieverNeeds(("lancedb",), ("uri", "table"), embedder=True),
     "mock": RetrieverNeeds(),
 }
 
