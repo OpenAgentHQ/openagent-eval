@@ -81,6 +81,7 @@ def test_complete_export_reads_its_configuration_section() -> None:
     payload = build_payload(exported, "general_qa")
 
     assert payload.metrics == {"exact_match": 0.5}
+    assert payload.pipeline == "rag"
     assert payload.config.retriever == "bm25"
     assert payload.config.top_k == "1-3"
 
