@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from openagent_eval.exceptions import ConfigurationError
 
@@ -79,6 +79,19 @@ def validate_config(config: Config) -> list[str]:
     return warnings
 
 
+def uses_retriever(config: Any) -> bool:
+    """Whether the config itself names a retriever or a retrieval metric.
+
+    A generation-only config gets a default retriever it never asked for.
+    """
+    configured: set[str] = getattr(config, "model_fields_set", set())
+    if "retriever" in configured:
+        return True
+    metrics = getattr(config, "metrics", None)
+    requested: set[str] = getattr(metrics, "model_fields_set", set())
+    return "retrieval" in requested and bool(getattr(metrics, "retrieval", None))
+
+
 def validate_api_keys(config: Config) -> list[str]:
     """Check if required API keys are set.
 
@@ -100,7 +113,7 @@ def validate_api_keys(config: Config) -> list[str]:
         "openrouter": "OPENROUTER_API_KEY",
     }
 
-    provider = config.llm.provider.lower()
+    provider = config.llm.provider.lower().strip()
     if provider in provider_env_map:
         env_var = provider_env_map[provider]
         resolved_key = (

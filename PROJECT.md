@@ -30,6 +30,7 @@ Building RAG systems is easy. Knowing whether they actually works is hard.
 3. **Blame Attribution** — When answers fail, tell you WHERE: retrieval, generation, or chunking.
 4. **Synthetic Data Generation** — Auto-generate test cases from knowledge base.
 5. **CI/CD Gating** — Run evaluations as tests with threshold-based pass/fail.
+6. **MCP Server** — Let a coding assistant run evaluations and explain failures, locally.
 
 ---
 
@@ -47,6 +48,7 @@ Building RAG systems is easy. Knowing whether they actually works is hard.
 | `oaeval compare exp1 exp2` | Compare experiments |
 | `oaeval list` | List past evaluations |
 | `oaeval doctor` | System diagnostics |
+| `oaeval mcp` | Local MCP server for AI assistants |
 
 ---
 

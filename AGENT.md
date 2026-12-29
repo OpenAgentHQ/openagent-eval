@@ -37,6 +37,7 @@
 | `corpus/` | Pre-RAG health audit (contradiction, staleness, duplicates, coverage) |
 | `diagnosis/` | Blame attribution (retrieval vs generation vs chunking) |
 | `synthesis/` | Synthetic test data generation from knowledge base |
+| `mcp/` | Local MCP server: tools, limits, one process per evaluation |
 | `plugins/` | Entry-point discovery + dynamic loading |
 | `benchmarks/` | Opt-in community benchmark payloads (allowlist, preview, submission form) |
 | `exceptions/` | `OpenAgentEvalError` hierarchy |
@@ -47,6 +48,7 @@
 
 - `cli/` → everything; nothing → `cli/`
 - `core/` → `datasets/`, `metrics/`, `providers/`, `reports/`
+- `mcp/` → `config/`, `core/`, `datasets/`, `diagnosis/`, `reports/`; only `cli/` → `mcp/`
 - `metrics/`, `providers/`, `reports/` → `utils/`, `types/` only
 - `exceptions/`, `types/` → nothing (leaf modules)
 - **No circular dependencies**
