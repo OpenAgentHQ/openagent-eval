@@ -333,3 +333,77 @@ def test_nested_scopes_restore_outer_cache(monkeypatch):
     assert not outer.active and not outer.results
     judge.evaluate("p", "h")
     assert count == 3
+
+
+def test_concurrent_duplicate_miss_refreshes_lru_recency(monkeypatch):
+    """A later completion of an existing key refreshes its eviction position."""
+    from concurrent.futures import ThreadPoolExecutor
+    from contextvars import copy_context
+    from threading import Event
+
+    from openagent_eval.metrics.nli.judge import (
+        NLILabel,
+        NLIResult,
+        _item_cache,
+        nli_item_cache,
+    )
+
+    monkeypatch.setattr("openagent_eval.metrics.nli.judge._MAX_ITEM_CACHE_ENTRIES", 2)
+    judge = NLIJudge()
+    started, resume = Event(), Event()
+    expected = NLIResult(NLILabel.ENTAILMENT, 0.9, 0.9)
+
+    def predict(premise, hypothesis):
+        if premise == "A" and not started.is_set():
+            # The first call has missed the cache. Let another call insert A
+            # and then B before this original call completes its own put.
+            started.set()
+            assert resume.wait(5)
+        return expected
+
+    monkeypatch.setattr(judge, "_evaluate_uncached", predict)
+    with ThreadPoolExecutor(max_workers=1) as pool, nli_item_cache():
+        future = pool.submit(copy_context().run, judge.evaluate, "A", "claim")
+        try:
+            assert started.wait(5)
+            assert judge.evaluate("A", "claim") == expected
+            assert judge.evaluate("B", "claim") == expected
+        finally:
+            resume.set()
+        assert future.result(timeout=5) == expected
+
+        # Completing the duplicate miss for A is now the latest access.
+        # Inserting C should evict B, not A.
+        assert judge.evaluate("C", "claim") == expected
+        cache = _item_cache.get()
+        assert list(cache.results) == [(judge, "A", "claim"), (judge, "C", "claim")]
+
+
+@pytest.mark.parametrize("character", ["a", "🙂"])
+@pytest.mark.parametrize("total_length", [16_384, 16_385])
+def test_pair_character_limit_counts_both_strings(monkeypatch, character, total_length):
+    """The text retention cap is inclusive and measured in combined characters."""
+    from openagent_eval.metrics.nli.judge import (
+        NLILabel,
+        NLIResult,
+        _item_cache,
+        nli_item_cache,
+    )
+
+    judge = NLIJudge()
+    count = 0
+    result = NLIResult(NLILabel.ENTAILMENT, 0.9, 0.9)
+
+    def predict(premise, hypothesis):
+        nonlocal count
+        count += 1
+        return result
+
+    monkeypatch.setattr(judge, "_evaluate_uncached", predict)
+    premise, hypothesis = character * (total_length - 5), "claim"
+    with nli_item_cache():
+        assert judge.evaluate(premise, hypothesis) == result
+        assert judge.evaluate(premise, hypothesis) == result
+        expected_entries = int(total_length == 16_384)
+        assert len(_item_cache.get().results) == expected_entries
+        assert count == 2 - expected_entries

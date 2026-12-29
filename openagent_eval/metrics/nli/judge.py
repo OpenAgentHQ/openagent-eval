@@ -80,6 +80,7 @@ class _ItemCache:
         with self.lock:
             if self.active:
                 self.results[key] = result
+                self.results.move_to_end(key)
                 if len(self.results) > _MAX_ITEM_CACHE_ENTRIES:
                     self.results.popitem(last=False)
 
