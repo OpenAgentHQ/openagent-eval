@@ -22,7 +22,6 @@ from rich.panel import Panel
 from rich.table import Table
 
 from openagent_eval.cli.context import get_context
-from openagent_eval.cli.utils.logs import configure_logging
 from openagent_eval.diagnosis import DiagnosisAnalyzer
 from openagent_eval.diagnosis.models import BlameTarget, DiagnosisReport, FailureMode
 
@@ -115,8 +114,6 @@ def diagnose_command(
         $ oaeval diagnose reports/eval_report.json --threshold 0.5 --verbose
     """
     ctx = get_context()
-    if verbose:
-        configure_logging(verbose=True)
     path = Path(report_path)
 
     if not path.exists():
@@ -192,18 +189,20 @@ def _display_terminal(report: object, verbose: bool) -> None:
     assert isinstance(report, DiagnosisReport)
 
     # Header
+    score = f"{report.overall_health:.1%}"
     console.print(
         Panel(
             f"[bold blue]Diagnosis Report[/bold blue]\n"
             f"Items analyzed: {report.total_items}\n"
-            f"Overall health: {report.overall_health:.1%}",
+            f"Overall health: {score}",
             title="Component Diagnosis",
             border_style="blue",
         )
     )
 
     # Health indicator
-    if report.overall_health >= 0.8:
+    in_healthy_range = report.overall_health >= 0.8
+    if in_healthy_range:
         health_color = "green"
         health_label = "Healthy"
     elif report.overall_health >= 0.5:
@@ -213,10 +212,18 @@ def _display_terminal(report: object, verbose: bool) -> None:
         health_color = "red"
         health_label = "Unhealthy"
 
-    console.print(
-        f"\n[bold {health_color}]System Health: {health_label} "
-        f"({report.overall_health:.1%})[/bold {health_color}]\n"
-    )
+    health_text = f"System Health: {health_label} ({score})"
+    if any(
+        counts["items_without_usable_scores"] > 0
+        for counts in report.diagnostic_coverage.values()
+    ):
+        # Avoid claiming health when checks are missing, but keep failures visible.
+        if in_healthy_range:
+            health_color = "yellow"
+            health_text = f"Health Score: {score}"
+        health_text += " (limited diagnostic coverage)"
+
+    console.print(f"\n[bold {health_color}]{health_text}[/bold {health_color}]\n")
 
     # Blame summary
     if report.blame_summary:

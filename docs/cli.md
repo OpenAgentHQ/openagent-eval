@@ -11,7 +11,7 @@ OpenAgent Eval ships a [Typer](https://typer.tiangolo.com)-based command line in
 | `--quiet`, `-q` | Suppress non-essential output |
 | `--json` | Output machine-readable JSON |
 | `--no-color` | Disable color output |
-| `--verbose`, `-v` | Enable verbose output |
+| `--verbose`, `-v` | Include debug and info logs from OpenAgent Eval on stderr |
 
 ```bash
 oaeval --version
