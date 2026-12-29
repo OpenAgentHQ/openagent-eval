@@ -2759,3 +2759,85 @@ body {
     display: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Contributors & maintainers page
+   --------------------------------------------------------------------------- */
+.md-typeset ul.oae-people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr));
+  gap: 0.6rem;
+  margin: 1rem 0 2rem;
+  padding: 0;
+  list-style: none;
+}
+
+.md-typeset ul.oae-people--team {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+}
+
+.md-typeset ul.oae-people > li {
+  margin: 0;
+  min-width: 0;
+}
+
+.md-typeset a.oae-person {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  height: 100%;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--oae-hairline);
+  border-radius: 10px;
+  background: var(--oae-card-bg);
+  color: var(--md-default-fg-color);
+  text-decoration: none;
+  transition: border-color 0.16s var(--oae-ease);
+}
+
+.md-typeset a.oae-person:hover {
+  border-color: var(--oae-accent);
+}
+
+.md-typeset a.oae-person:focus-visible {
+  outline: 2px solid var(--oae-accent);
+  outline-offset: 2px;
+}
+
+.md-typeset .oae-person__photo {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--oae-card-bg-alt);
+}
+
+.md-typeset .oae-people--team .oae-person__photo {
+  width: 64px;
+  height: 64px;
+}
+
+.oae-person__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.oae-person__name {
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.oae-person__meta {
+  color: var(--md-default-fg-color--light);
+  font-size: 0.62rem;
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .md-typeset a.oae-person {
+    transition: none;
+  }
+}

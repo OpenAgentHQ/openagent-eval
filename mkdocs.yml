@@ -201,6 +201,7 @@ nav:
       - LanceDB Retriever: examples/lancedb.md
   - Community:
       - Contributing: contributing.md
+      - Contributors & Maintainers: contributors.md
       - Roadmap: roadmap.md
       - FAQ: faq.md
       - RFCs:
