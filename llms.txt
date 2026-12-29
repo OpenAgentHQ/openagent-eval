@@ -39,7 +39,7 @@ The links below open each page's Markdown source. The website is https://openage
 ## Providers
 
 - [Providers overview](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/index.md): How LLM, retriever and embedder adapters fit together
-- [LLM providers](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/llm/index.md): Choose between OpenAI, Anthropic, Gemini, Groq, OpenRouter, Ollama and mock
+- [LLM providers](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/llm/index.md): Choose between OpenAI, Anthropic, Amazon Bedrock, Gemini, Groq, OpenRouter, Ollama and mock
 - [API key setup](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/llm/api-key-setup.md): Set the key for each LLM provider
 - [Adding an LLM provider](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/adding-provider.md): Register your own provider through an entry point
 - [Retrievers](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/retrievers/index.md): Choose between vector stores, search engines, BM25, HTTP, memory and mock

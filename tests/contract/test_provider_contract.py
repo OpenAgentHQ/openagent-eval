@@ -11,6 +11,7 @@ import pytest
 
 from openagent_eval.providers.embedders.mock import MockEmbedder
 from openagent_eval.providers.factory import _LLM_PROVIDERS, _resolve
+from openagent_eval.providers.llm.bedrock import Bedrock
 from openagent_eval.providers.llm.mock import MockLLMProvider
 from openagent_eval.providers.retrievers.lancedb import LanceDBRetriever
 from openagent_eval.providers.retrievers.mock import MockRetriever
@@ -28,6 +29,18 @@ class TestMockLLMProviderContract(LLMProviderContract):
     @pytest.fixture
     def provider(self) -> Iterator[LLMProvider]:
         yield MockLLMProvider()
+
+
+class TestBedrockProviderContract(LLMProviderContract):
+    @pytest.fixture
+    def provider(self, monkeypatch: pytest.MonkeyPatch) -> Iterator[LLMProvider]:
+        response = {
+            "output": {"message": {"role": "assistant", "content": [{"text": "ok"}]}},
+            "stopReason": "end_turn",
+            "usage": {"inputTokens": 5, "outputTokens": 1, "totalTokens": 6},
+        }
+        monkeypatch.setattr(Bedrock, "_converse", lambda self, request: response)
+        yield Bedrock(model="us.amazon.nova-lite-v1:0")
 
 
 class TestMockRetrieverContract(RetrieverContract):

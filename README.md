@@ -300,7 +300,7 @@ New to the project? [CONTRIBUTING.md](CONTRIBUTING.md) walks through setup, the 
 
 ## Supported Providers
 
-**LLM Providers:** OpenAI · Anthropic · Google Gemini · Groq · OpenRouter · Ollama
+**LLM Providers:** OpenAI · Anthropic · [Amazon Bedrock](docs/providers/llm/bedrock.md) · Google Gemini · Groq · OpenRouter · Ollama
 
 **Retriever Providers:** Chroma · Qdrant · Pinecone · Weaviate · FAISS · pgvector · Elasticsearch · LanceDB · BM25 · In-memory · HTTP
 

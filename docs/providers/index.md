@@ -55,7 +55,7 @@ Pick your provider from the lists below. Each page has install steps, the exact
 env var, a minimal `config.yaml`, a CLI run command, and a Python SDK example.
 
 - **LLM Providers** → [llm/index.md](llm/index.md)
-  (openai, anthropic, gemini, groq, openrouter, ollama, mock)
+  (openai, anthropic, bedrock, gemini, groq, openrouter, ollama, mock)
 - **Retriever Providers** → [retrievers/index.md](retrievers/index.md)
   (chroma, qdrant, pinecone, weaviate, faiss, pgvector, elasticsearch, lancedb, bm25, memory, http, mock)
 - **Embedders** → [embedders/index.md](embedders/index.md)
