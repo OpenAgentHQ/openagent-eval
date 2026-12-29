@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -25,6 +27,7 @@ from openagent_eval.providers.pricing import (
     ModelPricing,
     estimate_cost_usd,
     get_model_pricing,
+    pricing_as_per_1m_table,
 )
 from openagent_eval.reports.html import HTMLReport
 from openagent_eval.reports.json_report import JSONReport
@@ -38,6 +41,35 @@ class TestPricingTable:
     def test_exact_lookup_is_case_insensitive(self) -> None:
         pricing = get_model_pricing("OpenAI", "GPT-4O")
         assert pricing == ModelPricing(prompt_per_1k=0.0025, completion_per_1k=0.01)
+
+    @pytest.mark.parametrize(
+        ("provider", "model", "prompt", "completion"),
+        [
+            ("gemini", "gemini-3.5-flash-lite", 0.0003, 0.0025),
+            ("gemini", "gemini-4-neon", 0.003, 0.015),
+            ("openrouter", "anthropic/claude-sonnet-4.6", 0.003, 0.015),
+        ],
+    )
+    def test_init_model_rates(
+        self, provider: str, model: str, prompt: float, completion: float
+    ) -> None:
+        assert get_model_pricing(provider, model) == ModelPricing(prompt, completion)
+
+    def test_gemini_flash_rate_change_without_restart(self) -> None:
+        model = "gemini-3.6-flash"
+        with patch("openagent_eval.providers.pricing.datetime") as clock:
+            clock.now.return_value = datetime(2026, 12, 31, 23, 59, 59, tzinfo=UTC)
+            assert estimate_cost_usd(1000, 500, "gemini", model) == pytest.approx(
+                0.002625
+            )
+            assert pricing_as_per_1m_table()["gemini"][model]["input"] == 0.75
+
+            clock.now.return_value = datetime(2027, 1, 1, tzinfo=UTC)
+            assert estimate_cost_usd(1000, 500, "gemini", model) == pytest.approx(
+                0.00525
+            )
+            assert pricing_as_per_1m_table()["gemini"][model]["input"] == 1.5
+            clock.now.assert_called_with(UTC)
 
     def test_snapshot_suffix_falls_back_to_longest_prefix(self) -> None:
         pricing = get_model_pricing("openai", "gpt-4o-2024-08-06")

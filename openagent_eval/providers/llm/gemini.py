@@ -230,7 +230,9 @@ class Gemini(LLMProvider):
         if response.usage_metadata is not None:
             metadata = response.usage_metadata
             prompt_tokens = metadata.prompt_token_count or 0
-            completion_tokens = metadata.candidates_token_count or 0
+            # Gemini bills thinking tokens as output but reports them separately.
+            thoughts = getattr(metadata, "thoughts_token_count", None) or 0
+            completion_tokens = (metadata.candidates_token_count or 0) + thoughts
             usage = TokenUsage(
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
