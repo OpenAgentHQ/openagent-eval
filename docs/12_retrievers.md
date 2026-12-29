@@ -86,7 +86,7 @@ class MyRetriever(Retriever):
 
 ## Embedders
 
-Vector retrievers (memory, FAISS, Qdrant, Pinecone, pgvector) need query and
+Vector retrievers (memory, FAISS, Qdrant, Pinecone, pgvector, LanceDB) need query and
 document embeddings. OpenAgent Eval provides an `Embedder` abstraction so the
 retrieval layer stays embedding-agnostic. Configure it once under
 `retriever.embedder` and it is injected automatically:
@@ -272,6 +272,22 @@ retriever:
     index: my-index
     mode: lexical          # or "knn"
     vector_field: embedding
+  embedder:
+    provider: sentence_transformers
+    model: all-MiniLM-L6-v2
+```
+
+### `lancedb` — LanceDB
+- **Install:** `pip install openagent-eval[lancedb]`
+- **Embedder:** required
+
+```yaml
+retriever:
+  provider: lancedb
+  settings:
+    uri: ./data/lancedb   # folder of an existing database
+    table: docs
+    metric: cosine        # or "l2" or "dot"
   embedder:
     provider: sentence_transformers
     model: all-MiniLM-L6-v2
