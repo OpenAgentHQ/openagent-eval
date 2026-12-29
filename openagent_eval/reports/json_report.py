@@ -92,6 +92,7 @@ class JSONReport(ReportGenerator):
             "errors": result.errors,
             "configuration": report_config(
                 {
+                    "pipeline": config.pipeline,
                     "dataset": {
                         "path": config.dataset.path,
                         "format": config.dataset.format,

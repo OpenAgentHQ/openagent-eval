@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+from typing import Literal
 
 import pytest
 
-from openagent_eval.benchmarks import build_payload
+from openagent_eval.benchmarks import MIN_SAMPLE_COUNT, BenchmarkConfig, build_payload
 from openagent_eval.config.models import (
     Config,
     DatasetConfig,
@@ -21,8 +22,14 @@ from openagent_eval.exceptions.benchmark import BenchmarkPayloadError
 from openagent_eval.reports.json_report import JSONReport
 
 
-def _exported(items: int, matched: int, max_examples: int) -> dict:
-    """Export a bm25 run where only the first ``matched`` answers are correct."""
+def _exported(
+    items: int,
+    matched: int,
+    max_examples: int,
+    *,
+    pipeline: Literal["rag", "agent"] = "rag",
+) -> dict:
+    """Export a run where only the first ``matched`` answers are correct."""
     results = [
         EvaluationResult(
             question=f"q{i}",
@@ -35,6 +42,7 @@ def _exported(items: int, matched: int, max_examples: int) -> dict:
         for i in range(items)
     ]
     config = Config(
+        pipeline=pipeline,
         dataset=DatasetConfig(path="data.json"),
         llm=LLMConfig(provider="mock", model="mock"),
         retriever=RetrieverConfig(provider="bm25", settings={"k": 3}),
@@ -75,6 +83,20 @@ def test_complete_export_reads_its_configuration_section() -> None:
     assert payload.metrics == {"exact_match": 0.5}
     assert payload.config.retriever == "bm25"
     assert payload.config.top_k == "1-3"
+
+
+def test_json_export_preserves_agent_pipeline_in_benchmark_payload() -> None:
+    exported = _exported(
+        items=MIN_SAMPLE_COUNT,
+        matched=MIN_SAMPLE_COUNT,
+        max_examples=MIN_SAMPLE_COUNT,
+        pipeline="agent",
+    )
+
+    payload = build_payload(exported, "customer_support")
+
+    assert payload.pipeline == "agent"
+    assert payload.config == BenchmarkConfig(retriever="other", top_k=None)
 
 
 def test_failed_items_do_not_hide_a_truncated_export() -> None:
