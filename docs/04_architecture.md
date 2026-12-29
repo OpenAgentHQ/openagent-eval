@@ -7,7 +7,7 @@ OpenAgent Eval is designed as a **Python evaluation SDK with a CLI on top**.
 This architecture enables:
 
 - CLI usage: `oaeval run config.yaml`
-- SDK usage: `from openagent_eval import Evaluator`
+- SDK usage: `from openagent_eval import Engine`
 - Single codebase, two entry points
 - Extensible plugin-based design
 

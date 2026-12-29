@@ -29,6 +29,13 @@ async def test_exact_match_ranks_first():
     assert result[0].score == pytest.approx(1.0)
 
 
+async def test_integer_ids_become_strings():
+    docs = [{"content": "alpha", "id": 0}, {"content": "beta", "id": 7}]
+    retriever = FAISSRetriever(documents=docs, embedder=MockEmbedder())
+    result = await retriever.retrieve("alpha", k=2)
+    assert {d.content: d.id for d in result} == {"alpha": "0", "beta": "7"}
+
+
 DOCS = [
     {"content": "alpha", "id": "a", "metadata": {"source": "one"}},
     {"content": "beta", "id": "b"},

@@ -19,7 +19,10 @@ Quick reference for releasing new versions of OpenAgent Eval.
 
 - [ ] Update `pyproject.toml` version
 - [ ] Update `openagent_eval/__init__.py` version (must match)
-- [ ] Update `CHANGELOG.md` with all changes since last release
+- [ ] Merge the `changelog.d/` entries into `CHANGELOG.md`: `uvx towncrier==26.9.0 build --yes --version X.Y.Z`
+- [ ] Move any entries left under `[Unreleased]` into the new version section (older PRs added them there directly)
+- [ ] Add a short summary under the new heading if users need to act on something, such as changed scores
+- [ ] Check the result: `uv run python scripts/changelog_validator.py`
 - [ ] Update comparison links in CHANGELOG.md
 
 ---
@@ -30,7 +33,7 @@ Quick reference for releasing new versions of OpenAgent Eval.
 git checkout main
 git pull origin main
 git checkout -b release/vX.Y.Z
-git add pyproject.toml openagent_eval/__init__.py CHANGELOG.md uv.lock
+git add pyproject.toml openagent_eval/__init__.py CHANGELOG.md changelog.d uv.lock
 git commit -m "chore: release vX.Y.Z"
 git push -u origin release/vX.Y.Z
 gh pr create --title "chore: release vX.Y.Z" --base main

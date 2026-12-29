@@ -86,7 +86,7 @@ oaeval run config.yaml --metrics faithfulness,answer_relevancy,latency
 | `--output`, `-o` | Override output format: `terminal`, `markdown`, `html`, `json` |
 | `--verbose`, `-v` | Enable verbose output |
 | `--dry-run` | Validate config and show evaluation plan without running |
-| `--metrics`, `-m` | Comma-separated list of metrics to run (overrides config) |
+| `--metrics`, `-m` | Comma-separated list of metrics to run (overrides config). Unknown names are ignored with a warning; if none is known, the command exits with code 2 |
 
 A config with a `variants` list runs every variant on the same dataset and ranks them. See [`variants`](config-reference.md#variants).
 
@@ -182,6 +182,10 @@ oaeval diagnose reports/<report-id>.json --threshold 0.5
 | `--threshold`, `-t` | Minimum confidence for a failure to be reported (default `0.3`) |
 | `--verbose`, `-v` | Show each failure, its step and its reason |
 
+## `oaeval audit`
+
+Run `oaeval audit ./docs --checks staleness` to see the report in the terminal. Add `--output json` to get a JSON report. Any other value for `--output` exits with code 2 before the audit starts.
+
 ## `oaeval synth`
 
 Generate test cases from a corpus (`--corpus`) or from inline text (`--text`). `--adversarial` adds adversarial cases. By default it generates all five types: `unanswerable`, `ambiguous`, `misleading`, `multi_hop` and `counterfactual`. `--types` limits them, and the LLM is only called for the types you list.
@@ -190,6 +194,8 @@ Generate test cases from a corpus (`--corpus`) or from inline text (`--text`). `
 oaeval synth --corpus ./docs --count 20 --output dataset.json
 oaeval synth --corpus ./docs --adversarial --types unanswerable,misleading
 ```
+
+Use `--output` to save the dataset. The file format is `huggingface` by default. Pass `--format json` or `--format jsonl` to change it. An unknown format exits with code 2 before the command calls a model or writes a file.
 
 If no test case is generated, for example because every LLM call failed, the command exits with code 1 and writes nothing. An existing output file is left as it is. The warnings logged above the error give the cause. If only some calls fail, the cases that were generated are saved and the command exits with code 0. The SDK returns an empty dataset instead of raising. The `mock` LLM provider doesn't return questions, so with it this command generates nothing.
 
