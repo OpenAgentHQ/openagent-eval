@@ -366,3 +366,68 @@ def test_generation_failure_fails_gate_even_when_zero_score_passes(tmp_path):
 
     assert result.exit_code == 1, result.output
     assert "Evaluation failed for 1 item(s)" in _strip_ansi(result.output)
+
+
+def test_gate_for_omitted_generation_metric_fails(tmp_path):
+    path = _write_offline_config(tmp_path)
+    before, _, after = path.read_text().partition("metrics:")
+    path.write_text(
+        before
+        + "metrics:\n  retrieval: [recall_at_k]\nreport:"
+        + after.split("report:")[1]
+    )
+    result = runner.invoke(app, ["test", str(path), "-t", "faithfulness:gte:0.5"])
+    output = " ".join(_strip_ansi(result.output).split())
+    assert result.exit_code == 1, output
+    assert "faithfulness" in output and "not found in results" in output
+    assert "enabled" in output
+
+
+@pytest.mark.parametrize("command", ["validate", "test"])
+@pytest.mark.parametrize(
+    "metrics, error",
+    [
+        ("{generation: [exact_match], retreival: [mrr]}", "metrics.retreival"),
+        ("{retreival: [mrr]}", "metrics.retreival"),
+        ("{generation: []}", "At least one metric"),
+        ("[]", "At least one metric"),
+        (
+            "{retrieval: [], generation: [], performance: [], cost: [], agent: []}",
+            "At least one metric",
+        ),
+    ],
+)
+def test_reject_invalid_metric_selection(tmp_path, command, metrics, error):
+    path = _write_offline_config(tmp_path)
+    before, _, after = path.read_text().partition("metrics:")
+    path.write_text(before + f"metrics: {metrics}\nreport:" + after.split("report:")[1])
+    result = runner.invoke(app, [command, str(path)])
+    output = " ".join(_strip_ansi(result.output).split())
+    assert result.exit_code == 2, output
+    assert error in output
+
+
+@pytest.mark.parametrize("flag", ["--no-fail-on-error", "--json"])
+def test_no_metrics_fails_even_with_output_or_error_flags(tmp_path, flag):
+    path = _write_offline_config(tmp_path)
+    before, _, after = path.read_text().partition("metrics:")
+    path.write_text(
+        before + "metrics: {generation: []}\nreport:" + after.split("report:")[1]
+    )
+    result = runner.invoke(app, ["test", str(path), flag])
+    output = " ".join(_strip_ansi(result.output).split())
+    assert result.exit_code == 2, output
+    assert "At least one metric" in output
+
+
+@pytest.mark.parametrize("command", ["validate", "test"])
+def test_nonempty_group_with_explicit_empty_group_remains_valid(tmp_path, command):
+    path = _write_offline_config(tmp_path)
+    before, _, after = path.read_text().partition("metrics:")
+    path.write_text(
+        before
+        + "metrics: {retrieval: [], generation: [exact_match]}\nreport:"
+        + after.split("report:")[1]
+    )
+    result = runner.invoke(app, [command, str(path)])
+    assert result.exit_code == 0, result.output

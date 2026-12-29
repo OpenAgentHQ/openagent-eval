@@ -29,7 +29,7 @@ These flags are available on all commands:
 | `--quiet` | `-q` | Suppress non-essential output |
 | `--json` | | Output machine-readable JSON |
 | `--no-color` | | Disable color output |
-| `--verbose` | `-v` | Enable verbose output |
+| `--verbose` | `-v` | Include debug and info logs from OpenAgent Eval on stderr |
 | `--version` | `-V` | Show version and exit |
 | `--help` | `-h` | Show help message |
 
@@ -207,7 +207,7 @@ oaeval run [CONFIG_PATH] [OPTIONS]
 | `--output` | `-o` | Override output format (terminal, markdown, html, json) | None |
 | `--verbose` | `-v` | Enable verbose output | false |
 | `--dry-run` | | Validate config and show evaluation plan without running | false |
-| `--metrics` | `-m` | Comma-separated list of metrics to run (overrides config) | None |
+| `--metrics` | `-m` | Comma-separated list of metrics to run (overrides config). Unknown names are ignored with a warning; if none is known, the command exits with code 2 | None |
 
 **Example:**
 
@@ -399,14 +399,14 @@ Delete evaluation reports.
 **Usage:**
 
 ```bash
-oaeval delete <REPORT_ID|all> [OPTIONS]
+oaeval delete <REPORT_ID|latest|latest^|all> [OPTIONS]
 ```
 
 **Arguments:**
 
 | Argument | Description | Required |
 |----------|-------------|----------|
-| `REPORT_ID` | Report ID to delete, or 'all' to delete all reports | Yes |
+| `REPORT_ID` | Report ID, `latest`, `latest^`, or `all` | Yes |
 
 **Options:**
 
@@ -419,8 +419,14 @@ oaeval delete <REPORT_ID|all> [OPTIONS]
 
 ```bash
 oaeval delete exp_2024_01_15_001
+oaeval delete latest
+oaeval delete "latest^"
 oaeval delete all --force
 ```
+
+Positional deletion selects only regular saved reports with a valid creation
+timestamp. It refuses unreadable or undated reports and ambiguous creation times,
+even with `--force`. Use an explicit report ID after inspecting the files.
 
 **Example output:**
 

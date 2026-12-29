@@ -299,6 +299,7 @@ class TestProviderUniformRetryIntegration:
                 usage_metadata=MagicMock(
                     prompt_token_count=2,
                     candidates_token_count=3,
+                    thoughts_token_count=None,
                     total_token_count=5,
                 ),
             )

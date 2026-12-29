@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import typer
 from rich.console import Console
@@ -25,7 +25,6 @@ from rich.panel import Panel
 from rich.table import Table
 
 from openagent_eval.cli.context import get_context
-from openagent_eval.cli.utils.logs import configure_logging
 from openagent_eval.config.models import LLMConfig
 from openagent_eval.exceptions.synthesis import SynthesisError
 from openagent_eval.providers.factory import get_llm_provider
@@ -76,7 +75,7 @@ def synth_command(
     adversarial_types: str | None = typer.Option(
         None,
         "--types",
-        help="Comma-separated adversarial types to generate (default: all). "
+        help="Comma-separated types for --adversarial (default: all). "
         f"Options: {', '.join(_ADVERSARIAL_TYPES)}",
     ),
     output: str | None = typer.Option(
@@ -113,11 +112,11 @@ def synth_command(
         help="Maximum concurrent LLM calls.",
         min=1,
     ),
-    output_format: str = typer.Option(
+    output_format: Literal["huggingface", "json", "jsonl"] = typer.Option(
         "huggingface",
         "--format",
         "-f",
-        help="Output dataset format (huggingface, json, jsonl).",
+        help="Output dataset format.",
     ),
     verbose: bool = typer.Option(
         False,
@@ -146,7 +145,7 @@ def synth_command(
         chunk_size (int): Maximum chunk size in characters. Defaults to 2000.
         chunk_overlap (int): Overlap between consecutive chunks in characters. Defaults to 200.
         max_concurrent (int): Maximum concurrent LLM API calls. Defaults to 5.
-        output_format (str): Output format for the dataset ('huggingface', 'json', 'jsonl').
+        output_format (Literal["huggingface", "json", "jsonl"]): Dataset format.
             Defaults to 'huggingface'.
         verbose (bool): Show detailed generation progress and sample test cases.
             Defaults to False.
@@ -163,8 +162,6 @@ def synth_command(
         $ oaeval synth --corpus ./kb/ --count 20 --adversarial --output dataset.json
     """
     ctx = get_context()
-    if verbose:
-        configure_logging(verbose=True)
 
     # Validate inputs
     if not corpus and not text:
@@ -173,6 +170,13 @@ def synth_command(
 
     if corpus and text:
         console.print("[red]Error:[/red] Cannot use both --corpus and --text.")
+        raise typer.Exit(code=2)
+
+    if chunk_overlap >= chunk_size:
+        console.print(
+            f"[red]Error:[/red] --chunk-overlap ({chunk_overlap}) must be smaller "
+            f"than --chunk-size ({chunk_size})."
+        )
         raise typer.Exit(code=2)
 
     # Parse adversarial types
@@ -186,6 +190,10 @@ def synth_command(
             console.print(f"[red]Error:[/red] Invalid adversarial type: {e}")
             console.print(f"[dim]Valid types: {', '.join(_ADVERSARIAL_TYPES)}[/dim]")
             raise typer.Exit(code=2) from e
+
+    if adversarial_types is not None and not adversarial:
+        console.print("[red]Error:[/red] --types requires --adversarial.")
+        raise typer.Exit(code=2)
 
     # Create LLM provider
     try:

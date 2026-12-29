@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import typer
 from rich.console import Console
@@ -23,7 +23,6 @@ from rich.table import Table
 from openagent_eval import __version__
 from openagent_eval.cli.context import get_context
 from openagent_eval.cli.utils.helpers import load_config_from_path
-from openagent_eval.cli.utils.logs import configure_logging
 from openagent_eval.config.models import LLMConfig
 from openagent_eval.corpus.auditor import CorpusAuditor
 from openagent_eval.corpus.models import AuditReport, IssueSeverity
@@ -163,11 +162,11 @@ def audit_command(
         "--llm-model",
         help="LLM model for the contradiction check. Falls back to 'corpus.model'.",
     ),
-    output: str | None = typer.Option(
+    output: Literal["json"] | None = typer.Option(
         None,
         "--output",
         "-o",
-        help="Output format (json, or leave empty for terminal).",
+        help="Output format (omit for terminal output).",
     ),
     verbose: bool = typer.Option(
         False,
@@ -194,7 +193,7 @@ def audit_command(
         llm_provider (str | None): LLM provider for the contradiction check.
             Defaults to None, which skips that check.
         llm_model (str | None): LLM model for the contradiction check. Defaults to None.
-        output (str | None): Output format. Use 'json' for machine-readable JSON,
+        output (Literal["json"] | None): Use 'json' for machine-readable JSON,
             or omit for standard terminal format. Defaults to None.
         verbose (bool): Show detailed audit metrics and diagnostic summaries.
             Defaults to False.
@@ -212,7 +211,6 @@ def audit_command(
 
     if verbose:
         ctx.verbose = True
-        configure_logging(verbose=True)
 
     # Load the optional corpus config section from a config file. Explicit CLI
     # flags take precedence over the file's values (see _resolve_audit_settings).
@@ -249,7 +247,8 @@ def audit_command(
         raise typer.Exit(code=2)
 
     # JSON mode prints the report alone, so its output can be piped to a parser.
-    quiet = ctx.quiet or output == "json"
+    json_output = ctx.json_output or output == "json"
+    quiet = ctx.quiet or json_output
     if not quiet:
         console.print(f"[bold blue]OpenAgent Eval[/bold blue] v{__version__}")
         console.print(f"[dim]Corpus: {corpus_path}[/dim]\n")
@@ -322,7 +321,7 @@ def audit_command(
     elapsed = time.time() - start_time
 
     # Output results
-    if output == "json":
+    if json_output:
         _output_json(report, elapsed)
     else:
         _display_report(report, elapsed, verbose)
