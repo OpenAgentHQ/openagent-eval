@@ -183,6 +183,7 @@ nav:
   - Guide:
       - Architecture: architecture.md
       - CLI Reference: cli.md
+      - MCP Server: mcp.md
       - Configuration Reference: config-reference.md
       - Plugin Development: plugin-development.md
       - Environment Variables: environment-variables.md
@@ -201,3 +202,4 @@ nav:
       - RFCs:
           - Opt-in community benchmarks: rfcs/0001-opt-in-community-benchmarks.md
           - Multi-step agent pipeline: rfcs/0002-agent-pipeline.md
+          - Local MCP server: rfcs/0003-local-mcp-server.md
