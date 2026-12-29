@@ -33,6 +33,15 @@ class TestQuestionGenerator:
         assert gen._llm is mock_llm
 
     @pytest.mark.asyncio
+    async def test_generate_preserves_braces_in_context(self) -> None:
+        mock_llm = _make_mock_llm('[{"question": "Which port?", "answer": "80"}]')
+        context = 'config: {"port": 80, "label": "{count}"}'
+
+        await QuestionGenerator(mock_llm).generate(context=context, count=1)
+
+        assert context in mock_llm.generate.await_args.args[0]
+
+    @pytest.mark.asyncio
     async def test_generate_empty_context(self) -> None:
         """Test that empty context returns empty list."""
         mock_llm = _make_mock_llm()

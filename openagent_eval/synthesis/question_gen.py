@@ -101,8 +101,7 @@ class QuestionGenerator:
             return []
 
         prompt = _QUESTION_GENERATION_PROMPT.format(
-            count=count,
-            context=context.strip().replace("{", "{{").replace("}", "}}"),
+            count=count, context=context.strip()
         )
 
         try:
