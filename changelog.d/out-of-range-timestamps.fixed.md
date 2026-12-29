@@ -1,1 +1,0 @@
-The corpus staleness audit now ignores numeric `updated_at`-style metadata values that are out of the platform's timestamp range, such as `1e20`, instead of aborting the audit with `OverflowError`. (@jay23606)

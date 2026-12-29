@@ -14,6 +14,7 @@ from openagent_eval.exceptions.provider import (
     ProviderConnectionError,
     ProviderExecutionError,
 )
+from openagent_eval.providers._api_keys import clean_api_key
 from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document
 
@@ -59,6 +60,7 @@ class QdrantRetriever(Retriever):
                 message="QdrantRetriever requires an embedder (set retriever.embedder)",
                 provider_name=self.name,
             )
+        api_key = clean_api_key(api_key, self.name)
         self._collection = collection_name
         self._embedder = embedder
         self._distance = distance
