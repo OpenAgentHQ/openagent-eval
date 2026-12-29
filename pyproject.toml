@@ -101,8 +101,10 @@ elasticsearch = ["elasticsearch[async]>=8.0.0,<9"]
 bm25 = ["rank-bm25>=0.2.0"]
 # --- Response cache backends ----------------------------------------------
 redis = ["redis>=5.0.0"]
+# --- MCP server ------------------------------------------------------------
+mcp = ["fastmcp>=4.2,<5"]
 all = [
-    "openagent-eval[dev,evaluation,corpus,nli,datasets,pdf,providers,qdrant,pinecone,weaviate,faiss,pgvector,elasticsearch,bm25,redis]",
+    "openagent-eval[dev,evaluation,corpus,nli,datasets,pdf,providers,qdrant,pinecone,weaviate,faiss,pgvector,elasticsearch,bm25,redis,mcp]",
 ]
 
 [project.scripts]
@@ -183,6 +185,36 @@ exclude_lines = [
     "if __name__ == .__main__.",
     "raise NotImplementedError",
 ]
+
+# Changelog entries live in changelog.d/ until a release (see Release.md).
+[tool.towncrier]
+directory = "changelog.d"
+filename = "CHANGELOG.md"
+template = "changelog.d/_template.md"
+start_string = "<!-- towncrier release notes start -->\n"
+title_format = "## [{version}] - {project_date}"
+underlines = ["", "", ""]
+
+[[tool.towncrier.type]]
+name = "Breaking"
+
+[[tool.towncrier.type]]
+name = "Added"
+
+[[tool.towncrier.type]]
+name = "Changed"
+
+[[tool.towncrier.type]]
+name = "Deprecated"
+
+[[tool.towncrier.type]]
+name = "Removed"
+
+[[tool.towncrier.type]]
+name = "Fixed"
+
+[[tool.towncrier.type]]
+name = "Security"
 
 [dependency-groups]
 dev = [

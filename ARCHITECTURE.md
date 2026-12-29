@@ -29,10 +29,11 @@ CLI is thin shell — zero business logic, only parse + delegate + display.
 | `corpus/` | `auditor.py`, `contradiction.py`, `staleness.py`, `duplicates.py`, `coverage.py` | Pre-RAG corpus health check |
 | `diagnosis/` | `analyzer.py`, `blame.py`, `chunking.py` | Blame attribution for failures |
 | `synthesis/` | `generator.py`, `question_gen.py`, `adversarial.py` | Synthetic test data generation |
+| `mcp/` | `server.py`, `runs.py`, `worker.py`, `results.py`, `limits.py` | Local MCP server (RFC 0003) |
 | `plugins/` | `discovery.py`, `loader.py`, `manager.py` | Entry-point plugin system |
 | `cicd/` | `plugin.py`, `thresholds.py` | Pytest plugin for CI/CD gating |
 | `benchmarks/` | `schema.py`, `payload.py`, `submission.py` | Opt-in community benchmark payloads (RFC 0001) |
-| `exceptions/` | `base.py` + 11 domain files | `OpenAgentEvalError` hierarchy |
+| `exceptions/` | `base.py` + 13 domain files | `OpenAgentEvalError` hierarchy |
 
 ---
 
@@ -55,6 +56,7 @@ CLI is thin shell — zero business logic, only parse + delegate + display.
 ```
 cli/ → core/ → datasets/, metrics/, providers/, reports/
      → corpus/, diagnosis/, synthesis/
+mcp/ → config/, core/, datasets/, diagnosis/, reports/ (only cli/ imports mcp/)
 
 metrics/ → providers/ (for LLM-as-Judge)
 corpus/ → providers/ (for LLM-as-Judge)
