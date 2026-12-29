@@ -29,7 +29,7 @@ These flags are available on all commands:
 | `--quiet` | `-q` | Suppress non-essential output |
 | `--json` | | Output machine-readable JSON |
 | `--no-color` | | Disable color output |
-| `--verbose` | `-v` | Enable verbose output |
+| `--verbose` | `-v` | Include debug and info logs from OpenAgent Eval on stderr |
 | `--version` | `-V` | Show version and exit |
 | `--help` | `-h` | Show help message |
 
