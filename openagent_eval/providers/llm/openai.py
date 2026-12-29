@@ -48,6 +48,7 @@ from openagent_eval.exceptions.provider import (
     ProviderError,
     ProviderExecutionError,
 )
+from openagent_eval.providers._api_keys import clean_api_key
 from openagent_eval.providers.base.llm import LLMProvider
 from openagent_eval.providers.base.retry import retry_with_backoff
 from openagent_eval.providers.llm._streaming import close_async_stream
@@ -127,6 +128,7 @@ class OpenAIProvider(LLMProvider):
             self._temperature = temperature
             self._max_tokens = max_tokens
 
+        self._api_key = clean_api_key(self._api_key, self.name)
         if not self._api_key:
             raise ProviderConnectionError(
                 message="OpenAI API key not provided. Set OPENAI_API_KEY environment variable or pass api_key parameter.",

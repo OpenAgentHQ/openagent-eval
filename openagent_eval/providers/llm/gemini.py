@@ -31,6 +31,7 @@ from openagent_eval.exceptions.provider import (
     ProviderError,
     ProviderExecutionError,
 )
+from openagent_eval.providers._api_keys import clean_api_key
 from openagent_eval.providers.base.llm import LLMProvider
 from openagent_eval.providers.base.retry import retry_with_backoff
 from openagent_eval.providers.llm._streaming import close_async_stream
@@ -132,7 +133,9 @@ class Gemini(LLMProvider):
                 else max_tokens
             )
 
-        resolved_api_key = api_key or os.environ.get("GEMINI_API_KEY")
+        resolved_api_key = clean_api_key(
+            api_key or os.environ.get("GEMINI_API_KEY"), self.name
+        )
         if not resolved_api_key:
             raise ProviderConnectionError(
                 message="Gemini API key not provided. Pass api_key or set GEMINI_API_KEY env var.",
