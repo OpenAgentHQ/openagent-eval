@@ -76,6 +76,10 @@ plugins:
   - tags:
       enabled: true
 
+# Copies llms.txt from the repository root to the site root
+hooks:
+  - scripts/mkdocs_hooks.py
+
 # -----------------------------------------------------------------------------
 # Markdown extensions
 # -----------------------------------------------------------------------------
