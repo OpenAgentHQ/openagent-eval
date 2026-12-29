@@ -153,7 +153,7 @@ def test_unknown_blame_target_is_skipped_in_recommendations() -> None:
     analyzer = DiagnosisAnalyzer()
 
     recommendations = analyzer._build_recommendations(
-        {"not_a_target": 5, "retrieval": 1}, {}
+        {"not_a_target": 5, "retrieval": 1}, {}, []
     )
 
     assert recommendations

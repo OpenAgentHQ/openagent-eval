@@ -278,3 +278,15 @@ def test_diagnose_verbose_shows_detailed_failures(
     assert "Empty Retrieval" in output
     assert "No contexts were retrieved" in output
     assert "What is RAG?" in output
+
+
+def test_diagnose_labels_generation_errors(tmp_path: Path) -> None:
+    report = tmp_path / "report.json"
+    _write_report(report, [{"question": "Q1", "metadata": {"error": "HTTP 500"}}])
+
+    result = runner.invoke(app, ["diagnose", str(report), "--verbose"])
+
+    assert result.exit_code == 0, result.output
+    output = strip_ansi(result.output)
+    assert "Generation Error" in output
+    assert "generation_error" not in output

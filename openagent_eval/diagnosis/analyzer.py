@@ -174,7 +174,9 @@ class DiagnosisAnalyzer:
                 healthy_count += 1
 
         # Build recommendations
-        recommendations = self._build_recommendations(blame_counts, failure_counts)
+        recommendations = self._build_recommendations(
+            blame_counts, failure_counts, all_failures
+        )
 
         overall_health = 1.0 if not results else healthy_count / len(results)
 
@@ -268,6 +270,10 @@ class DiagnosisAnalyzer:
         else:
             contexts = [context for context in raw_contexts if isinstance(context, str)]
 
+        generation_error = _message(metadata.get("error"))
+        if generation_error is None and metadata.get("failed") is True:
+            generation_error = _message(metadata.get("error_type")) or "Unknown error"
+
         return ComponentScores(
             question=question,
             retrieval_scores=retrieval_scores,
@@ -277,7 +283,7 @@ class DiagnosisAnalyzer:
             answer_length=len(str(item.get("answer", ""))),
             latency_ms=_finite_number(metadata.get("latency_ms")),
             retrieval_error=_message(metadata.get("retrieval_error")),
-            generation_error=_message(metadata.get("error")),
+            generation_error=generation_error,
         )
 
     def _extract_validated_contexts(
@@ -297,13 +303,15 @@ class DiagnosisAnalyzer:
         self,
         blame_counts: dict[str, int],
         failure_counts: dict[str, int],
+        failures: list[FailureInstance],
     ) -> list[str]:
         """Generate actionable recommendations based on blame distribution."""
         if not blame_counts:
             return ["No significant failures detected. System appears healthy."]
 
+        targets = {failure.mode: failure.blame for failure in failures}
         recommendations = [
-            f"[{BlameTarget.RETRIEVAL.value.upper()}] "
+            f"[{targets[mode].value.upper()}] "
             f"({failure_counts[mode.value]} failures) {advice}"
             for mode, advice in _MODE_RECOMMENDATIONS.items()
             if mode.value in failure_counts

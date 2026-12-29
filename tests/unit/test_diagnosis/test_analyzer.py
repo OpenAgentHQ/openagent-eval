@@ -62,6 +62,42 @@ class TestDiagnosisAnalyzer:
         assert report.blame_summary == {"generation": 1}
         assert report.failure_summary == {"generation_error": 1}
         assert "HTTP 500" in report.failures[0].reason
+        assert report.recommendations[0].startswith("[GENERATION] (1 failures)")
+
+    def test_failed_item_without_error_message_uses_error_type(self) -> None:
+        report = self.analyzer.analyze(
+            [
+                {
+                    "contexts": [],
+                    "metadata": {
+                        "failed": True,
+                        "error": "",
+                        "error_type": "TimeoutError",
+                    },
+                }
+            ]
+        )
+
+        assert report.failure_summary == {"generation_error": 1}
+        assert report.failures[0].reason == "Generation failed: TimeoutError"
+
+    def test_failed_item_without_error_details_still_blames_generation(self) -> None:
+        report = self.analyzer.analyze([{"metadata": {"failed": True}}])
+
+        assert report.failure_summary == {"generation_error": 1}
+        assert report.failures[0].reason == "Generation failed: Unknown error"
+
+    def test_error_type_alone_does_not_mark_a_call_as_failed(self) -> None:
+        report = self.analyzer.analyze(
+            [
+                {
+                    "contexts": ["ctx"],
+                    "metadata": {"failed": False, "error_type": "TimeoutError"},
+                }
+            ]
+        )
+
+        assert "generation_error" not in report.failure_summary
 
     def test_failed_item_placeholders_do_not_trigger_score_checks(self) -> None:
         for extra in ({}, {"pipeline": "agent", "trajectory": []}):
