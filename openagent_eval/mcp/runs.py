@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from openagent_eval.exceptions.mcp import MCPRequestError
+from openagent_eval.mcp.limits import reports_folder
 from openagent_eval.mcp.models import RunRequest, RunStatus
 from openagent_eval.mcp.processes import stop_tree
 from openagent_eval.mcp.run_files import RunFolder
@@ -33,6 +34,7 @@ _EXIT_SECONDS = 3
 class _Run:
     process: subprocess.Popen[bytes]
     folder: Path
+    report: Path
     cancelled: bool = False
     done_at: float | None = None
     """When the worker was first seen to have reported its result."""
@@ -72,6 +74,7 @@ class RunManager:
                 run_id=run_id,
                 config_path=config_path,
                 limit=limit,
+                reports_dir=reports_folder(self._settings),
                 settings=self._settings,
             )
             self._runs[run_id] = self._launch(request)
@@ -133,8 +136,12 @@ class RunManager:
         if run.final.state != "finished":
             # The run may have been stopped while, or just after, saving it.
             with contextlib.suppress(OSError):
-                (self._settings.reports_dir / f"{run_id}.json").unlink()
+                run.report.unlink()
         return run.final
+
+    def report_dir(self, run_id: str) -> Path:
+        """Where a run saves its report, even if the config has changed since."""
+        return self._get(run_id).report.parent
 
     def _get(self, run_id: str) -> _Run:
         run = self._runs.get(run_id)
@@ -170,7 +177,8 @@ class RunManager:
                 # Lets stop_tree() find what the worker started.
                 start_new_session=True,
             )
-        return _Run(process=process, folder=folder)
+        report = request.reports_dir / f"{request.run_id}.json"
+        return _Run(process=process, folder=folder, report=report)
 
 
 def _describe_end(

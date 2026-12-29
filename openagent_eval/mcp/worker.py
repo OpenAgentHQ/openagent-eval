@@ -13,12 +13,14 @@ import json
 import os
 import site
 import sys
+import tempfile
 import threading
 import traceback
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from typing import Any
 
+from openagent_eval.config.validator import uses_retriever
 from openagent_eval.exceptions import OpenAgentEvalError
 from openagent_eval.exceptions.mcp import RunRefusedError
 from openagent_eval.mcp.limits import load_run_config, refusals, resolve_config_path
@@ -99,12 +101,29 @@ async def _evaluate(request: RunRequest, run_dir: Path) -> None:
     items = load_dataset(config.dataset)
     _refuse(refusals(config, len(items), request.settings))
 
+    # A run that can't be saved, or measured, shouldn't cost anything.
+    _check_can_save(request.reports_dir)
+    engine = Engine(config)
+    if engine.retriever_error and uses_retriever(config):
+        raise RunRefusedError(
+            f"The retriever isn't available: {engine.retriever_error}"
+        )
+
     _write_event(run_dir, done=0, total=len(items))
-    report = await Engine(config).run(
+    report = await engine.run(
         items,
         on_item_done=lambda done, total: _write_event(run_dir, done=done, total=total),
     )
-    ReportManager().save_report(report, request.settings.reports_dir, request.run_id)
+    ReportManager().save_report(report, request.reports_dir, request.run_id)
+
+
+def _check_can_save(folder: Path) -> None:
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryFile(dir=folder):
+            pass
+    except OSError as e:
+        raise RunRefusedError(f"Reports can't be saved in {folder}: {e}") from e
 
 
 def _refuse(reasons: list[str]) -> None:

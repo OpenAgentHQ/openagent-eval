@@ -10,7 +10,9 @@ class ServerSettings(BaseModel):
     """Limits the user sets when starting the server. Tools can't change them."""
 
     project_dir: Path
-    reports_dir: Path
+    reports_dir: Path | None = Field(
+        None, description="Follows the project's config when not set"
+    )
     max_items: int = Field(50, ge=1)
     allow_agent_code: bool = False
     read_only: bool = False
@@ -22,6 +24,7 @@ class RunRequest(BaseModel):
     run_id: str
     config_path: Path
     limit: int | None = None
+    reports_dir: Path
     settings: ServerSettings
 
 

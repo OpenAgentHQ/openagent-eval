@@ -112,6 +112,11 @@ class Engine:
             retriever_error=self._retriever_error,
         )
 
+    @property
+    def retriever_error(self) -> str | None:
+        """Why the configured retriever couldn't be created, if it couldn't."""
+        return self._retriever_error
+
     async def run(
         self,
         dataset: list[dict[str, Any]],

@@ -11,18 +11,24 @@ from pathlib import Path
 from types import FrameType
 from typing import Annotated, Any, ParamSpec, TypeVar
 
-from fastmcp import FastMCP
-from fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from openagent_eval import __version__
 from openagent_eval.config.validator import validate_api_keys
+from openagent_eval.core.preflight import find_problems
 from openagent_eval.datasets.factory import load_dataset
 from openagent_eval.exceptions import OpenAgentEvalError
 from openagent_eval.exceptions.mcp import MCPRequestError, RunRefusedError
 from openagent_eval.mcp import results
-from openagent_eval.mcp.limits import load_run_config, refusals, resolve_config_path
+from openagent_eval.mcp._fastmcp import FastMCP, ToolError
+from openagent_eval.mcp.limits import (
+    folder_problem,
+    load_run_config,
+    refusals,
+    reports_folder,
+    resolve_config_path,
+)
 from openagent_eval.mcp.models import (
     Comparison,
     ConfigCheck,
@@ -110,7 +116,7 @@ class EvalTools:
         path = resolve_config_path(config_path, self._settings.project_dir)
         config = await asyncio.to_thread(load_run_config, path, limit)
         # The worker checks again once it knows the number of items.
-        if reasons := refusals(config, None, self._settings):
+        if reasons := refusals(config, None, self._settings) + find_problems(config):
             raise RunRefusedError(" ".join(reasons))
         return self._runs.status(await self._start(path, limit))
 
@@ -152,7 +158,9 @@ class EvalTools:
             status = await asyncio.to_thread(self._runs.status, run_id)
         if status.state == "finished":
             status.report = results.overview(
-                await asyncio.to_thread(self._load, run_id)
+                await asyncio.to_thread(
+                    self._load, run_id, self._runs.report_dir(run_id)
+                )
             )
         return status
 
@@ -217,6 +225,13 @@ class EvalTools:
                 message = e.message if isinstance(e, OpenAgentEvalError) else str(e)
                 problems.append(f"Dataset can't be loaded: {message}")
         problems += refusals(config, items, self._settings)
+        problems += find_problems(config)
+        if folder_error := self._folder_problem():
+            problems.append(folder_error)
+        if self._settings.read_only:
+            problems.append(
+                "The server was started with --read-only, so it can't run evaluations"
+            )
         missing = validate_api_keys(config) if config.pipeline == "rag" else []
         metrics = config.metrics
         return ConfigCheck(
@@ -235,17 +250,26 @@ class EvalTools:
             items=items,
             missing_api_keys=missing,
             problems=problems,
-            can_run=not problems and not missing and not self._settings.read_only,
+            can_run=not problems and not missing,
         )
 
-    def _load(self, report_id: str) -> results.Report:
+    def _folder_problem(self) -> str | None:
+        try:
+            return folder_problem(reports_folder(self._settings))
+        except MCPRequestError as e:
+            return e.message
+
+    def _load(self, report_id: str, folder: Path | None = None) -> results.Report:
         if any(char in report_id for char in "/\\:"):
             raise MCPRequestError("Pass a report ID, not a path")
-        folder = self._settings.reports_dir
+        folder = folder or reports_folder(self._settings)
         # Looking in a missing folder would create it.
         if not folder.is_dir():
             raise MCPRequestError(f"No reports found in {folder}")
         found = resolve_saved_id(report_id, folder, self._manager)
+        path = (folder / f"{found}.json").resolve()
+        if not path.is_relative_to(folder.resolve()):
+            raise MCPRequestError(f"Report {found} leads outside the reports folder")
         try:
             report: Any = self._manager.load_report(found, folder)
         except FileNotFoundError as e:
@@ -258,15 +282,17 @@ class EvalTools:
         return {**clean(report), "report_id": found}
 
     def _list(self, limit: int) -> list[ReportOverview]:
-        folder = self._settings.reports_dir
+        folder = reports_folder(self._settings)
         if not folder.is_dir():
             return []
         saved = self._manager.list_reports(folder)[:limit]
-        return [self._describe(**entry) for entry in saved]
+        return [self._describe(folder, **entry) for entry in saved]
 
-    def _describe(self, report_id: str, created_at: str) -> ReportOverview:
+    def _describe(
+        self, folder: Path, report_id: str, created_at: str
+    ) -> ReportOverview:
         try:
-            return results.overview(self._load(report_id))
+            return results.overview(self._load(report_id, folder))
         except MCPRequestError as e:
             # One bad file shouldn't hide the other reports.
             return results.unreadable(report_id, created_at, e.message)
@@ -335,12 +361,3 @@ def _clean_up_when_stopped(runs: RunManager) -> None:
     for name in ("SIGINT", "SIGTERM", "SIGHUP"):
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), stop)
-
-
-def default_reports_dir(project_dir: Path) -> Path:
-    """Where the project's config saves reports, or ``reports`` without one."""
-    try:
-        config = load_run_config(resolve_config_path(None, project_dir))
-    except OpenAgentEvalError:
-        return project_dir / "reports"
-    return project_dir / config.report.output_dir

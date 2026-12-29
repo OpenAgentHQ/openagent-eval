@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import subprocess
+import sys
 import threading
 import time
 from typing import TYPE_CHECKING, Any
@@ -16,7 +19,7 @@ from fastmcp import Client
 from fastmcp.exceptions import ToolError
 
 from openagent_eval.mcp.runs import RunManager
-from openagent_eval.mcp.server import EvalTools, create_server, default_reports_dir
+from openagent_eval.mcp.server import EvalTools, create_server
 from tests.unit.test_mcp.conftest import (
     make_item,
     make_report,
@@ -167,13 +170,85 @@ async def test_reading_without_reports_does_not_create_the_folder(
     assert not (project / "reports").exists()
 
 
-def test_reports_dir_comes_from_the_config(project: Path) -> None:
-    with (project / "config.yaml").open("a", encoding="utf-8") as stream:
-        stream.write("report: {output_dir: runs}\n")
-    assert default_reports_dir(project) == project / "runs"
+async def test_reports_are_saved_where_the_current_config_says(project: Path) -> None:
+    settings = make_settings(project, reports_dir=None)
+    config = project / "config.yaml"
+    text = config.read_text("utf-8")
+    async with Client(create_server(settings)) as client:
+        config.write_text(f"{text}report: {{output_dir: runs}}\n", encoding="utf-8")
+        started = await call(client, "start_evaluation")
+        # A finished run's report is still found after the folder changes.
+        config.write_text(f"{text}report: {{output_dir: later}}\n", encoding="utf-8")
+        status = await call(client, "get_run", run_id=started["run_id"])
+        assert status["report"]["report_id"] == started["run_id"], status
+        assert (await call(client, "list_reports"))["result"] == []
 
-    (project / "config.yaml").write_text("not: valid", encoding="utf-8")
-    assert default_reports_dir(project) == project / "reports"
+    assert (project / "runs" / f"{started['run_id']}.json").is_file()
+
+
+async def test_check_config_gives_the_reason_for_read_only(project: Path) -> None:
+    server = create_server(make_settings(project, read_only=True))
+    async with Client(server) as client:
+        assert "--read-only" in (await call(client, "check_config"))["problems"][0]
+
+
+async def test_config_problems_are_found_before_a_run(project: Path) -> None:
+    config = project / "config.yaml"
+    text = config.read_text("utf-8").replace(
+        "provider: mock}\nmetrics", "provider: http}\nmetrics"
+    )
+    config.write_text(text, encoding="utf-8")
+    async with Client(create_server(make_settings(project))) as client:
+        check = await call(client, "check_config")
+        with pytest.raises(ToolError, match="url"):
+            await client.call_tool("start_evaluation", {})
+
+    assert check["can_run"] is False
+    assert "url" in check["problems"][0]
+
+
+async def test_check_config_reports_an_unusable_reports_folder(project: Path) -> None:
+    (project / "file").write_text("", encoding="utf-8")
+    settings = make_settings(project, reports_dir=project / "file" / "reports")
+    async with Client(create_server(settings)) as client:
+        check = await call(client, "check_config")
+
+    assert check["can_run"] is False
+    assert "Reports can't be saved" in check["problems"][0]
+
+
+async def test_report_links_that_leave_the_folder_are_refused(project: Path) -> None:
+    save(project, "ok", 1.0, day=1)
+    outside = project / "outside.json"
+    outside.write_text((project / "reports" / "ok.json").read_text("utf-8"), "utf-8")
+    try:
+        (project / "reports" / "link.json").symlink_to(outside)
+    except OSError:
+        pytest.skip("creating links needs extra rights on this system")
+    async with Client(create_server(make_settings(project))) as client:
+        with pytest.raises(ToolError, match="outside the reports folder"):
+            await client.call_tool("get_report", {"report_id": "link"})
+
+
+@pytest.mark.parametrize(
+    "content", ["OPENAI_API_KEY=x".encode("utf-16"), b"FASTMCP_LOG_LEVEL=trace"]
+)
+def test_server_ignores_the_projects_env_file(project: Path, content: bytes) -> None:
+    (project / ".env").write_bytes(content)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("FASTMCP_")}
+    code = (
+        "import os, openagent_eval.mcp.server; print('FASTMCP_ENV_FILE' in os.environ)"
+    )
+
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+
+    assert (result.returncode, result.stdout.strip()) == (0, "False"), result.stderr
 
 
 async def test_unreadable_report_does_not_hide_the_others(project: Path) -> None:

@@ -6,8 +6,15 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from openagent_eval.config.models import Config
 from openagent_eval.exceptions.mcp import MCPRequestError
-from openagent_eval.mcp.limits import load_run_config, refusals, resolve_config_path
+from openagent_eval.mcp import limits
+from openagent_eval.mcp.limits import (
+    load_run_config,
+    refusals,
+    reports_folder,
+    resolve_config_path,
+)
 from tests.unit.test_mcp.conftest import make_settings, write_agent, write_rag_config
 
 if TYPE_CHECKING:
@@ -89,3 +96,93 @@ def test_variants_are_refused(project: Path) -> None:
         stream.write("variants: [{name: a}, {name: b}]\n")
 
     assert "oaeval run" in refusals(load_run_config(path), 1, make_settings(project))[0]
+
+
+@pytest.mark.parametrize(
+    ("overrides", "allowed"),
+    [
+        ({}, True),
+        ({"retriever": {"provider": "chroma"}}, True),
+        ({"retriever": {"provider": "http", "settings": {"url": "u"}}}, False),
+        (
+            {
+                "retriever": {
+                    "provider": "memory",
+                    "embedder": {"provider": "sentence_transformers", "model": "m"},
+                }
+            },
+            True,
+        ),
+        (
+            {
+                "retriever": {
+                    "provider": "memory",
+                    "embedder": {"provider": "hosted", "model": "m"},
+                }
+            },
+            False,
+        ),
+        ({"llm": {"provider": " Mock ", "model": "m"}}, True),
+    ],
+)
+def test_only_fully_local_runs_have_no_item_limit(
+    project: Path, overrides: dict[str, object], allowed: bool
+) -> None:
+    config = Config.model_validate(
+        {
+            "dataset": {"path": "data.json"},
+            "llm": {"provider": "mock", "model": "m"},
+            "retriever": {"provider": "mock"},
+            "metrics": {"generation": ["exact_match"]},
+            **overrides,
+        }
+    )
+
+    reasons = refusals(config, 3, make_settings(project, max_items=2))
+
+    assert (reasons == []) is allowed
+
+
+def test_metrics_that_call_a_hosted_model_are_limited(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = project / "config.yaml"
+    path.write_text(path.read_text("utf-8").replace("exact_match", "faithfulness"))
+    config, settings = load_run_config(path), make_settings(project, max_items=2)
+
+    monkeypatch.setattr(limits, "is_installed", lambda _name: False)
+    assert refusals(config, 3, settings) == []
+    monkeypatch.setattr(limits, "is_installed", lambda name: name == "ragas")
+    assert "3 items" in refusals(config, 3, settings)[0]
+
+
+def test_a_plugin_that_replaces_a_local_provider_is_limited(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = load_run_config(project / "config.yaml")
+    monkeypatch.setattr(limits, "has_plugin", lambda _group, name: name == "mock")
+
+    assert "3 items" in refusals(config, 3, make_settings(project, max_items=2))[0]
+
+
+def test_reports_folder_follows_the_current_config(project: Path) -> None:
+    config, text = project / "config.yaml", ""
+    settings = make_settings(project, reports_dir=None)
+    text = config.read_text("utf-8")
+
+    config.unlink()
+    assert reports_folder(settings) == project.resolve() / "reports"
+    config.write_text(f"{text}report: {{output_dir: runs}}\n", encoding="utf-8")
+    assert reports_folder(settings) == project.resolve() / "runs"
+    config.write_text(f"{text}report: {{output_dir: other}}\n", encoding="utf-8")
+    assert reports_folder(settings) == project.resolve() / "other"
+
+    config.write_text("not: valid", encoding="utf-8")
+    with pytest.raises(MCPRequestError, match="reports folder"):
+        reports_folder(settings)
+
+
+def test_reports_folder_set_by_the_user_is_kept(project: Path) -> None:
+    (project / "config.yaml").write_text("not: valid", encoding="utf-8")
+
+    assert reports_folder(make_settings(project)) == project / "reports"

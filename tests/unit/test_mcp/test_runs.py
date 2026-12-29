@@ -124,7 +124,7 @@ def test_cancel_stops_the_process_and_allows_another_run(
         runs.start(project / "config.yaml")
     assert runs.cancel(run_id).state == "cancelled"
 
-    assert not (project / "reports").exists()
+    assert not list((project / "reports").glob("*"))
     write_agent(project, "right")
     next_id = runs.start(project / "config.yaml")
     assert finish(runs, next_id).state == "finished"
@@ -153,7 +153,7 @@ def test_cancel_removes_a_report_that_was_being_saved(
     run_id = runs.start(project / "config.yaml")
     wait_until(lambda: runs.status(run_id).total == 3)
     report = project / "reports" / f"{run_id}.json"
-    report.parent.mkdir()
+    report.parent.mkdir(exist_ok=True)
     report.write_text('{"report_id": ', encoding="utf-8")
 
     assert runs.cancel(run_id).state == "cancelled"
@@ -405,3 +405,32 @@ def test_processes_started_by_user_code_stop_with_a_killed_server(
     kill_server_when(project, beat)
 
     wait_until(lambda: not keeps_growing(beat))
+
+
+def test_unusable_reports_folder_stops_the_run_before_any_item(
+    project: Path, start_runs: Callable[..., RunManager]
+) -> None:
+    (project / "file").write_text("", encoding="utf-8")
+    runs = start_runs(reports_dir=project / "file")
+
+    status = finish(runs, runs.start(project / "config.yaml"))
+
+    assert (status.state, status.done) == ("failed", 0)
+    assert "Reports can't be saved" in (status.error or "")
+
+
+def test_unavailable_retriever_stops_the_run_before_any_item(
+    project: Path, start_runs: Callable[..., RunManager]
+) -> None:
+    path = project / "config.yaml"
+    text = path.read_text("utf-8").replace(
+        "{provider: mock}\nmetrics",
+        "{provider: http, settings: {}}\nmetrics",
+    )
+    path.write_text(text, encoding="utf-8")
+    runs = start_runs()
+
+    status = finish(runs, runs.start(path))
+
+    assert (status.state, status.done) == ("failed", 0)
+    assert "retriever" in (status.error or "")

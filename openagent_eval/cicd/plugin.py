@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 from openagent_eval.cicd.models import CICDConfig, EvaluationGate, ThresholdConfig
 from openagent_eval.cicd.thresholds import EvaluationResult, ThresholdEvaluator
+from openagent_eval.config.validator import uses_retriever
 from openagent_eval.utils.summary import describe_measurement_failures
 
 if TYPE_CHECKING:
@@ -164,16 +165,6 @@ def describe_failure(result: EvaluationResult) -> str:
     return "\n".join(["OpenAgent Eval gate failed:", *(f"  {r}" for r in reasons)])
 
 
-def _uses_retriever(eval_config: Any) -> bool:
-    """Whether the config itself names a retriever or a retrieval metric."""
-    configured: set[str] = getattr(eval_config, "model_fields_set", set())
-    if "retriever" in configured:
-        return True
-    metrics = getattr(eval_config, "metrics", None)
-    requested: set[str] = getattr(metrics, "model_fields_set", set())
-    return "retrieval" in requested and bool(getattr(metrics, "retrieval", None))
-
-
 def _run_failures(eval_config: Any, summary: dict[str, Any]) -> list[str]:
     """List what stopped the run from measuring everything it was asked to.
 
@@ -184,7 +175,7 @@ def _run_failures(eval_config: Any, summary: dict[str, Any]) -> list[str]:
     failures: list[str] = []
     if failed_items := summary.get("failed_evaluations", 0):
         failures.append(f"Evaluation failed for {failed_items} item(s)")
-    if not _uses_retriever(eval_config):
+    if not uses_retriever(eval_config):
         summary = {**summary, "retrieval_failures": 0}
     failures.extend(describe_measurement_failures(summary))
     return failures

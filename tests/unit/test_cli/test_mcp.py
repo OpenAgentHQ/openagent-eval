@@ -34,10 +34,23 @@ def test_flags_become_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert seen[0].read_only is True
 
 
+def test_reports_folder_is_left_to_the_config_by_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("fastmcp")
+    seen: list[ServerSettings] = []
+    monkeypatch.setattr("openagent_eval.mcp.server.serve", seen.append)
+
+    CliRunner().invoke(app, ["mcp", "--project-dir", str(tmp_path)])
+
+    assert seen[0].reports_dir is None
+
+
 def test_missing_extra_explains_how_to_install(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delitem(sys.modules, "openagent_eval.mcp.server", raising=False)
+    for name in ("server", "_fastmcp"):
+        monkeypatch.delitem(sys.modules, f"openagent_eval.mcp.{name}", raising=False)
     monkeypatch.setitem(sys.modules, "fastmcp", None)
 
     result = CliRunner().invoke(app, ["mcp"])

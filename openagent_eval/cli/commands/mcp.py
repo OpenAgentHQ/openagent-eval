@@ -28,7 +28,7 @@ def mcp_command(
     max_items: Annotated[
         int,
         typer.Option(
-            min=1, help="Most items per run, except RAG runs with mock or ollama."
+            min=1, help="Most items per run, unless everything it calls is local."
         ),
     ] = 50,
     allow_agent_code: Annotated[
@@ -45,7 +45,7 @@ def mcp_command(
 ) -> None:
     """Start a local MCP server so AI assistants can run and explain evaluations."""
     try:
-        from openagent_eval.mcp.server import default_reports_dir, serve
+        from openagent_eval.mcp.server import serve
     except ModuleNotFoundError as e:
         if e.name not in ("fastmcp", "mcp"):
             raise
@@ -58,11 +58,11 @@ def mcp_command(
     from openagent_eval.mcp.models import ServerSettings
 
     project = project_dir.resolve()
-    reports = project / reports_dir if reports_dir else default_reports_dir(project)
+    reports = (project / reports_dir).resolve() if reports_dir else None
     serve(
         ServerSettings(
             project_dir=project,
-            reports_dir=reports.resolve(),
+            reports_dir=reports,
             max_items=max_items,
             allow_agent_code=allow_agent_code,
             read_only=read_only,
