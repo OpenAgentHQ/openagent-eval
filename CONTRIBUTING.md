@@ -40,7 +40,7 @@ git remote add upstream https://github.com/openagenthq/openagent-eval.git
 
 ```bash
 # Using uv (recommended)
-uv sync
+uv sync --extra corpus --extra bm25
 
 # Or using pip
 pip install -e ".[dev]"
@@ -192,18 +192,20 @@ optional footer
 
 ### Changelog Contribution Guidelines
 
-All new features, fixes, or breaking changes **must** be documented in the `CHANGELOG.md` file before the associated Pull Request is merged. Entries must strictly adhere to the [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format.
+Every pull request **must** add a changelog entry as a new file in `changelog.d/`. Don't edit `CHANGELOG.md` yourself: the files are merged into it at release, so pull requests don't conflict with each other.
 
 #### Format Rules
 
-1. Use the standard sections: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Breaking`, `Security`.
-2. Each entry must start with a clear, concise summary.
-3. Use Markdown bullet points (`-` or `*`) for list items.
-4. End the entry with the GitHub username of the PR author, e.g. `- Add BERTScore metric. (@username)`. CI fails PRs without one.
+1. Name the file `changelog.d/<short-name>.<type>.md`, e.g. `changelog.d/add-bertscore.added.md`.
+2. Use one of these types: `breaking`, `added`, `changed`, `deprecated`, `removed`, `fixed`, `security`.
+3. Write one clear, concise entry per file.
+4. End the entry with the GitHub username of the PR author, e.g. `Add BERTScore metric. (@username)`. CI fails PRs without one.
+
+If your pull request already added a line to `CHANGELOG.md` and now has a conflict there, take the version from `main` and move your line into a new file.
 
 #### Validation
 
-Before submitting, run `uv run python scripts/changelog_validator.py` to ensure compliance.
+Run `uvx towncrier==26.9.0 build --draft --version preview` to see how your entry will look. More detail is in [`changelog.d/README.md`](changelog.d/README.md).
 
 ### Rules
 
