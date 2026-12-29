@@ -172,6 +172,13 @@ def synth_command(
         console.print("[red]Error:[/red] Cannot use both --corpus and --text.")
         raise typer.Exit(code=2)
 
+    if chunk_overlap >= chunk_size:
+        console.print(
+            f"[red]Error:[/red] --chunk-overlap ({chunk_overlap}) must be smaller "
+            f"than --chunk-size ({chunk_size})."
+        )
+        raise typer.Exit(code=2)
+
     # Parse adversarial types
     selected_types: list[TestCaseType] | None = None
     if adversarial_types:
