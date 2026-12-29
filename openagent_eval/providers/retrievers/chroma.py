@@ -139,8 +139,8 @@ class ChromaRetriever(Retriever):
 
         Returns:
             List of Document objects ranked by similarity. Each document
-            contains content, metadata, a similarity score (distance), and
-            an identifier.
+            contains content, metadata, a normalized similarity score in
+            ``[0.0, 1.0]``, and an identifier.
 
         Raises:
             ProviderExecutionError: If the ChromaDB query fails.

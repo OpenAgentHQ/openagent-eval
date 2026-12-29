@@ -16,7 +16,7 @@ git clone https://github.com/<your-username>/openagent-eval.git
 cd openagent-eval
 
 # Install dependencies with uv
-uv sync
+uv sync --extra corpus --extra bm25
 
 # Create a feature branch
 git checkout -b feat/my-change
@@ -71,7 +71,7 @@ openagent-eval/
 
 ## Adding a provider
 
-Implement `BaseLLMProvider` or `BaseRetrieverProvider` from
+Implement `LLMProvider` or `Retriever` from
 `openagent_eval.providers.base` and register it via the plugin system.
 
 ## Documentation

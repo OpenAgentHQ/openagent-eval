@@ -170,6 +170,9 @@ class CoverageAnalyzer(BaseCorpusAnalyzer):
                 doc for doc, mask in zip(documents, cluster_mask, strict=False) if mask
             ]
             cluster_size = len(cluster_docs)
+            # Identical embeddings can leave a centroid without any documents.
+            if cluster_size == 0:
+                continue
 
             # Find the centroid representative
             cluster_indices = np.where(cluster_mask)[0]
@@ -211,7 +214,7 @@ class CoverageAnalyzer(BaseCorpusAnalyzer):
                 )
 
         topic_info = {
-            "num_topics": n_clusters,
+            "num_topics": len(clusters),
             "clusters": clusters,
             "embedding_model": self.embedding_model,
         }

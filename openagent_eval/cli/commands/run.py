@@ -124,7 +124,7 @@ def run_command(
         _exit_with_error(e)
 
     # Override metrics if specified
-    if metrics:
+    if metrics is not None:
         _apply_metrics_override(config, metrics)
 
     # Dry-run mode
@@ -134,6 +134,18 @@ def run_command(
         except ConfigurationError as e:
             _exit_with_error(e)
         return
+
+    if not (
+        config.metrics.retrieval
+        or config.metrics.generation
+        or config.metrics.performance
+        or config.metrics.cost
+        or config.metrics.agent
+    ):
+        err_console.print(
+            "[yellow]Warning:[/yellow] No metrics are selected; "
+            "continuing without scoring."
+        )
 
     if config.variants:
         try:
@@ -230,6 +242,9 @@ def _apply_metrics_override(config: Config, metrics_str: str) -> None:
     Args:
         config: Configuration object.
         metrics_str: Comma-separated metrics string.
+
+    Raises:
+        typer.Exit: With code 2 if no name in the list is a known metric.
     """
     metric_list = [m.strip() for m in metrics_str.split(",") if m.strip()]
 
@@ -259,6 +274,18 @@ def _apply_metrics_override(config: Config, metrics_str: str) -> None:
     performance_metrics = ["latency"]
     cost_metrics = ["token_count", "cost_estimate"]
 
+    known = set(retrieval_metrics + generation_metrics + performance_metrics)
+    known.update(cost_metrics)
+    known.add("tool_call_correctness")
+    # Without this check the run would make (paid) LLM calls and score nothing.
+    if known.isdisjoint(metric_list):
+        err_console.print(
+            f"[red]Error:[/red] no known metric in --metrics: "
+            f"{escape(metrics_str.strip() or '(empty)')}"
+        )
+        err_console.print(f"Valid metrics: {', '.join(sorted(known))}")
+        raise typer.Exit(code=2)
+
     config.metrics = MetricsConfig(
         retrieval=[m for m in metric_list if m in retrieval_metrics],
         generation=[m for m in metric_list if m in generation_metrics],
@@ -267,9 +294,6 @@ def _apply_metrics_override(config: Config, metrics_str: str) -> None:
         agent=[m for m in metric_list if m == "tool_call_correctness"],
     )
 
-    known = set(retrieval_metrics + generation_metrics + performance_metrics)
-    known.update(cost_metrics)
-    known.add("tool_call_correctness")
     dropped = [m for m in metric_list if m not in known]
     if dropped:
         err_console.print(

@@ -30,18 +30,18 @@ def normalize_distance(distance: float, space: str = "cosine") -> float:
         return _clamp(distance)
 
     if space == "cosine":
-        # Chroma/Weaviate cosine distance lives in [0, 2]; map to [0, 1].
-        return _clamp(distance / 2.0)
+        # Chroma/Weaviate cosine distance lives in [0, 2]; map to [1, 0].
+        return _clamp(1.0 - distance / 2.0)
 
     if space in ("l2", "euclidean"):
-        # L2 distance is unbounded and non-negative; clamp directly.
-        return _clamp(distance)
+        # L2 distance is unbounded and non-negative; map to (0, 1].
+        return _clamp(1.0 / (1.0 + max(distance, 0.0)))
 
     if space in ("ip", "dot", "inner_product"):
-        # Inner product can be negative or > 1; clamp directly.
-        return _clamp(distance)
+        # Chroma's ip distance is 1 - inner product; convert to similarity.
+        return _clamp(1.0 - distance)
 
-    # Unknown space: treat as a raw distance and clamp.
+    # Unknown space: assume input is already higher-is-better and clamp as-is.
     return _clamp(distance)
 
 

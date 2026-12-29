@@ -1,5 +1,6 @@
 # Changelog Workflow for OpenAgent Eval
-# Fails a PR that adds no CHANGELOG.md entry naming the PR author
+# Fails a PR that adds no changelog entry naming the PR author
+# Entries are files in changelog.d/ (see changelog.d/README.md)
 
 name: Changelog
 
@@ -32,6 +33,33 @@ jobs:
           AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           # HEAD is the PR merged into its base, so HEAD^1 is the base branch.
+          credit="\(@${AUTHOR}\)[[:space:]]*$"
+          types='breaking|added|changed|deprecated|removed|fixed|security'
+          credited=false
+          misnamed=false
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              changelog.d/README.md | changelog.d/_template.md) continue ;;
+            esac
+            if ! [[ "$file" =~ ^changelog\.d/[^/]+\.($types)(\.[0-9]+)?\.md$ ]]; then
+              printf 'Misnamed: %q\n' "$file"
+              misnamed=true
+            elif git show "HEAD:$file" | tr -d '\r' | grep -v '^[[:space:]]*$' | tail -n 1 | grep -qiE "$credit"; then
+              credited=true
+            fi
+          done < <(git diff -z --no-renames --diff-filter=A --name-only HEAD^1 HEAD -- changelog.d/)
+
+          if $misnamed; then
+            echo "::error::Name changelog files changelog.d/<short-name>.<type>.md, where <type> is one of: ${types//|/, }."
+            exit 1
+          fi
+          if $credited; then
+            echo "Found a changelog.d/ entry by @${AUTHOR}."
+            exit 0
+          fi
+
+          # PRs opened before changelog.d/ existed add their entry to
+          # CHANGELOG.md. Drop this part once those PRs are closed.
           # Prints one line per entry, joining indented continuation lines.
           entries() {
             git show "$1:CHANGELOG.md" | tr -d '\r' | awk '
@@ -47,8 +75,8 @@ jobs:
           entries HEAD > "$RUNNER_TEMP/head"
           LC_ALL=C comm -13 "$RUNNER_TEMP/base" "$RUNNER_TEMP/head" > "$RUNNER_TEMP/added"
 
-          if ! grep -qiE "\(@${AUTHOR}\)[[:space:]]*$" "$RUNNER_TEMP/added"; then
-            echo "::error file=CHANGELOG.md::Add a line under '## [Unreleased]' describing this change and ending with (@${AUTHOR})."
+          if ! grep -qiE "$credit" "$RUNNER_TEMP/added"; then
+            echo "::error::Add a file named changelog.d/<short-name>.<type>.md that describes this change and ends with (@${AUTHOR}). See changelog.d/README.md."
             exit 1
           fi
           cat "$RUNNER_TEMP/added"
