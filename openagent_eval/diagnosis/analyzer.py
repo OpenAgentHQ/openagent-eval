@@ -74,6 +74,10 @@ _RECOMMENDATIONS: dict[BlameTarget, list[str]] = {
 
 # Specific advice already represents its component in the recommendation list.
 _MODE_RECOMMENDATIONS: dict[FailureMode, tuple[BlameTarget, str]] = {
+    FailureMode.GENERATION_ERROR: (
+        BlameTarget.GENERATION,
+        "Check the reported model error before tuning the prompt.",
+    ),
     FailureMode.RETRIEVAL_ERROR: (
         BlameTarget.RETRIEVAL,
         "Check that the retriever is configured correctly and reachable.",
@@ -97,6 +101,10 @@ class _DiagnosticCoverage:
 
     def record(self, scores: ComponentScores) -> None:
         """Record one RAG result after invalid scores have been filtered out."""
+        # A failed call is diagnosed directly, and its scores are placeholders.
+        if scores.generation_error is not None:
+            return
+
         # Failed and empty retrievals are diagnosed directly, without quality scores.
         if scores.retrieval_error is None and scores.context_count > 0:
             self.retrieval_items += 1
@@ -231,7 +239,11 @@ class DiagnosisAnalyzer:
                 metadata = None
 
             # Run chunking analysis
-            if scores.context_count > 0 and scores.retrieval_error is None:
+            if (
+                scores.context_count > 0
+                and scores.retrieval_error is None
+                and scores.generation_error is None
+            ):
                 chunking_issues = self._chunking_analyzer.analyze(
                     question,
                     contexts,
@@ -330,6 +342,10 @@ class DiagnosisAnalyzer:
         else:
             contexts = [context for context in raw_contexts if isinstance(context, str)]
 
+        generation_error = _message(metadata.get("error"))
+        if generation_error is None and metadata.get("failed") is True:
+            generation_error = _message(metadata.get("error_type")) or "Unknown error"
+
         return ComponentScores(
             question=question,
             retrieval_scores=retrieval_scores,
@@ -339,6 +355,7 @@ class DiagnosisAnalyzer:
             answer_length=len(str(item.get("answer", ""))),
             latency_ms=_finite_number(metadata.get("latency_ms")),
             retrieval_error=_message(metadata.get("retrieval_error")),
+            generation_error=generation_error,
         )
 
     def _extract_validated_contexts(

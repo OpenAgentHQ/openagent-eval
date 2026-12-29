@@ -103,6 +103,94 @@ class TestDiagnosisAnalyzer:
         assert report.overall_health == 1.0  # All healthy
         assert report.blame_summary == {}
 
+    def test_generation_error_without_answer_relevancy(self) -> None:
+        report = self.analyzer.analyze(
+            [
+                {
+                    "question": "q",
+                    "answer": "",
+                    "contexts": ["ctx text"],
+                    "metrics": {"faithfulness": 0.0, "exact_match": 0.0},
+                    "metadata": {"error": "HTTP 500"},
+                }
+            ]
+        )
+
+        assert report.overall_health == 0.0
+        assert report.blame_summary == {"generation": 1}
+        assert report.failure_summary == {"generation_error": 1}
+        assert "HTTP 500" in report.failures[0].reason
+        assert report.recommendations[0].startswith("[GENERATION] (1 failures)")
+
+    def test_failed_item_without_error_message_uses_error_type(self) -> None:
+        report = self.analyzer.analyze(
+            [
+                {
+                    "contexts": [],
+                    "metadata": {
+                        "failed": True,
+                        "error": "",
+                        "error_type": "TimeoutError",
+                    },
+                }
+            ]
+        )
+
+        assert report.failure_summary == {"generation_error": 1}
+        assert report.failures[0].reason == "Generation failed: TimeoutError"
+
+    def test_failed_item_without_error_details_still_blames_generation(self) -> None:
+        report = self.analyzer.analyze([{"metadata": {"failed": True}}])
+
+        assert report.failure_summary == {"generation_error": 1}
+        assert report.failures[0].reason == "Generation failed: Unknown error"
+
+    def test_error_type_alone_does_not_mark_a_call_as_failed(self) -> None:
+        report = self.analyzer.analyze(
+            [
+                {
+                    "contexts": ["ctx"],
+                    "metadata": {"failed": False, "error_type": "TimeoutError"},
+                }
+            ]
+        )
+
+        assert "generation_error" not in report.failure_summary
+
+    def test_failed_item_placeholders_do_not_trigger_score_checks(self) -> None:
+        for extra in ({}, {"pipeline": "agent", "trajectory": []}):
+            report = self.analyzer.analyze(
+                [
+                    {
+                        "question": "q",
+                        "answer": "",
+                        "contexts": [],
+                        "metrics": {"answer_relevancy": 0.0},
+                        "metadata": {"failed": True, "error": "Timed out", **extra},
+                    }
+                ]
+            )
+
+            assert report.failure_summary == {"generation_error": 1}
+            assert report.overall_health == 0.0
+            assert "Timed out" in report.failures[0].reason
+
+    def test_failed_call_is_left_out_of_diagnostic_coverage(self) -> None:
+        """A failed call has no usable scores, which isn't a missing metric."""
+        measured = _runbook_item({"hit_rate": 1.0, "faithfulness": 0.95})
+        failed = _runbook_item({})
+        failed["metadata"] = {"failed": True, "error": "HTTP 500"}
+
+        report = self.analyzer.analyze([measured, failed])
+
+        assert report.failure_summary == {"generation_error": 1}
+        assert report.diagnostic_coverage == {
+            "retrieval": {"eligible_items": 1, "items_without_usable_scores": 0},
+            "generation": {"eligible_items": 1, "items_without_usable_scores": 0},
+        }
+        assert report.recommendations[0].startswith("[GENERATION] (1 failures) Check")
+        assert not any("limited" in advice for advice in report.recommendations)
+
     def test_retrieval_failure_blamed(self) -> None:
         """Items with empty retrieval should blame retrieval."""
         results = [
