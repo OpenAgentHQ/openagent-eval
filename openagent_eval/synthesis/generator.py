@@ -60,6 +60,9 @@ def _chunk_text(
         chunk = text[start:end].strip()
         if chunk:
             chunks.append(chunk)
+        # Another chunk would only repeat the overlap of this one.
+        if end == text_length:
+            break
         start += chunk_size - chunk_overlap
 
     return chunks

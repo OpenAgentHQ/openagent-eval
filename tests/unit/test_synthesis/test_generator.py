@@ -81,6 +81,22 @@ class TestChunkText:
             # At least some overlap
             assert end_of_current == start_of_next or len(result) > 1
 
+    @pytest.mark.parametrize(
+        ("text_length", "expected_lengths"),
+        [
+            (1999, [1999]),
+            (2000, [2000]),
+            (2001, [2000, 201]),
+            (3800, [2000, 2000]),
+        ],
+    )
+    def test_no_chunk_that_only_repeats_the_overlap(
+        self, text_length: int, expected_lengths: list[int]
+    ) -> None:
+        """Test that chunking stops once a chunk reaches the end of the text."""
+        result = _chunk_text("a" * text_length, chunk_size=2000, chunk_overlap=200)
+        assert [len(chunk) for chunk in result] == expected_lengths
+
 
 class TestReadCorpus:
     """Tests for the _read_corpus helper."""
