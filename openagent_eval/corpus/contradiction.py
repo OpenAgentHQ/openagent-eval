@@ -171,7 +171,7 @@ class ContradictionDetector(BaseCorpusAnalyzer):
             health_score=health_score,
             checks_performed=[self.name],
             summary=self._generate_summary(
-                issues, len(documents), len(results), len(pairs)
+                issues, len(documents), len(results), len(pairs), len(failures)
             ),
             warnings=warnings,
             metadata={
@@ -329,21 +329,30 @@ class ContradictionDetector(BaseCorpusAnalyzer):
         self,
         issues: list[CorpusIssue],
         num_docs: int,
-        pairs_compared: int,
+        pairs_attempted: int,
         total_pairs: int,
+        failed: int,
     ) -> str:
         """Generate a human-readable summary.
 
         Args:
             issues: Detected issues.
             num_docs: Number of documents analyzed.
-            pairs_compared: Number of document pairs sent to the LLM.
+            pairs_attempted: Number of document pairs sent to the LLM.
             total_pairs: Number of related document pairs in the corpus.
+            failed: Number of those attempts that gave no usable answer.
 
         Returns:
             Summary string.
         """
-        compared = f"Compared {pairs_compared} of {total_pairs} related document pairs."
+        coverage = f"{pairs_attempted} of {total_pairs} related document pairs"
+        if failed:
+            compared = f"Attempted {coverage}, {failed} failed."
+        else:
+            compared = f"Compared {coverage}."
+
+        if not issues and failed:
+            return f"No contradictions detected in completed comparisons. {compared}"
         if not issues:
             return f"No contradictions found across {num_docs} documents. {compared}"
 

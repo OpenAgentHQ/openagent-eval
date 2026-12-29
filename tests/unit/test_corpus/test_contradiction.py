@@ -268,6 +268,43 @@ class TestContradictionDetector:
         assert report.summary.endswith("Compared 2 of 3 related document pairs.")
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("contradicts", "start"),
+        [
+            (False, "No contradictions detected in completed comparisons."),
+            (True, "Found 2 contradiction(s) across 3 documents."),
+        ],
+    )
+    async def test_summary_does_not_count_a_failed_call_as_compared(
+        self,
+        contradicts,
+        start,
+        mock_contradiction_response,
+        mock_no_contradiction_response,
+    ):
+        """A failed call was attempted, so the summary doesn't call it compared."""
+        response = (
+            mock_contradiction_response
+            if contradicts
+            else mock_no_contradiction_response
+        )
+
+        class FailsOnce(MockLLMProvider):
+            async def generate(self, prompt: str, **kwargs) -> str:
+                answer = await super().generate(prompt, **kwargs)
+                if len(self.calls) == 1:
+                    raise RuntimeError("rate limited")
+                return answer
+
+        detector = ContradictionDetector(llm_provider=FailsOnce(response=response))
+        report = await detector.analyze(_related_documents(3))
+
+        assert report.summary.startswith(start)
+        assert report.summary.endswith(
+            "Attempted 3 of 3 related document pairs, 1 failed."
+        )
+
+    @pytest.mark.asyncio
     async def test_no_warning_at_the_limit(self, mock_no_contradiction_response):
         """A corpus that fits the limit exactly was checked completely."""
         llm = MockLLMProvider(response=mock_no_contradiction_response)
