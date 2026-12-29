@@ -208,6 +208,10 @@ class StalenessDetector(BaseCorpusAnalyzer):
                 if parsed:
                     return parsed
 
+            # bool is a subclass of int, but it is not a timestamp.
+            if isinstance(value, bool):
+                continue
+
             if isinstance(value, (int, float)):
                 # Assume Unix timestamp
                 try:
