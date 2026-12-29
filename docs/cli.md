@@ -245,7 +245,7 @@ Positional deletion ignores unrelated JSON objects and only selects saved report
 a nonempty report ID and a valid creation timestamp. If a report cannot be read or
 dated, or multiple candidates have the selected creation time, the command refuses
 to delete rather than guessing. Inspect the files and specify the report ID explicitly
-if needed. `--force` skips confirmation but does not bypass these checks.
+if needed. An explicit ID can remove a damaged regular report file after the usual confirmation; its creation time is shown as `unknown` if it cannot be read or dated. `--force` skips confirmation but does not bypass the selection checks.
 
 ## `oaeval doctor`
 

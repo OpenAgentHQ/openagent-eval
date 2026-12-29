@@ -426,7 +426,7 @@ oaeval delete all --force
 
 Positional deletion selects only regular saved reports with a valid creation
 timestamp. It refuses unreadable or undated reports and ambiguous creation times,
-even with `--force`. Use an explicit report ID after inspecting the files.
+even with `--force`. Use an explicit report ID after inspecting the files. An explicit ID can remove an unreadable regular report file after the usual confirmation; its creation time is displayed as `unknown`.
 
 **Example output:**
 

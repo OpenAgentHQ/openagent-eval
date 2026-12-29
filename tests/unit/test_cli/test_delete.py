@@ -409,3 +409,168 @@ def test_uppercase_latest_remains_an_explicit_id(tmp_path: Path) -> None:
     )
     assert result.exit_code == 0
     assert not literal.exists() and newest.exists()
+
+
+@pytest.mark.parametrize(
+    "payload", [b"{", b"\xff", b"[]", b"null", b'{"created_at":null}']
+)
+@pytest.mark.parametrize(
+    ("force", "answer", "deleted"),
+    [(True, "", True), (False, "y\n", True), (False, "n\n", False)],
+)
+def test_explicit_delete_damaged_report(
+    tmp_path: Path, payload: bytes, force: bool, answer: str, deleted: bool
+) -> None:
+    damaged = tmp_path / "abc.json"
+    damaged.write_bytes(payload)
+    unrelated = _write_report(tmp_path, "older", "2026-01-01T00:00:00Z")
+    args = ["delete", "abc", "--output-dir", str(tmp_path)]
+    if force:
+        args.append("--force")
+    result = runner.invoke(app, args, input=answer)
+    assert result.exit_code == 0, result.output
+    assert "Created: unknown" in Text.from_ansi(result.output).plain
+    assert damaged.exists() is not deleted
+    assert unrelated.exists()
+    if not deleted:
+        assert damaged.read_bytes() == payload
+        assert "Aborted" in result.output
+
+
+def test_explicit_delete_unblocks_relative_selection(tmp_path: Path) -> None:
+    older = _write_report(tmp_path, "older", "2026-01-01T00:00:00Z")
+    damaged = tmp_path / "abc.json"
+    damaged.write_text("{", encoding="utf-8")
+    args = ["--force", "--output-dir", str(tmp_path)]
+    blocked = runner.invoke(app, ["delete", "latest", *args])
+    assert blocked.exit_code == 1 and older.exists() and damaged.exists()
+    assert "abc.json" in blocked.output
+    recovered = runner.invoke(app, ["delete", "abc", *args])
+    assert recovered.exit_code == 0 and older.exists() and not damaged.exists()
+    assert "Created: unknown" in Text.from_ansi(recovered.output).plain
+    relative = runner.invoke(app, ["delete", "latest", *args])
+    assert relative.exit_code == 0 and not older.exists()
+
+
+def test_explicit_delete_read_permission_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    damaged = tmp_path / "denied.json"
+    damaged.write_text("{", encoding="utf-8")
+
+    def denied(*args: object, **kwargs: object):
+        raise PermissionError("read denied")
+
+    monkeypatch.setattr(ReportManager, "load_report", denied)
+    result = runner.invoke(
+        app, ["delete", "denied", "--force", "--output-dir", str(tmp_path)]
+    )
+    assert result.exit_code == 0, result.output
+    assert "Created: unknown" in Text.from_ansi(result.output).plain
+    assert "Could not read report" in result.output
+    assert not damaged.exists()
+
+
+def test_explicit_delete_refuses_file_changed_during_confirmation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    damaged = tmp_path / "abc.json"
+    damaged.write_text("{", encoding="utf-8")
+    repaired = '{"report_id":"abc","created_at":"2026-01-01T00:00:00Z"}'
+
+    def confirm(*args: object, **kwargs: object) -> bool:
+        damaged.write_text(repaired, encoding="utf-8")
+        return True
+
+    monkeypatch.setattr(Confirm, "ask", confirm)
+    result = runner.invoke(app, ["delete", "abc", "--output-dir", str(tmp_path)])
+    assert result.exit_code == 1 and "Selected report changed" in result.output
+    assert damaged.read_text(encoding="utf-8") == repaired
+
+
+@pytest.mark.parametrize("identifier", ["../outside", "nested/target", "./target"])
+def test_explicit_delete_refuses_path_not_id(tmp_path: Path, identifier: str) -> None:
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "nested").mkdir()
+    outside = tmp_path / "outside.json"
+    nested = reports / "nested" / "target.json"
+    inside = reports / "target.json"
+    for path in (outside, nested, inside):
+        path.write_text("{", encoding="utf-8")
+    result = runner.invoke(
+        app, ["delete", identifier, "--force", "--output-dir", str(reports)]
+    )
+    assert result.exit_code == 1 and "not a file path" in result.output
+    assert all(path.exists() for path in (outside, nested, inside))
+
+
+def test_explicit_delete_refuses_absolute_path(tmp_path: Path) -> None:
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    outside = tmp_path / "outside.json"
+    outside.write_text("{", encoding="utf-8")
+    result = runner.invoke(
+        app,
+        [
+            "delete",
+            str(outside.with_suffix("")),
+            "--force",
+            "--output-dir",
+            str(reports),
+        ],
+    )
+    assert result.exit_code == 1 and outside.exists()
+
+
+def test_explicit_delete_refuses_directory(tmp_path: Path) -> None:
+    directory = tmp_path / "abc.json"
+    directory.mkdir()
+    result = runner.invoke(
+        app, ["delete", "abc", "--force", "--output-dir", str(tmp_path)]
+    )
+    assert result.exit_code == 1 and "not a regular file" in " ".join(
+        Text.from_ansi(result.output).plain.split()
+    )
+    assert directory.is_dir()
+
+
+def test_explicit_delete_refuses_symlink(tmp_path: Path) -> None:
+    target = tmp_path / "target.json"
+    target.write_text("{", encoding="utf-8")
+    link = tmp_path / "link.json"
+    try:
+        link.symlink_to(target)
+    except (NotImplementedError, OSError):
+        pytest.skip("Creating symlinks is not permitted")
+    result = runner.invoke(
+        app, ["delete", "link", "--force", "--output-dir", str(tmp_path)]
+    )
+    assert result.exit_code == 1 and "not a regular file" in " ".join(
+        Text.from_ansi(result.output).plain.split()
+    )
+    assert link.is_symlink() and target.exists()
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="POSIX named pipes only")
+def test_explicit_delete_refuses_named_pipe(tmp_path: Path) -> None:
+    pipe = tmp_path / "abc.json"
+    os.mkfifo(pipe)
+    result = runner.invoke(
+        app, ["delete", "abc", "--force", "--output-dir", str(tmp_path)]
+    )
+    assert result.exit_code == 1 and "not a regular file" in " ".join(
+        Text.from_ansi(result.output).plain.split()
+    )
+    assert pipe.exists()
+
+
+def test_explicit_delete_displays_literal_id_and_known_time(tmp_path: Path) -> None:
+    report = _write_report(tmp_path, "[red]literal", "2026-01-02T10:00:00Z")
+    result = runner.invoke(
+        app, ["delete", "[red]literal", "--force", "--output-dir", str(tmp_path)]
+    )
+    plain = Text.from_ansi(result.output).plain
+    assert result.exit_code == 0 and not report.exists()
+    assert "Report to delete: [red]literal" in plain
+    assert "Created: 2026-01-02T10:00:00Z" in plain

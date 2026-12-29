@@ -163,28 +163,45 @@ def _delete_single_report(
         expected_created_at: Timestamp from the positional selection, if any.
     """
     positional = expected_created_at is not None
-    display_id = _display(report_id) if positional else report_id
-    report_path = reports_dir / f"{report_id}.json"
-    snapshot = None
-    # Check if report exists and is still a valid positional selection.
+    display_id = _display(report_id)
+    filename = Path(f"{report_id}.json")
+    if not report_id or filename.name != f"{report_id}.json" or filename.drive:
+        console.print("[red]Error:[/red] Specify a report ID, not a file path.")
+        raise typer.Exit(code=1)
+    report_path = reports_dir / filename
+
+    # Select a regular file before attempting to read it. An explicit ID may
+    # deliberately name a damaged report; a relative position never may.
     try:
-        if positional:
-            metadata = report_path.lstat()
-            if not S_ISREG(metadata.st_mode):
-                msg = "Selected report is not a regular file."
-                raise OSError(msg)
-            snapshot = _fingerprint(metadata)
+        metadata = report_path.lstat()
+        if not S_ISREG(metadata.st_mode):
+            msg = "Selected report is not a regular file."
+            raise OSError(msg)
+        snapshot = _fingerprint(metadata)
+    except FileNotFoundError as exc:
+        console.print(f"[red]Error:[/red] Report not found: {display_id}")
+        raise typer.Exit(code=1) from exc
+    except (OSError, ValueError) as exc:
+        console.print(
+            f"[red]Error:[/red] Could not inspect selected report: {_display(exc)}"
+        )
+        raise typer.Exit(code=1) from exc
+
+    try:
         data = manager.load_report(report_id, reports_dir)
     except FileNotFoundError as exc:
         console.print(f"[red]Error:[/red] Report not found: {display_id}")
         raise typer.Exit(code=1) from exc
     except (OSError, ValueError) as exc:
-        if not positional:
-            raise
+        if positional:
+            console.print(
+                f"[red]Error:[/red] Could not read selected report: {_display(exc)}"
+            )
+            raise typer.Exit(code=1) from exc
         console.print(
-            f"[red]Error:[/red] Could not read selected report: {_display(exc)}"
+            f"[yellow]Warning:[/yellow] Could not read report: {_display(exc)}"
         )
-        raise typer.Exit(code=1) from exc
+        data = {}
 
     if positional:
         if not _is_saved_report(data):
@@ -200,8 +217,12 @@ def _delete_single_report(
             raise typer.Exit(code=1)
 
     # Show report info
-    created_at = data.get("created_at", "unknown")
-    display_created_at = _display(created_at) if positional else created_at
+    created_at = data.get("created_at") if isinstance(data, dict) else None
+    display_created_at = (
+        _display(created_at)
+        if parse_report_created_at(created_at) is not None
+        else "unknown"
+    )
     console.print(f"[bold]Report to delete:[/bold] {display_id}")
     console.print(f"[dim]Created: {display_created_at}[/dim]\n")
 
@@ -212,21 +233,15 @@ def _delete_single_report(
 
     # Delete the report
     try:
-        if snapshot is not None and _fingerprint(report_path.lstat()) != snapshot:
+        if _fingerprint(report_path.lstat()) != snapshot:
             console.print(
                 "[red]Error:[/red] Selected report changed. No files deleted."
             )
             raise typer.Exit(code=1)
-        if report_path.exists():
-            report_path.unlink()
-            console.print(f"[green]OK[/green] Deleted report: {display_id}")
-        else:
-            display_path = _display(report_path) if positional else str(report_path)
-            console.print(
-                f"[yellow]Warning:[/yellow] Report file not found: {display_path}"
-            )
+        report_path.unlink()
+        console.print(f"[green]OK[/green] Deleted report: {display_id}")
     except OSError as exc:
-        error = _display(exc) if positional else str(exc)
+        error = _display(exc)
         console.print(f"[red]Error:[/red] Failed to delete report: {error}")
         raise typer.Exit(code=1) from exc
 
