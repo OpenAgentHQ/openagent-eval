@@ -82,7 +82,7 @@ docker run --rm -v "$PWD:/work" -w /work -e GROQ_API_KEY \
   ghcr.io/openagenthq/openagent-eval:latest run config.yaml
 ```
 
-`latest` follows the `main` branch. For a fixed version, use a release tag such as `1.1.1`.
+`latest` follows the `main` branch. For a fixed version, use a release tag such as `1.1.2`.
 
 ### Development
 
@@ -94,9 +94,13 @@ uv sync --extra corpus --extra bm25
 
 ---
 
-## What's New in 1.1.1
+## What's New in 1.1.2
 
-Released on 25 December 2026.
+Released on 29 December 2026.
+
+- **API keys stay out of errors** — a key with a stray space or line break could appear in error messages, logs and saved reports. Upgrade, then search old reports and logs for `Illegal header value` and replace any key you find.
+
+**New in 1.1.1:**
 
 - **Lists are scored correctly** — `faithfulness` and `hallucination` no longer mark a correct answer such as "English, Hindi, and Tamil" as made up.
 - **LLM judge works in evaluation runs** — `LLMJudgeMetric` now scores pipeline answers, and custom criteria can compare them with a reference answer.
@@ -148,6 +152,21 @@ oaeval run quickstart.yaml
 ```
 
 This uses deterministic offline stand-ins so you can verify the full dataset → retrieval → generation → metrics → report flow before configuring a real model or vector store.
+
+When you list any group under `metrics`, only the groups you name run. For example, `metrics: {retrieval: [recall_at_k]}` skips generation, performance, cost, and agent metrics. Omit `metrics` or use `metrics: {}` to keep the defaults. A group set to `[]` counts as explicitly listed. Unknown group names are rejected, and `oaeval validate` and `oaeval test` require at least one configured metric. If no metrics are selected after applying `--metrics`, `oaeval run` warns before execution and continues without scoring. Update any test thresholds that depend on metrics you omit.
+
+---
+
+## Use it from a coding assistant
+
+`oaeval mcp` starts a local MCP server, so assistants such as Claude Code or Cursor can run your evaluations, explain failures and check whether a change helped.
+
+```bash
+pip install "openagent-eval[mcp]"
+claude mcp add openagent-eval -- oaeval mcp --project-dir /path/to/project
+```
+
+See the [MCP server guide](docs/mcp.md) for other clients, limits and what data is shared.
 
 ---
 

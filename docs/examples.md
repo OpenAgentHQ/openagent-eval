@@ -208,6 +208,7 @@ Use the built-in `mock` providers for CI or local experimentation:
 ```yaml title="config.yaml"
 llm:
   provider: mock
+  model: mock
 retriever:
   provider: mock
 ```

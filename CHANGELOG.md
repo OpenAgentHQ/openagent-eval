@@ -36,6 +36,16 @@ Changes for the next release are listed in [`changelog.d/`](https://github.com/O
 
 <!-- towncrier release notes start -->
 
+## [1.1.2] - 2026-12-29
+
+**Upgrade if you use a hosted provider.** Then search your saved reports and logs for `Illegal header value`, and replace any API key you find there. Upgrading doesn't clean up old files.
+
+### Security
+
+- API keys no longer appear in error messages, logs or saved reports when a key contains a line break, a space or another character that can't be sent. This affected the OpenRouter provider and the Qdrant and Weaviate retrievers, the Gemini provider with some versions of its client, and error tracebacks from the OpenAI and Groq providers. Space around a key is now ignored, and other unusable characters are refused before any request. Config errors no longer quote the config's values. (@himanshu231204)
+
+---
+
 ## [1.1.1] - 2026-12-25
 
 **Scores can change** for `faithfulness` and `hallucination` on answers with lists, and for `LLMJudgeMetric` in evaluation runs, where it used to score 0.0. Check your thresholds if you use them.
@@ -779,7 +789,8 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ## Links
 
-[Unreleased]: https://github.com/openagenthq/openagent-eval/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/openagenthq/openagent-eval/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/openagenthq/openagent-eval/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/openagenthq/openagent-eval/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/openagenthq/openagent-eval/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/openagenthq/openagent-eval/compare/v1.0.0...v1.0.1
