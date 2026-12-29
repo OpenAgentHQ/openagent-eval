@@ -20,8 +20,10 @@ on:
 permissions:
   contents: read
 
+# A new push cancels the PR's older run. Pushes to a branch each get their own
+# group, so a merge never cancels the run of the one before it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 env:

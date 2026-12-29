@@ -207,7 +207,7 @@ oaeval run [CONFIG_PATH] [OPTIONS]
 | `--output` | `-o` | Override output format (terminal, markdown, html, json) | None |
 | `--verbose` | `-v` | Enable verbose output | false |
 | `--dry-run` | | Validate config and show evaluation plan without running | false |
-| `--metrics` | `-m` | Comma-separated list of metrics to run (overrides config) | None |
+| `--metrics` | `-m` | Comma-separated list of metrics to run (overrides config). Unknown names are ignored with a warning; if none is known, the command exits with code 2 | None |
 
 **Example:**
 
