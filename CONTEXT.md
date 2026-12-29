@@ -74,7 +74,7 @@ CLI framework for evaluating RAG systems and AI Agents. No cloud, no dashboards.
 ## Quick Ref
 
 ```bash
-uv sync --group dev          # Setup
+uv sync --group dev --extra corpus --extra bm25  # Setup
 pytest                        # Test
 ruff check .                  # Lint
 oaeval run config.yaml        # Run eval
