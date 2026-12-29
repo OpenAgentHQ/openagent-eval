@@ -32,7 +32,6 @@ from openagent_eval.cli.utils.helpers import (
     load_config_from_path,
     load_dataset_for_run,
 )
-from openagent_eval.cli.utils.logs import configure_logging
 from openagent_eval.config.models import Config, MetricsConfig
 from openagent_eval.exceptions import ConfigurationError
 from openagent_eval.reports.manager import ReportManager
@@ -97,7 +96,6 @@ def run_command(
     # Merge command-level verbose with global
     if verbose:
         ctx.verbose = True
-        configure_logging(verbose=True)
 
     # Get config path (explicit or auto-discovered)
     try:
@@ -134,6 +132,18 @@ def run_command(
         except ConfigurationError as e:
             _exit_with_error(e)
         return
+
+    if not (
+        config.metrics.retrieval
+        or config.metrics.generation
+        or config.metrics.performance
+        or config.metrics.cost
+        or config.metrics.agent
+    ):
+        err_console.print(
+            "[yellow]Warning:[/yellow] No metrics are selected; "
+            "continuing without scoring."
+        )
 
     if config.variants:
         try:

@@ -11,7 +11,7 @@ OpenAgent Eval ships a [Typer](https://typer.tiangolo.com)-based command line in
 | `--quiet`, `-q` | Suppress non-essential output |
 | `--json` | Output machine-readable JSON |
 | `--no-color` | Disable color output |
-| `--verbose`, `-v` | Enable verbose output |
+| `--verbose`, `-v` | Include debug and info logs from OpenAgent Eval on stderr |
 
 ```bash
 oaeval --version
@@ -285,6 +285,16 @@ oaeval completion zsh >> ~/.zshrc
 # Fish
 oaeval completion fish > ~/.config/fish/completions/oaeval.fish
 ```
+
+## `oaeval mcp`
+
+Start a local MCP server so AI assistants can run and explain evaluations. Needs the `mcp` extra.
+
+```bash
+oaeval mcp --project-dir ./my-rag-app --max-items 20
+```
+
+See [MCP server](mcp.md) for client setup, tools and limits.
 
 ## Exit Codes
 

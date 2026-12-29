@@ -45,7 +45,7 @@ retriever:
     credentials. It is perfect for your first run, CI, and learning the workflow:
 
     ```yaml
-    llm: { provider: mock }
+    llm: { provider: mock, model: mock }
     retriever: { provider: mock }
     ```
 
