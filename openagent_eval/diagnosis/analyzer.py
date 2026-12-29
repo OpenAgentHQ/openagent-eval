@@ -73,6 +73,9 @@ _RECOMMENDATIONS: dict[BlameTarget, list[str]] = {
 
 # Advice for one failure mode, listed before the advice for its component.
 _MODE_RECOMMENDATIONS: dict[FailureMode, str] = {
+    FailureMode.GENERATION_ERROR: (
+        "Check the reported model error before tuning the prompt."
+    ),
     FailureMode.RETRIEVAL_ERROR: (
         "Check that the retriever is configured correctly and reachable."
     ),
@@ -154,7 +157,11 @@ class DiagnosisAnalyzer:
                 metadata = None
 
             # Run chunking analysis
-            if scores.context_count > 0 and scores.retrieval_error is None:
+            if (
+                scores.context_count > 0
+                and scores.retrieval_error is None
+                and scores.generation_error is None
+            ):
                 chunking_issues = self._chunking_analyzer.analyze(
                     question,
                     contexts,
@@ -270,6 +277,7 @@ class DiagnosisAnalyzer:
             answer_length=len(str(item.get("answer", ""))),
             latency_ms=_finite_number(metadata.get("latency_ms")),
             retrieval_error=_message(metadata.get("retrieval_error")),
+            generation_error=_message(metadata.get("error")),
         )
 
     def _extract_validated_contexts(

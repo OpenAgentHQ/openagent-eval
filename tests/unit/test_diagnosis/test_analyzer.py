@@ -45,6 +45,42 @@ class TestDiagnosisAnalyzer:
         assert report.overall_health == 1.0  # All healthy
         assert report.blame_summary == {}
 
+    def test_generation_error_without_answer_relevancy(self) -> None:
+        report = self.analyzer.analyze(
+            [
+                {
+                    "question": "q",
+                    "answer": "",
+                    "contexts": ["ctx text"],
+                    "metrics": {"faithfulness": 0.0, "exact_match": 0.0},
+                    "metadata": {"error": "HTTP 500"},
+                }
+            ]
+        )
+
+        assert report.overall_health == 0.0
+        assert report.blame_summary == {"generation": 1}
+        assert report.failure_summary == {"generation_error": 1}
+        assert "HTTP 500" in report.failures[0].reason
+
+    def test_failed_item_placeholders_do_not_trigger_score_checks(self) -> None:
+        for extra in ({}, {"pipeline": "agent", "trajectory": []}):
+            report = self.analyzer.analyze(
+                [
+                    {
+                        "question": "q",
+                        "answer": "",
+                        "contexts": [],
+                        "metrics": {"answer_relevancy": 0.0},
+                        "metadata": {"failed": True, "error": "Timed out", **extra},
+                    }
+                ]
+            )
+
+            assert report.failure_summary == {"generation_error": 1}
+            assert report.overall_health == 0.0
+            assert "Timed out" in report.failures[0].reason
+
     def test_retrieval_failure_blamed(self) -> None:
         """Items with empty retrieval should blame retrieval."""
         results = [
