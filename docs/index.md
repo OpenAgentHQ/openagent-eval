@@ -291,7 +291,7 @@ Read more on the [Architecture](architecture.md) page.
     </div>
     <p class="wm-bento__desc">Vector stores, lexical search, HTTP endpoints, and in-memory mocks out of the box.</p>
     <ul class="oae-chips">
-      <li>chroma</li><li>qdrant</li><li>pinecone</li><li>weaviate</li><li>faiss</li><li>pgvector</li><li>elasticsearch</li><li>bm25</li><li>memory</li><li>http</li><li>mock</li>
+      <li>chroma</li><li>qdrant</li><li>pinecone</li><li>weaviate</li><li>faiss</li><li>pgvector</li><li>elasticsearch</li><li>lancedb</li><li>bm25</li><li>memory</li><li>http</li><li>mock</li>
     </ul>
     <div class="wm-bento__footer">
       <a href="providers/retrievers/">Configure retrievers &rarr;</a>
