@@ -203,6 +203,8 @@ class DiagnosisAnalyzer:
         blame_counts: dict[str, int] = {}
         failure_counts: dict[str, int] = {}
         healthy_count = 0
+        hidden_count = 0
+        unchecked_count = 0
         coverage = _DiagnosticCoverage()
 
         for item in results:
@@ -225,8 +227,10 @@ class DiagnosisAnalyzer:
                 blame_result = self._blamer.analyze(scores)
 
             # Collect failures above threshold
+            reported = False
             for failure in blame_result.failure_modes:
                 if failure.confidence >= self._blame_threshold:
+                    reported = True
                     all_failures.append(failure)
                     mode_key = failure.mode.value
                     failure_counts[mode_key] = failure_counts.get(mode_key, 0) + 1
@@ -254,10 +258,17 @@ class DiagnosisAnalyzer:
             # Check if item is healthy
             if blame_result.target == BlameTarget.NONE:
                 healthy_count += 1
+            elif blame_result.target == BlameTarget.UNKNOWN:
+                unchecked_count += 1
+            elif not reported:
+                hidden_count += 1
 
         # Build recommendations
         recommendations = self._build_recommendations(
-            blame_counts, failure_counts, coverage
+            blame_counts,
+            failure_counts,
+            self._uncounted_warnings(hidden_count, unchecked_count, len(results))
+            + coverage.warnings(),
         )
 
         overall_health = 1.0 if not results else healthy_count / len(results)
@@ -371,14 +382,31 @@ class DiagnosisAnalyzer:
 
         return [context for context in raw_contexts if isinstance(context, str)]
 
+    def _uncounted_warnings(self, hidden: int, unchecked: int, total: int) -> list[str]:
+        """Explain items that lower the health score without a listed failure."""
+        warnings: list[str] = []
+        if hidden:
+            warnings.append(
+                f"{hidden} of {total} items only had failures below the blame "
+                f"threshold of {self._blame_threshold:g}. They lower the health "
+                "score but aren't listed. Lower the threshold to see them."
+            )
+        if unchecked:
+            warnings.append(
+                f"{unchecked} of {total} items could not be checked, so they don't "
+                "count as healthy. Add expected_tool_calls to the dataset to check "
+                "the agent's tool calls."
+            )
+        return warnings
+
     def _build_recommendations(
         self,
         blame_counts: dict[str, int],
         failure_counts: dict[str, int],
-        coverage: _DiagnosticCoverage | None = None,
+        warnings: list[str] | None = None,
     ) -> list[str]:
         """Generate actionable recommendations based on blame distribution."""
-        warnings = coverage.warnings() if coverage is not None else []
+        warnings = warnings or []
         if not blame_counts and not warnings:
             return ["No significant failures detected. System appears healthy."]
         if self._max_recommendations <= 0:

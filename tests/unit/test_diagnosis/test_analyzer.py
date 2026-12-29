@@ -707,3 +707,69 @@ def test_failures_in_ranking_metrics_and_hallucination_are_not_healthy() -> None
     # Both components were measured, even though both failed.
     assert "retrieval diagnosis was limited" not in recommendations
     assert "generation diagnosis was limited" not in recommendations
+
+
+_WEAK_FAILURE = {
+    "question": "q",
+    "answer": "a",
+    "contexts": ["unrelated weather report"],
+    "metrics": {
+        "context_precision": 0.1,
+        "context_recall": 0.9,
+        "faithfulness": 0.9,
+    },
+}
+_UNCHECKED_AGENT_ITEM = {
+    "question": "q",
+    "answer": "short",
+    "contexts": [],
+    "metrics": {},
+    "metadata": {"actual_tool_calls": []},
+}
+
+
+def test_failures_below_the_threshold_are_not_called_healthy() -> None:
+    """A hidden failure still lowers the health score, so say so (#606)."""
+    report = DiagnosisAnalyzer(blame_threshold=0.9).analyze([_WEAK_FAILURE])
+
+    assert report.overall_health == 0.0
+    assert report.blame_summary == {}
+    (advice,) = report.recommendations
+    assert "1 of 1 items" in advice
+    assert "below the blame threshold of 0.9" in advice
+
+
+def test_unchecked_agent_items_are_not_called_healthy() -> None:
+    """Nothing could be compared, which is neither a pass nor a failure (#606)."""
+    report = DiagnosisAnalyzer().analyze([_UNCHECKED_AGENT_ITEM])
+
+    assert report.overall_health == 0.0
+    assert report.blame_summary == {}
+    (advice,) = report.recommendations
+    assert "1 of 1 items could not be checked" in advice
+    assert "expected_tool_calls" in advice
+
+
+def test_uncounted_items_are_explained_after_advice_for_real_failures() -> None:
+    timeout = {**_runbook_item({"faithfulness": 0.95})}
+    timeout["metadata"] = {"retrieval_error": "TimeoutError"}
+    items = [timeout, _WEAK_FAILURE, _UNCHECKED_AGENT_ITEM]
+
+    report = DiagnosisAnalyzer(blame_threshold=0.9).analyze(items)
+
+    assert report.failure_summary == {"retrieval_error": 1}
+    first, *rest = report.recommendations
+    assert first.startswith("[RETRIEVAL]")
+    assert "1 of 3 items" in rest[0] and "blame threshold" in rest[0]
+    assert "1 of 3 items could not be checked" in rest[1]
+
+
+def test_healthy_items_keep_the_healthy_message() -> None:
+    item = _runbook_item({"hit_rate": 1.0, "faithfulness": 0.95})
+
+    report = DiagnosisAnalyzer(blame_threshold=0.9).analyze([item])
+
+    assert report.overall_health == 1.0
+    assert report.recommendations == [
+        "No significant failures detected. System appears healthy."
+    ]
