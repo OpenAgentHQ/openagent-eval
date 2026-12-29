@@ -264,12 +264,123 @@
     });
   }
 
+  var CONTRIBUTORS_PAGE_SIZE = 100;
+  var CONTRIBUTORS_MAX_PAGES = 5;
+
+  function readContributorCache(key) {
+    try {
+      return JSON.parse(window.sessionStorage.getItem(key));
+    } catch (_err) {
+      return null; // Storage blocked or corrupt: fetch again.
+    }
+  }
+
+  function writeContributorCache(key, people) {
+    try {
+      window.sessionStorage.setItem(key, JSON.stringify(people));
+    } catch (_err) {
+      // Storage blocked or full: the list still renders, just uncached.
+    }
+  }
+
+  function fetchContributors(repo, page, found) {
+    var url =
+      "https://api.github.com/repos/" + repo +
+      "/contributors?per_page=" + CONTRIBUTORS_PAGE_SIZE + "&page=" + page;
+    return window.fetch(url).then(function (response) {
+      if (!response.ok) throw new Error("GitHub API returned " + response.status);
+      return response.json();
+    }).then(function (batch) {
+      var people = found.concat(
+        batch.filter(function (user) {
+          return user.type === "User";
+        }).map(function (user) {
+          return { login: user.login, avatar: user.avatar_url, commits: user.contributions };
+        })
+      );
+      if (batch.length === CONTRIBUTORS_PAGE_SIZE && page < CONTRIBUTORS_MAX_PAGES) {
+        return fetchContributors(repo, page + 1, people);
+      }
+      return people;
+    });
+  }
+
+  function createPersonCard(person) {
+    var item = document.createElement("li");
+    var link = document.createElement("a");
+    link.className = "oae-person";
+    link.href = "https://github.com/" + encodeURIComponent(person.login);
+
+    var photo = document.createElement("img");
+    photo.className = "oae-person__photo";
+    photo.alt = "";
+    photo.width = 44;
+    photo.height = 44;
+    photo.loading = "lazy";
+    photo.src = person.avatar + (person.avatar.indexOf("?") === -1 ? "?" : "&") + "s=96";
+
+    var body = document.createElement("span");
+    body.className = "oae-person__body";
+    var name = document.createElement("span");
+    name.className = "oae-person__name";
+    name.textContent = "@" + person.login;
+    var meta = document.createElement("span");
+    meta.className = "oae-person__meta";
+    meta.textContent = person.commits + (person.commits === 1 ? " commit" : " commits");
+
+    body.appendChild(name);
+    body.appendChild(meta);
+    link.appendChild(photo);
+    link.appendChild(body);
+    item.appendChild(link);
+    return item;
+  }
+
+  function initContributors(root) {
+    var box = root.querySelector("[data-oae-contributors]");
+    if (!box || box.dataset.oaeBound === "1" || !window.fetch) return;
+    box.dataset.oaeBound = "1";
+
+    var repo = box.getAttribute("data-oae-contributors");
+    var cacheKey = "oae-contributors:" + repo;
+    var hidden = (box.getAttribute("data-oae-exclude") || "").toLowerCase().split(",");
+    Array.prototype.forEach.call(root.querySelectorAll("[data-oae-maintainer]"), function (el) {
+      hidden.push(el.getAttribute("data-oae-maintainer").toLowerCase());
+    });
+
+    function render(people) {
+      var list = document.createElement("ul");
+      list.className = "oae-people";
+      people.forEach(function (person) {
+        if (hidden.indexOf(person.login.toLowerCase()) === -1) {
+          list.appendChild(createPersonCard(person));
+        }
+      });
+      // The fallback link stays in place if there is nobody to show.
+      if (list.children.length) box.replaceChildren(list);
+    }
+
+    var cached = readContributorCache(cacheKey);
+    if (cached) {
+      render(cached);
+      return;
+    }
+    fetchContributors(repo, 1, []).then(function (people) {
+      writeContributorCache(cacheKey, people);
+      render(people);
+    }).catch(function (err) {
+      // Offline or rate limited: the page keeps its link to GitHub's own list.
+      console.warn("Could not load contributors:", err);
+    });
+  }
+
   function boot() {
     initCopyPills(document);
     initTabs(document);
     initSpotlight(document);
     initFilters(document);
     initReveal(document);
+    initContributors(document);
   }
 
   // MkDocs Material instant navigation hook
