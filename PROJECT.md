@@ -91,7 +91,7 @@ No dashboard, no auth, no cloud, no team collab, no fine-tuning. Agent eval in v
 
 ## Tech Stack
 
-Python 3.10+ · uv · Typer + Rich · Pydantic v2 · YAML · pytest · Ragas · DeepEval · Sentence Transformers · HF Evaluate · scikit-learn
+Python 3.11+ · uv · Typer + Rich · Pydantic v2 · YAML · pytest · Ragas · DeepEval · Sentence Transformers · HF Evaluate · scikit-learn
 
 ---
 
