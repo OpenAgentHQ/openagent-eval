@@ -11,7 +11,7 @@ OpenAgent Eval ships a [Typer](https://typer.tiangolo.com)-based command line in
 | `--quiet`, `-q` | Suppress non-essential output |
 | `--json` | Output machine-readable JSON |
 | `--no-color` | Disable color output |
-| `--verbose`, `-v` | Enable verbose output |
+| `--verbose`, `-v` | Include debug and info logs from OpenAgent Eval on stderr |
 
 ```bash
 oaeval --version
@@ -167,6 +167,8 @@ oaeval benchmark submit latest --task general_qa    # confirm, then open the iss
 ## `oaeval diagnose`
 
 Attribute each failed item in a saved report to the component that caused it: retrieval, generation or chunking for RAG items. For items with tool-call traces (`expected_tool_calls` and `actual_tool_calls`, or the trajectory saved by `pipeline: agent`), it compares the calls step by step and names the first step that went wrong: a wrong tool, wrong arguments, a missing or extra call, a tool error, or the step limit. Those failures are blamed on `tool_call`.
+
+If the model call failed, diagnosis reports a `generation_error` with the saved error message or, for an exception without a message, its type. It skips checks on the placeholder scores and contexts, even when the run did not measure answer relevancy.
 
 If the retriever failed on an item, it gets a `retrieval_error` failure and retrieval is the primary blame. The contexts in that item come from the dataset, so the other retrieval checks and the chunking checks are skipped. The answer is still checked. The report shows the reason of the first `retrieval_error`; `--verbose` shows it for each failure. A wrong tool call stays the primary blame.
 
