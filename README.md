@@ -81,7 +81,7 @@ docker run --rm -v "$PWD:/work" -w /work -e GROQ_API_KEY \
   ghcr.io/openagenthq/openagent-eval:latest run config.yaml
 ```
 
-`latest` follows the `main` branch. For a fixed version, use a release tag such as `1.1.1`.
+`latest` follows the `main` branch. For a fixed version, use a release tag such as `1.1.2`.
 
 ### Development
 
@@ -93,9 +93,13 @@ uv sync --extra corpus --extra bm25
 
 ---
 
-## What's New in 1.1.1
+## What's New in 1.1.2
 
-Released on 25 December 2026.
+Released on 29 December 2026.
+
+- **API keys stay out of errors** — a key with a stray space or line break could appear in error messages, logs and saved reports. Upgrade, then search old reports and logs for `Illegal header value` and replace any key you find.
+
+**New in 1.1.1:**
 
 - **Lists are scored correctly** — `faithfulness` and `hallucination` no longer mark a correct answer such as "English, Hindi, and Tamil" as made up.
 - **LLM judge works in evaluation runs** — `LLMJudgeMetric` now scores pipeline answers, and custom criteria can compare them with a reference answer.
