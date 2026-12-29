@@ -101,8 +101,10 @@ elasticsearch = ["elasticsearch[async]>=8.0.0,<9"]
 bm25 = ["rank-bm25>=0.2.0"]
 # --- Response cache backends ----------------------------------------------
 redis = ["redis>=5.0.0"]
+# --- MCP server ------------------------------------------------------------
+mcp = ["fastmcp>=4.2,<5"]
 all = [
-    "openagent-eval[dev,evaluation,corpus,nli,datasets,pdf,providers,qdrant,pinecone,weaviate,faiss,pgvector,elasticsearch,bm25,redis]",
+    "openagent-eval[dev,evaluation,corpus,nli,datasets,pdf,providers,qdrant,pinecone,weaviate,faiss,pgvector,elasticsearch,bm25,redis,mcp]",
 ]
 
 [project.scripts]
