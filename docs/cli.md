@@ -286,6 +286,16 @@ oaeval completion zsh >> ~/.zshrc
 oaeval completion fish > ~/.config/fish/completions/oaeval.fish
 ```
 
+## `oaeval mcp`
+
+Start a local MCP server so AI assistants can run and explain evaluations. Needs the `mcp` extra.
+
+```bash
+oaeval mcp --project-dir ./my-rag-app --max-items 20
+```
+
+See [MCP server](mcp.md) for client setup, tools and limits.
+
 ## Exit Codes
 
 The CLI returns the following exit codes so scripts and CI/CD pipelines can check command results.
