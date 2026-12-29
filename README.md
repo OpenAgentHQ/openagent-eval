@@ -346,7 +346,7 @@ Contributed but not listed? Open a pull request to add yourself.
 
 **LLM Providers:** OpenAI · Anthropic · Google Gemini · Groq · OpenRouter · Ollama
 
-**Retriever Providers:** Chroma · Qdrant · Pinecone · Weaviate · FAISS · pgvector · Elasticsearch · BM25 · In-memory · HTTP
+**Retriever Providers:** Chroma · Qdrant · Pinecone · Weaviate · FAISS · pgvector · Elasticsearch · LanceDB · BM25 · In-memory · HTTP
 
 ---
 

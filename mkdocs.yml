@@ -172,6 +172,7 @@ nav:
           - FAISS: providers/retrievers/faiss.md
           - PGVector: providers/retrievers/pgvector.md
           - Elasticsearch: providers/retrievers/elasticsearch.md
+          - LanceDB: providers/retrievers/lancedb.md
           - BM25: providers/retrievers/bm25.md
           - Memory: providers/retrievers/memory.md
           - HTTP: providers/retrievers/http.md
