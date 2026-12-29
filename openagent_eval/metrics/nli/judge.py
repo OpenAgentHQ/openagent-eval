@@ -7,12 +7,19 @@ whether a hypothesis is entailed by a premise.
 
 from __future__ import annotations
 
+from collections import OrderedDict
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import lru_cache
-from typing import Any
+from threading import Lock
+from typing import TYPE_CHECKING, Any
 
 from loguru import logger
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 
 class NLILabel(StrEnum):
@@ -44,6 +51,58 @@ class NLIResult:
             raise ValueError(
                 f"Entailed score must be between 0.0 and 1.0, got {self.entailed_score}"
             )
+
+
+# Keep common large claim/context workloads reusable across sequential metrics,
+# while retaining a finite per-item memory bound.
+_MAX_ITEM_CACHE_ENTRIES = 2_048
+
+
+class _ItemCache:
+    """Bounded, temporary cache shared by built-in NLI judges for one item."""
+
+    def __init__(self) -> None:
+        self.results: OrderedDict[tuple[NLIJudge, str, str], NLIResult] = OrderedDict()
+        self.active = True
+        # A copied Context may be used on another thread by a metric plugin.
+        self.lock = Lock()
+
+    def get(self, key: tuple[NLIJudge, str, str]) -> NLIResult | None:
+        with self.lock:
+            if not self.active:
+                return None
+            result = self.results.get(key)
+            if result is not None:
+                self.results.move_to_end(key)
+            return result
+
+    def put(self, key: tuple[NLIJudge, str, str], result: NLIResult) -> None:
+        with self.lock:
+            if self.active:
+                self.results[key] = result
+                self.results.move_to_end(key)
+                if len(self.results) > _MAX_ITEM_CACHE_ENTRIES:
+                    self.results.popitem(last=False)
+
+    def close(self) -> None:
+        with self.lock:
+            self.active = False
+            self.results.clear()
+
+
+_item_cache: ContextVar[_ItemCache | None] = ContextVar("nli_item_cache", default=None)
+
+
+@contextmanager
+def nli_item_cache() -> Iterator[None]:
+    """Share successful pair results only while a single item is scored."""
+    cache = _ItemCache()
+    token = _item_cache.set(cache)
+    try:
+        yield
+    finally:
+        cache.close()
+        _item_cache.reset(token)
 
 
 class NLIJudge:
@@ -128,6 +187,25 @@ class NLIJudge:
                 entailed_score=0.0,
             )
 
+        cache = _item_cache.get()
+        # Cache only the built-in deterministic judge, and bound retained text
+        # as well as entry count. Oversized pairs are still evaluated normally.
+        if (
+            cache is None
+            or type(self) is not NLIJudge
+            or len(premise) + len(hypothesis) > 16_384
+        ):
+            return self._evaluate_uncached(premise, hypothesis)
+        key = (self, premise, hypothesis)
+        result = cache.get(key)
+        if result is not None:
+            return result
+        # Do not hold the cache lock while the model is running.
+        result = self._evaluate_uncached(premise, hypothesis)
+        cache.put(key, result)
+        return result
+
+    def _evaluate_uncached(self, premise: str, hypothesis: str) -> NLIResult:
         windows, truncation = self._split_premise(premise, hypothesis)
         return max(
             (self._predict(window, hypothesis, truncation) for window in windows),

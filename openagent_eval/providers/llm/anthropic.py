@@ -26,6 +26,7 @@ from openagent_eval.exceptions.provider import (
     ProviderError,
     ProviderExecutionError,
 )
+from openagent_eval.providers._api_keys import clean_api_key
 from openagent_eval.providers.base.llm import LLMProvider
 from openagent_eval.providers.base.retry import retry_with_backoff
 from openagent_eval.providers.models import LLMResponse, TokenUsage
@@ -125,14 +126,15 @@ class Anthropic(LLMProvider):
 
         if api_key is None:
             api_key = os.environ.get("ANTHROPIC_API_KEY")
-            if api_key is None:
-                raise ProviderConnectionError(
-                    message=(
-                        "Anthropic API key not provided. Pass api_key parameter "
-                        "or set ANTHROPIC_API_KEY environment variable."
-                    ),
-                    provider_name="anthropic",
-                )
+        api_key = clean_api_key(api_key, "anthropic")
+        if api_key is None:
+            raise ProviderConnectionError(
+                message=(
+                    "Anthropic API key not provided. Pass api_key parameter "
+                    "or set ANTHROPIC_API_KEY environment variable."
+                ),
+                provider_name="anthropic",
+            )
 
         self.api_key = api_key
         self.model = model

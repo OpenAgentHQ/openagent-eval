@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 from openagent_eval.core.cache import ResponseCache, build_response_cache
 from openagent_eval.core.executor import TokenBucketRateLimiter
 from openagent_eval.exceptions import CacheError, MetricExecutionError
+from openagent_eval.metrics.nli.judge import nli_item_cache
 from openagent_eval.providers.models import TokenUsage
 from openagent_eval.providers.pricing import get_model_pricing
 from openagent_eval.utils.metric_direction import worst_score
@@ -734,39 +735,40 @@ class Pipeline:
             if field in item
         }
 
-        for name, metric in self._metrics if metrics is None else metrics:
-            if stopped is not None and stopped.is_set():
-                raise _ScoringStoppedError(
-                    message="Scoring stopped because the run ended",
-                    metric_name=name,
-                )
-            try:
-                result = metric.evaluate(
-                    question=item.get("question", ""),
-                    answer=answer,
-                    ground_truth=item.get("ground_truth"),
-                    contexts=contexts,
-                    retrieved_contexts=contexts,
-                    ground_truth_contexts=item.get("ground_truth_contexts") or [],
-                    latency_ms=latency_ms,
-                    prompt_tokens=prompt_tokens,
-                    completion_tokens=completion_tokens,
-                    provider=provider_name,
-                    model=model_name,
-                    metadata=item.get("metadata", {}),
-                    cached=cached,
-                    **traces,
-                )
-                if result.metadata.get("skipped") is True:
-                    skipped[name] = result.reason or "not scored"
-                    continue
-                scores[name] = result.score
-                method = result.metadata.get("method")
-                if isinstance(method, str):
-                    methods[name] = method
-            except Exception as e:
-                scores[name] = worst_score(name, self._lower_is_better_metrics())
-                errors[name] = str(e)
+        with nli_item_cache():
+            for name, metric in self._metrics if metrics is None else metrics:
+                if stopped is not None and stopped.is_set():
+                    raise _ScoringStoppedError(
+                        message="Scoring stopped because the run ended",
+                        metric_name=name,
+                    )
+                try:
+                    result = metric.evaluate(
+                        question=item.get("question", ""),
+                        answer=answer,
+                        ground_truth=item.get("ground_truth"),
+                        contexts=contexts,
+                        retrieved_contexts=contexts,
+                        ground_truth_contexts=item.get("ground_truth_contexts") or [],
+                        latency_ms=latency_ms,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        provider=provider_name,
+                        model=model_name,
+                        metadata=item.get("metadata", {}),
+                        cached=cached,
+                        **traces,
+                    )
+                    if result.metadata.get("skipped") is True:
+                        skipped[name] = result.reason or "not scored"
+                        continue
+                    scores[name] = result.score
+                    method = result.metadata.get("method")
+                    if isinstance(method, str):
+                        methods[name] = method
+                except Exception as e:
+                    scores[name] = worst_score(name, self._lower_is_better_metrics())
+                    errors[name] = str(e)
 
         return scores, errors, methods, skipped
 
