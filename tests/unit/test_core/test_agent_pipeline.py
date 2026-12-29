@@ -288,7 +288,15 @@ class TestAgentPipelineRun:
             agent,
             [WEATHER_ITEM],
             tools={"weather": lambda city: "sun"},
-            config={"metrics": MetricsConfig(agent=["tool_call_correctness"])},
+            config={
+                "metrics": MetricsConfig(
+                    retrieval=["context_precision", "context_recall", "mrr"],
+                    generation=["faithfulness", "answer_relevancy"],
+                    performance=["latency"],
+                    cost=["token_count"],
+                    agent=["tool_call_correctness"],
+                )
+            },
         )
         item = report.result.results[0]
         context_metrics = {
@@ -306,6 +314,35 @@ class TestAgentPipelineRun:
         assert item.metrics["tool_call_correctness"] == 1.0
         assert {"answer_relevancy", "latency", "token_count"} <= set(item.metrics)
         assert context_metrics.isdisjoint(report.summary["metrics_summary"])
+
+    @pytest.mark.parametrize(
+        ("agent", "expected_score"),
+        [
+            (
+                ScriptedAgent(
+                    [_call("weather", city="Paris"), AgentStep(answer="Sunny")]
+                ),
+                1.0,
+            ),
+            (CrashingAgent(), 0.0),
+        ],
+    )
+    async def test_agent_only_does_not_enable_omitted_metric_groups(
+        self, agent: Agent, expected_score: float
+    ) -> None:
+        report = await _run(
+            agent,
+            [WEATHER_ITEM],
+            tools={"weather": lambda city: "sun"},
+            config={"metrics": MetricsConfig(agent=["tool_call_correctness"])},
+        )
+        item = report.result.results[0]
+
+        assert item.metrics == {"tool_call_correctness": expected_score}
+        assert item.metadata["metric_skipped"] == {}
+        assert report.summary["metrics_summary"] == {
+            "tool_call_correctness": expected_score
+        }
 
     async def test_non_json_tool_output_is_kept_as_text(self) -> None:
         agent = ScriptedAgent([_call("now"), AgentStep(answer="done")])
@@ -363,7 +400,14 @@ class TestAgentPipelineRun:
             FailsLater(),
             [WEATHER_ITEM],
             tools={"weather": lambda city: f"sun in {city}"},
-            config={"metrics": MetricsConfig(generation=["exact_match"])},
+            config={
+                "metrics": MetricsConfig(
+                    retrieval=["context_precision", "context_recall", "mrr"],
+                    generation=["exact_match"],
+                    performance=["latency"],
+                    cost=["token_count"],
+                )
+            },
         )
         item = report.result.results[0]
 

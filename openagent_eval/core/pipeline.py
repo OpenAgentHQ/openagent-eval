@@ -176,11 +176,17 @@ class Pipeline:
     # Public API                                                          #
     # ------------------------------------------------------------------ #
 
-    async def execute(self, dataset: list[dict[str, Any]]) -> PipelineResult:
+    async def execute(
+        self,
+        dataset: list[dict[str, Any]],
+        on_item_done: Callable[[int, int], None] | None = None,
+    ) -> PipelineResult:
         """Execute the evaluation pipeline over a dataset.
 
         Args:
             dataset: List of dataset items (dicts) to evaluate.
+            on_item_done: Called after each item with the number of items done
+                and the total. An exception it raises ends the run.
 
         Returns:
             PipelineResult with evaluation results and summary.
@@ -201,7 +207,9 @@ class Pipeline:
         items = list(dataset)
 
         try:
-            result.results = await self._evaluate_items(items, result, cache_stats)
+            result.results = await self._evaluate_items(
+                items, result, cache_stats, on_item_done
+            )
         except _ItemTimeoutError as e:
             raise MetricExecutionError(message=e.message, details=e.details) from None
 
@@ -219,6 +227,7 @@ class Pipeline:
         items: list[dict[str, Any]],
         result: PipelineResult,
         cache_stats: _CacheStats,
+        on_item_done: Callable[[int, int], None] | None = None,
     ) -> list[EvaluationResult]:
         """Evaluate every item, scoring them one at a time on a single thread.
 
@@ -228,21 +237,25 @@ class Pipeline:
         run ends early, the metrics that haven't started yet don't run.
         """
         scorer = _RunScorer()
+        done = 0
+
+        async def evaluate(item: dict[str, Any]) -> EvaluationResult:
+            nonlocal done
+            evaluated = await self._evaluate_item(item, result, cache_stats, scorer)
+            done += 1
+            if on_item_done is not None:
+                on_item_done(done, len(items))
+            return evaluated
+
         try:
             if self.config.parallel and self._executor is not None and len(items) > 1:
                 # Each item applies the timeout itself, so don't time it twice.
                 results: list[EvaluationResult] = await self._executor.gather(
-                    [
-                        self._evaluate_item(item, result, cache_stats, scorer)
-                        for item in items
-                    ],
+                    [evaluate(item) for item in items],
                     apply_timeout=False,
                 )
                 return results
-            return [
-                await self._evaluate_item(item, result, cache_stats, scorer)
-                for item in items
-            ]
+            return [await evaluate(item) for item in items]
         finally:
             scorer.close()
 
