@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
 
 
 class OutputFormat(StrEnum):
@@ -19,6 +27,9 @@ class OutputFormat(StrEnum):
 
 class LLMConfig(BaseModel):
     """LLM provider configuration."""
+
+    # Errors would otherwise quote the input, which can contain an API key.
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     provider: str = Field(
         ..., description="LLM provider name (e.g., openai, gemini, anthropic)"
@@ -49,6 +60,8 @@ class LLMConfig(BaseModel):
 class RetrieverConfig(BaseModel):
     """Retriever configuration."""
 
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     provider: str = Field(..., description="Retriever provider name (e.g., chroma)")
     settings: dict[str, Any] = Field(
         default_factory=dict, description="Provider-specific settings"
@@ -73,6 +86,8 @@ class EmbedderConfig(BaseModel):
             model: all-MiniLM-L6-v2
         ```
     """
+
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     provider: str = Field(
         ..., description="Embedder provider name (e.g., sentence_transformers, ollama)"
@@ -105,6 +120,8 @@ class MetricsConfig(BaseModel):
     ``answer_relevancy``, ``latency``, ``token_count``, ``cost_estimate``).
     """
 
+    model_config = {"extra": "forbid"}
+
     retrieval: list[str] = Field(
         default_factory=lambda: ["context_precision", "context_recall", "mrr"],
         description="Retrieval metrics to compute",
@@ -125,6 +142,15 @@ class MetricsConfig(BaseModel):
         default_factory=list, description="Recorded agent trace metrics"
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def _select_metric_groups(cls, data: Any) -> Any:
+        """Keep defaults for an empty mapping, otherwise enable only named groups."""
+        groups = ("retrieval", "generation", "performance", "cost", "agent")
+        if isinstance(data, Mapping) and any(group in data for group in groups):
+            return {**{group: [] for group in groups}, **dict(data)}
+        return data
+
 
 #: Sections every variant shares, so variants are compared on equal terms.
 VARIANT_FIXED_SECTIONS = frozenset(
@@ -144,7 +170,7 @@ class VariantConfig(BaseModel):
     other key must be a ``Config`` field.
     """
 
-    model_config = {"extra": "allow"}
+    model_config = ConfigDict(extra="allow", hide_input_in_errors=True)
 
     name: str = Field(
         ...,
@@ -351,6 +377,7 @@ class Config(BaseModel):
     )
 
     model_config = {
+        "hide_input_in_errors": True,
         "validate_assignment": True,
     }
 
