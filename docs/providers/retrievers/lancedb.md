@@ -130,6 +130,8 @@ row, which gives correct results but is slower on a large table.
 
 ## Related
 
+- Try it in your browser with the
+  [LanceDB tutorial notebook](../../examples/lancedb.md).
 - Choose an embedder in [../embedders/index.md](../embedders/index.md).
 - Want to index documents on each run instead? See [FAISS](faiss.md) or
   [Memory](memory.md).
