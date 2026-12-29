@@ -82,7 +82,14 @@ print(report.summary["metrics_summary"])
 | `url` | `str \| null` | `null` | Qdrant URL; `null` connects to `http://localhost:6333`. |
 | `api_key` | `str \| null` | `null` | For Qdrant Cloud. |
 | `prefer_grpc` | `bool` | `False` | Use gRPC transport. |
-| `distance` | `str` | `Cosine` | Match the collection metric. `Euclid` and `Manhattan` use `1 / (1 + distance)`. `Cosine` and `Dot` scores are clamped to `[0, 1]`. |
+| `distance` | `str \| null` | `Cosine` | Match the collection metric. Accepts `Cosine`, `Dot`, `Euclid` and `Manhattan` in any case. |
+
+Set `distance` to the metric of the existing collection. The retriever does
+not query the collection for it. An omitted or null setting defaults to
+`Cosine`. Unknown values such as `L2` cause a `ProviderError` at initialization.
+
+`Euclid` and `Manhattan` use `1 / (1 + distance)`. `Cosine` and `Dot` scores
+are clamped to `[0, 1]`.
 
 ## Troubleshooting
 

@@ -10,7 +10,10 @@ import pytest
 qdrant_client = pytest.importorskip("qdrant_client")
 from qdrant_client.models import Distance, PointStruct, VectorParams  # noqa: E402
 
-from openagent_eval.exceptions.provider import ProviderExecutionError  # noqa: E402
+from openagent_eval.exceptions.provider import (  # noqa: E402
+    ProviderError,
+    ProviderExecutionError,
+)
 from openagent_eval.providers.embedders.mock import MockEmbedder  # noqa: E402
 from openagent_eval.providers.retrievers.qdrant import QdrantRetriever  # noqa: E402
 
@@ -54,7 +57,27 @@ def test_retrieve_returns_documents_with_payload(retriever: QdrantRetriever) -> 
     assert all(0.0 <= doc.score <= 1.0 for doc in docs)
 
 
-@pytest.mark.parametrize("distance", ["Euclid", "Manhattan"])
+@pytest.mark.parametrize("distance", ["Euclidean", "L2", ""])
+def test_unknown_distance_fails_before_connecting(distance: str) -> None:
+    with patch.object(qdrant_client, "QdrantClient") as client:
+        with pytest.raises(ProviderError, match="Qdrant distance") as exc:
+            QdrantRetriever("docs", embedder=MockEmbedder(), distance=distance)
+        assert exc.value.provider_name == "qdrant"
+        client.assert_not_called()
+
+
+def test_null_distance_uses_cosine_similarity() -> None:
+    with patch.object(qdrant_client, "QdrantClient") as client:
+        client.return_value.query_points.return_value.points = [
+            qdrant_client.models.ScoredPoint(id=1, version=1, score=0.75)
+        ]
+        adapter = QdrantRetriever("docs", embedder=MockEmbedder(), distance=None)
+        docs = asyncio.run(adapter.retrieve("runbook", k=1))
+
+    assert docs[0].score == 0.75
+
+
+@pytest.mark.parametrize("distance", ["Euclid", "Manhattan", "eUcLiD"])
 def test_distances_above_one_remain_distinct(distance: str) -> None:
     with patch.object(qdrant_client, "QdrantClient") as client:
         client.return_value.query_points.return_value.points = [

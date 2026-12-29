@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from openagent_eval.exceptions.provider import (
     ProviderConnectionError,
+    ProviderError,
     ProviderExecutionError,
 )
 from openagent_eval.providers._api_keys import clean_api_key
@@ -21,6 +22,16 @@ from openagent_eval.providers.retrievers._scoring import normalize_distance
 
 if TYPE_CHECKING:
     from openagent_eval.providers.embedders.base import Embedder
+
+
+# Euclid and Manhattan return unbounded distances. Cosine and Dot already
+# return higher-is-better similarities.
+_SCORE_SPACES = {
+    "cosine": "similarity",
+    "dot": "similarity",
+    "euclid": "l2",
+    "manhattan": "l2",
+}
 
 
 class QdrantRetriever(Retriever):
@@ -43,7 +54,7 @@ class QdrantRetriever(Retriever):
         url: str | None = None,
         api_key: str | None = None,
         prefer_grpc: bool = False,
-        distance: str = "Cosine",
+        distance: str | None = "Cosine",
         **_: Any,
     ) -> None:
         """Initialize the Qdrant retriever.
@@ -54,7 +65,11 @@ class QdrantRetriever(Retriever):
             url: Qdrant URL (omit to connect to ``http://localhost:6333``).
             api_key: API key for Qdrant Cloud.
             prefer_grpc: Use gRPC transport.
-            distance: Metric of the existing collection (Cosine/Dot/Euclid/Manhattan).
+            distance: Metric of the existing collection, case-insensitive.
+                Defaults to Cosine when omitted or None.
+
+        Raises:
+            ProviderError: If the distance metric is unknown.
         """
         if embedder is None:
             raise ProviderConnectionError(
@@ -64,7 +79,16 @@ class QdrantRetriever(Retriever):
         api_key = clean_api_key(api_key, self.name)
         self._collection = collection_name
         self._embedder = embedder
-        self._distance = distance
+        metric = "cosine" if distance is None else str(distance).lower()
+        if metric not in _SCORE_SPACES:
+            raise ProviderError(
+                message=(
+                    f"Unknown Qdrant distance {distance!r}. "
+                    "Choose Cosine, Dot, Euclid or Manhattan."
+                ),
+                provider_name=self.name,
+            )
+        self._score_space = _SCORE_SPACES[metric]
 
         try:
             from qdrant_client import QdrantClient
@@ -111,11 +135,6 @@ class QdrantRetriever(Retriever):
                 original_error=exc,
             ) from exc
 
-        # Euclid and Manhattan are unbounded distances. Qdrant already returns
-        # a higher-is-better similarity for Cosine and Dot.
-        space = (
-            "l2" if self._distance.lower() in ("euclid", "manhattan") else "similarity"
-        )
         documents: list[Document] = []
         for hit in hits:
             payload = hit.payload or {}
@@ -123,7 +142,7 @@ class QdrantRetriever(Retriever):
                 Document(
                     content=str(payload.get("content", "")),
                     metadata={k: v for k, v in payload.items() if k != "content"},
-                    score=normalize_distance(float(hit.score), space=space),
+                    score=normalize_distance(float(hit.score), space=self._score_space),
                     id=str(hit.id),
                 )
             )
