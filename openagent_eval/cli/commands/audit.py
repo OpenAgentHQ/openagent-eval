@@ -43,6 +43,14 @@ console = Console()
 # Errors stay off stdout, which JSON mode reserves for the report.
 err_console = Console(stderr=True)
 
+
+def _display_text(value: str, target: Console) -> str:
+    """Preserve readable text on streams that cannot encode every character."""
+    return escape(
+        value.encode(target.encoding, errors="backslashreplace").decode(target.encoding)
+    )
+
+
 # Built-in defaults, used when neither a CLI flag nor a config value is given.
 # Kept in sync with the CorpusAuditor / CorpusConfig defaults.
 _DEFAULT_STALENESS_DAYS = 365
@@ -117,7 +125,7 @@ def _build_audit_llm(
     try:
         return get_llm_provider(LLMConfig(provider=provider, model=model))
     except (OpenAgentEvalError, ImportError) as e:
-        err_console.print(f"[red]Error:[/red] {escape(str(e))}")
+        err_console.print(f"[red]Error:[/red] {_display_text(str(e), err_console)}")
         raise typer.Exit(code=2) from e
 
 
@@ -225,12 +233,14 @@ def audit_command(
         try:
             config = load_config_from_path(Path(config_path))
         except ConfigurationError as e:
-            err_console.print(f"[red]Error:[/red] {e.message}")
+            err_console.print(
+                f"[red]Error:[/red] {_display_text(e.message, err_console)}"
+            )
             raise typer.Exit(code=2) from e
         corpus_cfg = config.corpus
         if corpus_cfg is None:
             err_console.print(
-                f"[red]Error:[/red] No 'corpus:' section found in {config_path}"
+                f"[red]Error:[/red] No 'corpus:' section found in {_display_text(config_path, err_console)}"
             )
             raise typer.Exit(code=2)
 
@@ -256,12 +266,14 @@ def audit_command(
     quiet = ctx.quiet or output == "json"
     if not quiet:
         console.print(f"[bold blue]OpenAgent Eval[/bold blue] v{__version__}")
-        console.print(f"[dim]Corpus: {corpus_path}[/dim]\n")
+        console.print(f"[dim]Corpus: {_display_text(corpus_path, console)}[/dim]\n")
 
     # Validate path
     path = Path(corpus_path)
     if not path.exists():
-        err_console.print(f"[red]Error:[/red] Path does not exist: {corpus_path}")
+        err_console.print(
+            f"[red]Error:[/red] Path does not exist: {_display_text(corpus_path, err_console)}"
+        )
         raise typer.Exit(code=2)
 
     # Parse checks
@@ -271,7 +283,9 @@ def audit_command(
         valid_checks = {"contradiction", "staleness", "duplicate", "coverage"}
         for check in check_list:
             if check not in valid_checks:
-                err_console.print(f"[red]Error:[/red] Unknown check: {check}")
+                err_console.print(
+                    f"[red]Error:[/red] Unknown check: {_display_text(check, err_console)}"
+                )
                 err_console.print(
                     f"[dim]Valid checks: {', '.join(sorted(valid_checks))}[/dim]"
                 )
@@ -296,6 +310,14 @@ def audit_command(
     # Run audit with progress
     start_time = time.time()
 
+    # Animated Unicode progress is useful only on a compatible interactive stream.
+    # FORCE_COLOR can enable Rich colors on a pipe without making it a terminal.
+    show_progress = (
+        not quiet
+        and console.is_terminal
+        and console.file.isatty()
+        and not console.options.ascii_only
+    )
     with Progress(
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
@@ -303,7 +325,7 @@ def audit_command(
         TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
         TimeElapsedColumn(),
         console=console,
-        disable=quiet,
+        disable=not show_progress,
     ) as progress:
         task = progress.add_task("Loading corpus...", total=None)
 
@@ -317,10 +339,14 @@ def audit_command(
                 auditor.audit(corpus_path, progress_callback=progress_callback)
             )
         except (CorpusNotFoundError, CorpusValidationError) as e:
-            err_console.print(f"[red]Error:[/red] {escape(e.message)}")
+            err_console.print(
+                f"[red]Error:[/red] {_display_text(e.message, err_console)}"
+            )
             raise typer.Exit(code=2) from e
         except CorpusAuditError as e:
-            err_console.print(f"[red]Error:[/red] {escape(e.message)}")
+            err_console.print(
+                f"[red]Error:[/red] {_display_text(e.message, err_console)}"
+            )
             raise typer.Exit(code=3) from e
 
     elapsed = time.time() - start_time
@@ -341,6 +367,7 @@ def _display_report(report: AuditReport, elapsed: float, verbose: bool) -> None:
         verbose: Whether to show verbose output.
     """
     # Health score panel
+    separator = "-" if console.options.ascii_only else "—"
     score_color = (
         "green"
         if report.health_score >= 0.8
@@ -359,14 +386,14 @@ def _display_report(report: AuditReport, elapsed: float, verbose: bool) -> None:
     console.print()
     console.print(
         Panel(
-            f"[{score_color} bold]{report.health_score:.1%}[/{score_color} bold] — {score_label}",
+            f"[{score_color} bold]{report.health_score:.1%}[/{score_color} bold] {separator} {score_label}",
             title="[bold]Corpus Health Score[/bold]",
             border_style=score_color,
         )
     )
 
     # Summary
-    console.print(f"\n[bold]Summary:[/bold] {report.summary}")
+    console.print(f"\n[bold]Summary:[/bold] {_display_text(report.summary, console)}")
 
     if report.skipped_checks:
         count = len(report.skipped_checks)
@@ -375,17 +402,19 @@ def _display_report(report: AuditReport, elapsed: float, verbose: bool) -> None:
             "(not part of the score):[/yellow]"
         )
         for name, reason in report.skipped_checks.items():
-            console.print(f"  {name}: {escape(reason)}")
+            console.print(
+                f"  {_display_text(name, console)}: {_display_text(reason, console)}"
+            )
     for warning in report.warnings:
-        console.print(f"\n[yellow]Warning:[/yellow] {escape(warning)}")
+        console.print(f"\n[yellow]Warning:[/yellow] {_display_text(warning, console)}")
 
     # Issues table
     if report.issues:
         table = Table(title="Issues Found", show_lines=True)
-        table.add_column("Severity", style="bold", width=10)
-        table.add_column("Type", width=15)
-        table.add_column("Title", min_width=30)
-        table.add_column("Documents", width=20)
+        table.add_column("Severity", style="bold", min_width=8)
+        table.add_column("Type", min_width=8)
+        table.add_column("Title", overflow="fold")
+        table.add_column("Documents", overflow="fold")
 
         severity_styles = {
             IssueSeverity.CRITICAL: "red bold",
@@ -405,8 +434,8 @@ def _display_report(report: AuditReport, elapsed: float, verbose: bool) -> None:
             table.add_row(
                 f"[{style}]{issue.severity.value.upper()}[/{style}]",
                 issue.issue_type.value,
-                issue.title,
-                docs,
+                _display_text(issue.title, console),
+                _display_text(docs, console),
             )
 
         console.print()
