@@ -56,6 +56,25 @@ within a query, since the scale can change between queries.
 
 ## Python
 
+For a retrieval evaluation with a mock LLM, use this keyword configuration.
+Point the dataset path at your evaluation questions.
+
+```python
+from openagent_eval.config.models import Config, RetrieverConfig
+
+config = Config(
+    dataset={"path": "data/questions.json"},
+    llm={"provider": "mock", "model": "mock"},
+    retriever=RetrieverConfig(
+        provider="opensearch",
+        settings={"index": "docs", "content_field": "content"},
+    ),
+    metrics={"retrieval": ["context_precision", "context_recall", "mrr"]},
+)
+```
+
+To inspect individual hits directly, close the retriever on the same event loop.
+
 ```python
 import asyncio
 
