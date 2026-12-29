@@ -60,6 +60,10 @@ class BlameAttribution:
         """
         question = scores.question
 
+        # A failed call can leave placeholder scores and an empty context list.
+        if scores.generation_error is not None:
+            return self.blame_for(scores, self.analyze_answer(scores))
+
         # A failed retriever leaves fallback contexts, so the retrieval and
         # chunking checks would judge something it never returned.
         if scores.retrieval_error is not None:
@@ -74,8 +78,19 @@ class BlameAttribution:
         return self._determine_blame(scores, failures, question)
 
     def analyze_answer(self, scores: ComponentScores) -> list[FailureInstance]:
-        """Check the answer of an item with no contexts, and any retriever error."""
+        """Check an answer without relying on contexts, and any retriever error."""
         failures = self._analyze_retrieval_error(scores)
+        if scores.generation_error is not None:
+            failures.append(
+                FailureInstance(
+                    mode=FailureMode.GENERATION_ERROR,
+                    blame=BlameTarget.GENERATION,
+                    confidence=1.0,
+                    reason=f"Generation failed: {scores.generation_error}",
+                    question=scores.question,
+                )
+            )
+            return failures
         failures.extend(self._analyze_generation(scores, scores.question))
         relevancy = scores.generation_scores.get("answer_relevancy", 1.0)
         # The context-gated short-answer check above can't fire without

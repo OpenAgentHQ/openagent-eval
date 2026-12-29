@@ -217,6 +217,46 @@ class TestAnalyzerWithTrajectories:
         assert report.overall_health == 1.0
         assert report.blame_summary == {}
 
+    @pytest.mark.parametrize(
+        "item",
+        [
+            pytest.param(
+                _agent_result([{"tool_call": LOOKUP}, {"tool_call": REFUND}]),
+                id="agent-trajectory",
+            ),
+            pytest.param(_recorded([LOOKUP, REFUND]), id="recorded-calls-only"),
+        ],
+    )
+    def test_matching_trajectory_does_not_warn_about_missing_metrics(
+        self, item: dict[str, Any]
+    ) -> None:
+        """Tool calls can be checked directly without RAG metrics (issue #565)."""
+        report = DiagnosisAnalyzer().analyze([{**item, "metrics": {}}])
+
+        assert report.overall_health == 1.0
+        assert report.blame_summary == {}
+        recommendations = " ".join(report.recommendations).lower().replace("_", " ")
+        assert "retrieval" not in recommendations
+        assert "generation" not in recommendations
+        assert "context precision" not in recommendations
+        assert "context recall" not in recommendations
+        assert "answer relevancy" not in recommendations
+        assert "faithfulness" not in recommendations
+
+    def test_traced_retrieval_timeout_warns_only_about_missing_generation(self) -> None:
+        """A timeout proves retrieval was attempted even without passages (#565)."""
+        item = _recorded([LOOKUP, REFUND], retrieval_error="TimeoutError: timed out")
+        item["metrics"] = {}
+
+        report = DiagnosisAnalyzer().analyze([item])
+
+        assert report.overall_health == 0.0
+        assert report.blame_summary == {"retrieval": 1}
+        assert report.failure_summary == {"retrieval_error": 1}
+        recommendations = " ".join(report.recommendations).lower()
+        assert "retrieval diagnosis was limited" not in recommendations
+        assert "generation diagnosis was limited" in recommendations
+
     def test_correct_trajectory_with_a_bad_answer_blames_generation(self) -> None:
         item = _recorded([LOOKUP, REFUND])
         item["answer"] = "The weather is lovely today in the city."

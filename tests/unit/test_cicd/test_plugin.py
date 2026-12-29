@@ -8,6 +8,7 @@ from openagent_eval.cicd.models import (
     ThresholdConfig,
 )
 from openagent_eval.cicd.plugin import OAEvalPlugin
+from openagent_eval.config.models import MetricsConfig
 
 
 class TestOAEvalPlugin:
@@ -129,7 +130,7 @@ def test_run_evaluation_cancels_on_timeout(tmp_path, monkeypatch, running_loop):
 
     monkeypatch.setattr(
         "openagent_eval.config.loader.load_config",
-        lambda _path: SimpleNamespace(),
+        lambda _path: SimpleNamespace(metrics=MetricsConfig()),
     )
     monkeypatch.setattr("openagent_eval.core.engine.Engine", SlowEngine)
     monkeypatch.setattr(
@@ -165,7 +166,8 @@ def evaluation_config(tmp_path, monkeypatch):
 
     summary = {"metrics_summary": {"faithfulness": 0.4}}
     monkeypatch.setattr(
-        "openagent_eval.config.loader.load_config", lambda _path: object()
+        "openagent_eval.config.loader.load_config",
+        lambda _path: SimpleNamespace(metrics=MetricsConfig()),
     )
     monkeypatch.setattr("openagent_eval.core.engine.Engine", StubEngine)
     monkeypatch.setattr(
