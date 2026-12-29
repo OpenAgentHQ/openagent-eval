@@ -77,6 +77,7 @@ RETRIEVER_LABELS: tuple[str, ...] = (
     "faiss",
     "pgvector",
     "elasticsearch",
+    "lancedb",
     "mock",
     "other",
 )
@@ -113,6 +114,7 @@ RetrieverLabel = Literal[
     "faiss",
     "pgvector",
     "elasticsearch",
+    "lancedb",
     "mock",
     "other",
 ]
