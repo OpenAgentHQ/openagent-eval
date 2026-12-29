@@ -34,6 +34,32 @@ def _mixed_rag_items() -> list[dict[str, object]]:
     ]
 
 
+_QUESTION_ORDERS = [
+    pytest.param(True, id="timeout-first"),
+    pytest.param(False, id="wrong-answer-first"),
+]
+
+
+def _mixed_failure_items(
+    timeout_first: bool, wrong_answer_metrics: dict[str, float]
+) -> list[dict[str, object]]:
+    """Pair a retrieval timeout with an answer that contradicts the runbook."""
+    timeout: dict[str, object] = {
+        "question": "What should I record if the retry passes?",
+        "answer": "Record both the timeout and the successful retry on the ticket.",
+        # The dataset supplies a fallback passage when retrieval times out.
+        "contexts": [
+            "If the retry passes, record both the initial timeout and the "
+            "successful retry on the investigation ticket."
+        ],
+        "metadata": {"retrieval_error": "TimeoutError: retriever timed out"},
+        "metrics": {"faithfulness": 0.95},
+    }
+    wrong_answer = _runbook_item(wrong_answer_metrics)
+    wrong_answer["answer"] = "Pasting a link to the trace is enough."
+    return [timeout, wrong_answer] if timeout_first else [wrong_answer, timeout]
+
+
 class TestDiagnosisAnalyzer:
     """Tests for DiagnosisAnalyzer."""
 
@@ -50,6 +76,10 @@ class TestDiagnosisAnalyzer:
         assert report.blame_summary == {}
         assert report.failure_summary == {}
         assert report.failures == []
+        assert report.diagnostic_coverage == {
+            "retrieval": {"eligible_items": 0, "items_without_usable_scores": 0},
+            "generation": {"eligible_items": 0, "items_without_usable_scores": 0},
+        }
 
     def test_healthy_items(self) -> None:
         """Items with good scores should produce healthy report."""
@@ -234,6 +264,78 @@ class TestDiagnosisAnalyzer:
         assert "context precision" in recommendations
         assert "context recall" in recommendations
 
+    @pytest.mark.parametrize("limit", [1, 2, 5])
+    def test_missing_retrieval_warning_follows_generation_advice(
+        self, limit: int
+    ) -> None:
+        """Keep the first generation recommendation when retrieval is unmeasured."""
+        analyzer = DiagnosisAnalyzer(max_recommendations=limit)
+        metrics = {"faithfulness": 0.1}
+        item = _runbook_item(metrics)
+        item["answer"] = "Pasting a link to the trace is enough."
+        measured = {**item, "metrics": {**metrics, "context_precision": 1.0}}
+        usual_advice = analyzer.analyze([measured]).recommendations
+
+        report = analyzer.analyze([item])
+
+        assert report.overall_health == 0.0
+        assert report.blame_summary == {"generation": 1}
+        assert report.failure_summary == {"hallucination": 1}
+        recommendations = report.recommendations
+        assert 1 <= len(recommendations) <= limit
+        assert usual_advice[0].startswith("[GENERATION]")
+        assert recommendations[0] == usual_advice[0]
+
+        if limit > 1:
+            assert len(recommendations) >= 2
+            warning = recommendations[1].lower()
+            assert "retrieval" in warning
+            assert "limited" in warning
+
+    @pytest.mark.parametrize("timeout_first", _QUESTION_ORDERS)
+    def test_both_failing_components_get_advice_before_coverage_warning(
+        self, timeout_first: bool
+    ) -> None:
+        """Give each failing component one slot regardless of question order."""
+        items = _mixed_failure_items(timeout_first, {"faithfulness": 0.1})
+
+        report = DiagnosisAnalyzer(max_recommendations=2).analyze(items)
+
+        assert report.overall_health == 0.0
+        assert report.blame_summary == {"retrieval": 1, "generation": 1}
+        assert report.failure_summary == {"retrieval_error": 1, "hallucination": 1}
+        assert len(report.recommendations) == 2
+        assert report.recommendations[0].startswith("[RETRIEVAL]")
+        assert report.recommendations[1].startswith("[GENERATION]")
+
+    @pytest.mark.parametrize("timeout_first", _QUESTION_ORDERS)
+    def test_complete_coverage_preserves_advice_when_limit_increases(
+        self, timeout_first: bool
+    ) -> None:
+        """A larger limit should reveal more advice without reordering earlier tips."""
+        items = _mixed_failure_items(
+            timeout_first, {"faithfulness": 0.1, "context_precision": 1.0}
+        )
+
+        small = DiagnosisAnalyzer(max_recommendations=2).analyze(items)
+        large = DiagnosisAnalyzer(max_recommendations=5).analyze(items)
+
+        for report in (small, large):
+            assert report.overall_health == 0.0
+            assert report.blame_summary == {"retrieval": 1, "generation": 1}
+            assert report.diagnostic_coverage == {
+                "retrieval": {"eligible_items": 1, "items_without_usable_scores": 0},
+                "generation": {"eligible_items": 2, "items_without_usable_scores": 0},
+            }
+            assert all(
+                rec.startswith(("[RETRIEVAL]", "[GENERATION]"))
+                for rec in report.recommendations
+            )
+
+        assert len(small.recommendations) == 2
+        assert len(large.recommendations) == 5
+        assert small.recommendations == large.recommendations[:2]
+
     @pytest.mark.parametrize(
         ("metric", "score", "missing_component"),
         [
@@ -339,6 +441,10 @@ class TestDiagnosisAnalyzer:
         assert report.total_items == 4
         assert report.overall_health == 0.5
         assert report.failure_summary == {"empty_retrieval": 1, "retrieval_error": 1}
+        assert report.diagnostic_coverage == {
+            "retrieval": {"eligible_items": 2, "items_without_usable_scores": 1},
+            "generation": {"eligible_items": 4, "items_without_usable_scores": 0},
+        }
         assert any(
             "retrieval" in rec.lower() and "1 of 2 items" in rec
             for rec in report.recommendations
@@ -361,8 +467,12 @@ class TestDiagnosisAnalyzer:
         first = self.analyzer.analyze(_mixed_rag_items())
         second = self.analyzer.analyze([_runbook_item(complete_metrics)])
 
-        assert first._limited_coverage is True
-        assert second._limited_coverage is False
+        assert (
+            first.diagnostic_coverage["generation"]["items_without_usable_scores"] == 1
+        )
+        assert (
+            second.diagnostic_coverage["generation"]["items_without_usable_scores"] == 0
+        )
         assert second == expected
 
     def test_excludes_agent_trajectory_from_generation_metric_counts(self) -> None:
@@ -389,6 +499,10 @@ class TestDiagnosisAnalyzer:
         assert report.total_items == 4
         assert report.overall_health == 1.0
         assert report.blame_summary == {}
+        assert report.diagnostic_coverage == {
+            "retrieval": {"eligible_items": 3, "items_without_usable_scores": 0},
+            "generation": {"eligible_items": 3, "items_without_usable_scores": 1},
+        }
         assert any(
             "generation" in rec.lower() and "1 of 3" in rec
             for rec in report.recommendations

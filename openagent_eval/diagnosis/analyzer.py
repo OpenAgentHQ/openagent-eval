@@ -72,10 +72,11 @@ _RECOMMENDATIONS: dict[BlameTarget, list[str]] = {
 }
 
 
-# Advice for one failure mode, listed before the advice for its component.
-_MODE_RECOMMENDATIONS: dict[FailureMode, str] = {
+# Specific advice already represents its component in the recommendation list.
+_MODE_RECOMMENDATIONS: dict[FailureMode, tuple[BlameTarget, str]] = {
     FailureMode.RETRIEVAL_ERROR: (
-        "Check that the retriever is configured correctly and reachable."
+        BlameTarget.RETRIEVAL,
+        "Check that the retriever is configured correctly and reachable.",
     ),
 }
 
@@ -106,10 +107,18 @@ class _DiagnosticCoverage:
         if scores.generation_scores.keys().isdisjoint(_GENERATION_METRICS):
             self.missing_generation += 1
 
-    @property
-    def is_limited(self) -> bool:
-        """Coverage can be limited even when the recommendation limit hides warnings."""
-        return self.missing_retrieval > 0 or self.missing_generation > 0
+    def to_dict(self) -> dict[str, dict[str, int]]:
+        """Report coverage independently of the recommendation limit."""
+        return {
+            "retrieval": {
+                "eligible_items": self.retrieval_items,
+                "items_without_usable_scores": self.missing_retrieval,
+            },
+            "generation": {
+                "eligible_items": self.generation_items,
+                "items_without_usable_scores": self.missing_generation,
+            },
+        }
 
     def warnings(self) -> list[str]:
         """Name the metrics that could have enabled each missing check."""
@@ -241,7 +250,7 @@ class DiagnosisAnalyzer:
 
         overall_health = 1.0 if not results else healthy_count / len(results)
 
-        report = DiagnosisReport(
+        return DiagnosisReport(
             total_items=len(results),
             blame_summary=blame_counts,
             failure_summary=failure_counts,
@@ -249,9 +258,8 @@ class DiagnosisAnalyzer:
             chunking_issues=all_chunking_issues,
             recommendations=recommendations,
             overall_health=overall_health,
+            diagnostic_coverage=coverage.to_dict(),
         )
-        report._limited_coverage = coverage.is_limited
-        return report
 
     # ------------------------------------------------------------------
     # Private helpers
@@ -356,37 +364,36 @@ class DiagnosisAnalyzer:
         warnings = coverage.warnings() if coverage is not None else []
         if not blame_counts and not warnings:
             return ["No significant failures detected. System appears healthy."]
+        if self._max_recommendations <= 0:
+            return []
 
-        # Keep specific failure advice first, then warnings, then general tips.
-        recommendations = [
-            f"[{BlameTarget.RETRIEVAL.value.upper()}] "
-            f"({failure_counts[mode.value]} failures) {advice}"
-            for mode, advice in _MODE_RECOMMENDATIONS.items()
-            if mode.value in failure_counts
-        ]
-        recommendations.extend(warnings)
-        recommendations = recommendations[: self._max_recommendations]
+        priority: list[str] = []
+        represented: set[BlameTarget] = set()
+        for mode, (target, advice) in _MODE_RECOMMENDATIONS.items():
+            if mode.value in failure_counts:
+                count = failure_counts[mode.value]
+                priority.append(f"[{target.value.upper()}] ({count} failures) {advice}")
+                represented.add(target)
 
-        # Sort blame targets by frequency
+        # Give each failing component one tip before warnings. Without warnings,
+        # keep all component advice in its original frequency order.
+        additional: list[str] = []
         sorted_blame = sorted(blame_counts.items(), key=lambda x: x[1], reverse=True)
-
         for blame_str, count in sorted_blame:
             try:
                 target = BlameTarget(blame_str)
             except ValueError:
                 continue
 
-            target_recs = _RECOMMENDATIONS.get(target, [])
-            for rec in target_recs:
-                if len(recommendations) >= self._max_recommendations:
-                    break
-                prefixed = f"[{blame_str.upper()}] ({count} failures) {rec}"
-                recommendations.append(prefixed)
+            for advice in _RECOMMENDATIONS.get(target, []):
+                prefixed = f"[{blame_str.upper()}] ({count} failures) {advice}"
+                if warnings and target not in represented:
+                    priority.append(prefixed)
+                    represented.add(target)
+                else:
+                    additional.append(prefixed)
 
-            if len(recommendations) >= self._max_recommendations:
-                break
-
-        return recommendations
+        return (priority + warnings + additional)[: self._max_recommendations]
 
 
 def _message(value: object) -> str | None:

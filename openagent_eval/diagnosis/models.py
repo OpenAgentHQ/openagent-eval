@@ -158,6 +158,10 @@ class DiagnosisReport:
         chunking_issues: Detected chunking quality issues.
         recommendations: Actionable recommendations.
         overall_health: Overall health score (0.0–1.0).
+        diagnostic_coverage: Counts of ``eligible_items`` and
+            ``items_without_usable_scores`` for retrieval and generation.
+            Tool-only items are excluded from both counts. Empty and failed
+            retrievals are diagnosed directly and excluded from retrieval counts.
     """
 
     total_items: int = 0
@@ -167,10 +171,7 @@ class DiagnosisReport:
     chunking_issues: list[ChunkingIssue] = field(default_factory=list)
     recommendations: list[str] = field(default_factory=list)
     overall_health: float = 1.0
-
-    def __post_init__(self) -> None:
-        # Keep this display hint out of the constructor and dataclass serialization.
-        self._limited_coverage = False
+    diagnostic_coverage: dict[str, dict[str, int]] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, object]:
         """Serialize to a JSON-compatible dictionary."""
@@ -201,4 +202,5 @@ class DiagnosisReport:
             ],
             "recommendations": self.recommendations,
             "overall_health": self.overall_health,
+            "diagnostic_coverage": self.diagnostic_coverage,
         }

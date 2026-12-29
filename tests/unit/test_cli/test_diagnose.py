@@ -335,6 +335,31 @@ def test_diagnose_health_label_reflects_coverage(
     assert rendered.number == Color.parse(color).number
 
 
+@pytest.mark.parametrize("limit", [0, 1, 5])
+def test_diagnose_json_coverage_is_independent_of_recommendation_limit(
+    tmp_path: Path, limit: int
+) -> None:
+    """A retriever timeout can take the only slot and hide a generation warning."""
+    report = tmp_path / "report.json"
+    timeout = {**_rag_item(), "metadata": {"retrieval_error": "timeout"}}
+    _write_report(report, [_PASS] * 4 + [timeout])
+
+    result = runner.invoke(
+        app, ["diagnose", str(report), "--max-recs", str(limit), "--output", "json"]
+    )
+
+    assert result.exit_code == 0, result.output
+    payload = json.loads(strip_ansi(result.output))
+    assert payload["overall_health"] == 0.8
+    assert len(payload["recommendations"]) <= limit
+    if limit == 1:
+        assert payload["recommendations"][0].startswith("[RETRIEVAL]")
+    assert payload["diagnostic_coverage"] == {
+        "retrieval": {"eligible_items": 4, "items_without_usable_scores": 0},
+        "generation": {"eligible_items": 5, "items_without_usable_scores": 1},
+    }
+
+
 def test_diagnose_json_output_format(
     tmp_path: Path,
     fake_analyzer: dict,

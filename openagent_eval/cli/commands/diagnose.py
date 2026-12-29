@@ -215,7 +215,10 @@ def _display_terminal(report: object, verbose: bool) -> None:
         health_label = "Unhealthy"
 
     health_text = f"System Health: {health_label} ({score})"
-    if report._limited_coverage:
+    if any(
+        counts["items_without_usable_scores"] > 0
+        for counts in report.diagnostic_coverage.values()
+    ):
         # Avoid claiming health when checks are missing, but keep failures visible.
         if in_healthy_range:
             health_color = "yellow"
