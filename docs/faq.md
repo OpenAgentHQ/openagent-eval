@@ -17,7 +17,7 @@ Frequently asked questions about OpenAgent Eval.
     add your own.
 
 ??? question "Which retrievers are supported?"
-    Chroma, Memory, BM25, FAISS, Qdrant, Pinecone, Weaviate, Elasticsearch, PGVector, HTTP, and a
+    Chroma, Memory, BM25, FAISS, Qdrant, Pinecone, Weaviate, Elasticsearch, OpenSearch, PGVector, HTTP, and a
     `mock` provider. Implement `Retriever` to add one.
 
 ??? question "Which embedders are supported?"

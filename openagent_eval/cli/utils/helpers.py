@@ -190,9 +190,15 @@ def execute_evaluation(
     """
     import asyncio
 
-    try:
+    async def run() -> engine.EvaluationReport:
         evaluator = engine.Engine(config)
-        return asyncio.run(evaluator.run(dataset_items))
+        try:
+            return await evaluator.run(dataset_items)
+        finally:
+            await evaluator.aclose()
+
+    try:
+        return asyncio.run(run())
     except Exception as e:
         raise ConfigurationError(
             message=f"Evaluation failed: {e}",

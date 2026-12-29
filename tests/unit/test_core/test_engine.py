@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
+from unittest.mock import AsyncMock
 
 import pytest
 
 from openagent_eval import __version__
+from openagent_eval.cli.utils.helpers import execute_evaluation
 from openagent_eval.core.engine import Engine
 from openagent_eval.core.executor import Executor
 from openagent_eval.core.pipeline import EvaluationResult, Pipeline, PipelineResult
 from openagent_eval.core.registry import Registry
-from openagent_eval.exceptions import PluginNotFoundError
+from openagent_eval.exceptions import ConfigurationError, PluginNotFoundError
 from openagent_eval.exceptions.provider import ProviderError
 
 if TYPE_CHECKING:
@@ -187,3 +190,42 @@ class TestEngine:
         assert report.summary["successful_evaluations"] == 1
         assert report.summary["failed_evaluations"] == 1
         engine.shutdown()
+
+
+def test_shutdown_closes_retriever_once(sample_config):
+    retriever = AsyncMock()
+    engine = Engine(sample_config, retriever=retriever)
+    engine.shutdown()
+    engine.shutdown()
+    retriever.close.assert_awaited_once_with()
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_cli_closes_retriever_on_evaluation_loop(sample_config, monkeypatch, fail):
+    loops = []
+
+    async def run(items):
+        loops.append(asyncio.get_running_loop())
+        if fail:
+            raise RuntimeError("evaluation error")
+        return "report"
+
+    async def close():
+        await asyncio.sleep(0)
+        loops.append(asyncio.get_running_loop())
+
+    retriever = AsyncMock()
+    retriever.close.side_effect = close
+    engine = Engine(sample_config, retriever=retriever)
+    monkeypatch.setattr(engine, "run", run)
+    monkeypatch.setattr(
+        "openagent_eval.cli.utils.helpers.engine.Engine", lambda _: engine
+    )
+    if fail:
+        with pytest.raises(ConfigurationError, match="evaluation error"):
+            execute_evaluation(sample_config, [])
+    else:
+        assert execute_evaluation(sample_config, []) == "report"
+    assert len(loops) == 2
+    assert loops[0] is loops[1]
+    retriever.close.assert_awaited_once_with()

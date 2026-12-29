@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import inspect
+import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -70,6 +73,8 @@ class Engine:
             ConfigurationError: If ``pipeline: agent`` has no agent to run.
         """
         self.config = config
+        self._shutdown = False
+        self._close_task: asyncio.Task[None] | None = None
         self.registry = Registry()
         rate_limits = (
             {config.llm.provider: config.llm.rate_limit}
@@ -180,8 +185,41 @@ class Engine:
         )
 
     def shutdown(self) -> None:
-        """Shutdown the engine and clean up resources."""
+        """Stop the executor and close the retriever once.
+
+        In a running event loop, use ``await engine.aclose()`` to wait for cleanup.
+        """
+        if self._shutdown:
+            return
+        self._shutdown = True
         self.executor.shutdown()
+        close = getattr(self._retriever, "close", None)
+        if not callable(close):
+            return
+
+        async def close_retriever() -> None:
+            try:
+                result = close()
+                if inspect.isawaitable(result):
+                    await result
+            except Exception as exc:
+                # Do not mask evaluation failures or log connection details.
+                logging.getLogger(__name__).warning(
+                    "Retriever cleanup failed (%s)", type(exc).__name__
+                )
+
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            asyncio.run(close_retriever())
+        else:
+            self._close_task = loop.create_task(close_retriever())
+
+    async def aclose(self) -> None:
+        """Finish cleanup on the event loop that ran the evaluation."""
+        self.shutdown()
+        if self._close_task is not None:
+            await self._close_task
 
     # ------------------------------------------------------------------ #
     # Construction helpers                                                #
@@ -194,8 +232,6 @@ class Engine:
         except Exception as e:  # pragma: no cover - depends on installed deps
             # A missing retriever (e.g. chromadb not installed) should not
             # crash generation-only evaluations; surface a clear warning.
-            import logging
-
             logging.getLogger(__name__).warning(
                 "Retriever unavailable (%s); retrieval metrics will be skipped.", e
             )

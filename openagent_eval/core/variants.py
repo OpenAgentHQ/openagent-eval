@@ -134,7 +134,7 @@ class VariantRunError(OpenAgentEvalError):
         self.run = run
 
 
-def _build_engines(
+async def _build_engines(
     configs: list[tuple[str, Config]], engine_factory: EngineFactory
 ) -> list[tuple[str, Engine]]:
     """Build every variant's engine, shutting down the built ones on failure."""
@@ -144,7 +144,7 @@ def _build_engines(
             engines.append((name, engine_factory(name, variant_config)))
         except Exception as e:
             for _, engine in engines:
-                engine.shutdown()
+                await engine.aclose()
             raise VariantRunError(
                 f"Variant {name!r} could not be set up: {e}",
                 variant=name,
@@ -180,13 +180,13 @@ async def run_variants(
         VariantRunError: If a variant's engine can't be built, or a variant
             fails while running. Its ``run`` holds the variants that finished.
     """
-    engines = _build_engines(variant_configs(config), engine_factory)
+    engines = await _build_engines(variant_configs(config), engine_factory)
     run = VariantRun()
     try:
         for name, engine in engines:
             try:
                 report = await engine.run(dataset)
-                engine.shutdown()
+                await engine.aclose()
             except Exception as e:
                 raise VariantRunError(
                     f"Variant {name!r} failed: {e}", variant=name, run=run
@@ -197,7 +197,7 @@ async def run_variants(
         # Shutting down twice is harmless; this covers the engines that
         # never ran because an earlier variant failed.
         for _, engine in engines:
-            engine.shutdown()
+            await engine.aclose()
     from openagent_eval.reports.comparison import ComparisonReport
 
     run.ranking = ComparisonReport().rank(run.comparison)

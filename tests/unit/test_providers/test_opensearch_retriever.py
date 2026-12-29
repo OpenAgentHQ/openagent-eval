@@ -137,3 +137,29 @@ async def test_client_errors(client_factory, hosts):
     with pytest.raises(ProviderConnectionError) as error:
         OpenSearchRetriever(index="docs", hosts=hosts)
     assert "secret" not in str(error.value)
+
+
+@pytest.mark.parametrize("mode", ["lexical", "knn"])
+async def test_invalid_hits_do_not_affect_valid_scores(client_factory, mode):
+    retriever = OpenSearchRetriever(
+        index="docs", mode=mode, embedder=MockEmbedder(), content_field="text"
+    )
+    client = client_factory.return_value
+    hit = {"_id": "a", "_score": 2, "_source": {"text": "first"}}
+    malformed = [
+        None,
+        *({k: v for k, v in hit.items() if k != key} for key in hit),
+        dict(hit, _source=None),
+        dict(hit, _source={"text": None}),
+        dict(hit, _source={}, _score=100),
+        dict(hit, _score=None),
+        dict(hit, _score="invalid"),
+        dict(hit, _score=float("nan")),
+    ]
+    client.search.return_value = {
+        "hits": {"hits": [hit, *malformed, dict(hit, _id="b", _score=1)]}
+    }
+    docs = await retriever.retrieve("topic", k=20)
+    assert [(d.id, d.score) for d in docs] == [("a", 1.0), ("b", 0.0)]
+    client.search.return_value = {"hits": {"hits": malformed}}
+    assert await retriever.retrieve("topic", k=20) == []

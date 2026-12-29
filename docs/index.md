@@ -86,7 +86,7 @@ report = asyncio.run(Engine(config).run(load_dataset(config.dataset)))
     <div class="wm-stat__label">Built-in metrics</div>
   </div>
   <div class="wm-stat">
-    <div class="wm-stat__value">11</div>
+    <div class="wm-stat__value">12</div>
     <div class="wm-stat__label">Retriever providers</div>
   </div>
   <div class="wm-stat">
@@ -264,7 +264,7 @@ Read more on the [Architecture](architecture.md) page.
   <div class="wm-filters" data-wm-filter="#provider-grid" role="group" aria-label="Filter providers">
     <button type="button" class="wm-filter-btn is-active" data-filter="all" aria-pressed="true">All</button>
     <button type="button" class="wm-filter-btn" data-filter="llm" aria-pressed="false">LLMs (7)</button>
-    <button type="button" class="wm-filter-btn" data-filter="retriever" aria-pressed="false">Retrievers (11)</button>
+    <button type="button" class="wm-filter-btn" data-filter="retriever" aria-pressed="false">Retrievers (12)</button>
     <button type="button" class="wm-filter-btn" data-filter="embedder" aria-pressed="false">Embedders (2)</button>
   </div>
 </div>
@@ -287,11 +287,11 @@ Read more on the [Architecture](architecture.md) page.
   <article class="wm-provider-card" data-category="retriever">
     <div class="wm-provider-card__head">
       <span class="wm-provider-card__title">Retrievers</span>
-      <span class="wm-tag">11 built-in</span>
+      <span class="wm-tag">12 built-in</span>
     </div>
     <p class="wm-bento__desc">Vector stores, lexical search, HTTP endpoints, and in-memory mocks out of the box.</p>
     <ul class="oae-chips">
-      <li>chroma</li><li>qdrant</li><li>pinecone</li><li>weaviate</li><li>faiss</li><li>pgvector</li><li>elasticsearch</li><li>bm25</li><li>memory</li><li>http</li><li>mock</li>
+      <li>chroma</li><li>qdrant</li><li>pinecone</li><li>weaviate</li><li>faiss</li><li>pgvector</li><li>elasticsearch</li><li>opensearch</li><li>bm25</li><li>memory</li><li>http</li><li>mock</li>
     </ul>
     <div class="wm-bento__footer">
       <a href="providers/retrievers/">Configure retrievers &rarr;</a>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 from typing import TYPE_CHECKING, Any
 
@@ -106,17 +107,33 @@ class OpenSearchRetriever(Retriever):
                 index=self._index,
                 body={"size": k, "_source": [self._content_field], "query": clause},
             )
-            hits = response["hits"]["hits"][:k]
-            # Both modes return relevance scores, not distances. Higher is better.
-            scores = minmax_normalize([float(hit["_score"]) for hit in hits])
+            # Filter before scaling so a malformed hit cannot skew valid scores.
+            valid_hits = []
+            raw_scores = []
+            for hit in response["hits"]["hits"][:k]:
+                if not isinstance(hit, dict):
+                    continue
+                source = hit.get("_source")
+                if not isinstance(source, dict) or hit.get("_id") is None:
+                    continue
+                content = source.get(self._content_field)
+                if not isinstance(content, str):
+                    continue
+                try:
+                    score = float(hit["_score"])
+                except (KeyError, TypeError, ValueError, OverflowError):
+                    continue
+                if not math.isfinite(score):
+                    continue
+                valid_hits.append((str(hit["_id"]), content, source))
+                raw_scores.append(score)
+
+            scores = minmax_normalize(raw_scores)
             return [
-                Document(
-                    id=str(hit["_id"]),
-                    content=hit["_source"][self._content_field],
-                    metadata=hit["_source"],
-                    score=score,
+                Document(id=doc_id, content=text, metadata=metadata, score=score)
+                for (doc_id, text, metadata), score in zip(
+                    valid_hits, scores, strict=True
                 )
-                for hit, score in zip(hits, scores, strict=True)
             ]
         except Exception as exc:
             if self._has_credentials:
