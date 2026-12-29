@@ -83,7 +83,10 @@ class ThresholdEvaluator:
                 threshold_value=threshold.value,
                 actual_value=None,
                 passed=False,
-                message=f"Metric '{threshold.metric}' not found in results",
+                message=(
+                    f"Metric '{threshold.metric}' not found in results. "
+                    "Check that its group and metric are enabled under 'metrics' in the config."
+                ),
             )
 
         passed = self._compare(actual_value, threshold.operator, threshold.value)

@@ -25,6 +25,7 @@ from openagent_eval.exceptions.provider import (
     ProviderConnectionError,
     ProviderExecutionError,
 )
+from openagent_eval.providers._api_keys import clean_api_key
 from openagent_eval.providers.base.llm import LLMProvider
 from openagent_eval.providers.base.retry import retry_with_backoff
 from openagent_eval.providers.models import LLMResponse, TokenUsage
@@ -121,11 +122,12 @@ class OpenRouter(LLMProvider):
 
         if api_key is None:
             api_key = os.environ.get("OPENROUTER_API_KEY")
-            if api_key is None:
-                raise ProviderConnectionError(
-                    message="OpenRouter API key not provided. Pass api_key parameter or set OPENROUTER_API_KEY environment variable.",
-                    provider_name="openrouter",
-                )
+        api_key = clean_api_key(api_key, "openrouter")
+        if api_key is None:
+            raise ProviderConnectionError(
+                message="OpenRouter API key not provided. Pass api_key parameter or set OPENROUTER_API_KEY environment variable.",
+                provider_name="openrouter",
+            )
 
         self.api_key = api_key
         self.model = model
@@ -206,6 +208,12 @@ class OpenRouter(LLMProvider):
     @staticmethod
     def _raise_mapped_httpx_error(exc: Exception) -> NoReturn:
         """Translate httpx transport errors into ProviderConnectionError."""
+        if isinstance(exc, httpx.LocalProtocolError):
+            # httpx quotes the rejected header here, which can be the API key.
+            raise ProviderConnectionError(
+                message="Request to OpenRouter API failed: it could not be sent",
+                provider_name="openrouter",
+            ) from None
         if isinstance(exc, httpx.ConnectError):
             raise ProviderConnectionError(
                 message=f"Failed to connect to OpenRouter API: {exc!s}",

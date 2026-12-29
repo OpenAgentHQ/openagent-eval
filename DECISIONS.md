@@ -32,6 +32,7 @@
 | D022 | MVI for docs — <200 lines, scannable in <30 seconds | 2026-07-15 |
 | D023 | File-path architecture — real paths, not ASCII diagrams | 2026-07-15 |
 | D024 | Compact working memory — milestones/changelog in git log | 2026-07-15 |
+| D025 | Local MCP server over stdio, one process per evaluation (RFC 0003) | 2026-12-27 |
 
 ---
 
