@@ -149,6 +149,8 @@ oaeval run quickstart.yaml
 
 This uses deterministic offline stand-ins so you can verify the full dataset → retrieval → generation → metrics → report flow before configuring a real model or vector store.
 
+When you list any group under `metrics`, only the groups you name run. For example, `metrics: {retrieval: [recall_at_k]}` skips generation, performance, cost, and agent metrics. Omit `metrics` or use `metrics: {}` to keep the defaults. A group set to `[]` counts as explicitly listed. Unknown group names are rejected, and `oaeval validate` and `oaeval test` require at least one configured metric. If no metrics are selected after applying `--metrics`, `oaeval run` warns before execution and continues without scoring. Update any test thresholds that depend on metrics you omit.
+
 ---
 
 ## Use it from a coding assistant
