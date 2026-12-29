@@ -28,7 +28,11 @@ from openagent_eval.config.models import LLMConfig
 from openagent_eval.corpus.auditor import CorpusAuditor
 from openagent_eval.corpus.models import AuditReport, IssueSeverity
 from openagent_eval.exceptions import ConfigurationError, OpenAgentEvalError
-from openagent_eval.exceptions.corpus import CorpusAuditError, CorpusNotFoundError
+from openagent_eval.exceptions.corpus import (
+    CorpusAuditError,
+    CorpusNotFoundError,
+    CorpusValidationError,
+)
 from openagent_eval.providers.factory import get_llm_provider
 
 if TYPE_CHECKING:
@@ -312,8 +316,8 @@ def audit_command(
             report = asyncio.run(
                 auditor.audit(corpus_path, progress_callback=progress_callback)
             )
-        except CorpusNotFoundError as e:
-            err_console.print(f"[red]Error:[/red] {e.message}")
+        except (CorpusNotFoundError, CorpusValidationError) as e:
+            err_console.print(f"[red]Error:[/red] {escape(e.message)}")
             raise typer.Exit(code=2) from e
         except CorpusAuditError as e:
             err_console.print(f"[red]Error:[/red] {escape(e.message)}")

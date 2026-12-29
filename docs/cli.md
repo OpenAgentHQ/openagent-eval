@@ -184,7 +184,7 @@ oaeval diagnose reports/<report-id>.json --threshold 0.5
 
 ## `oaeval audit`
 
-Run `oaeval audit ./docs --checks staleness` to see the report in the terminal. Add `--output json` to get a JSON report. Any other value for `--output` exits with code 2 before the audit starts.
+Run `oaeval audit ./docs --checks staleness` to see the report in the terminal. Add `--output json` to get a JSON report. Any other value for `--output` exits with code 2 before the audit starts. Invalid corpus input (including unsupported single files and empty corpora) also exits with code 2 and a diagnostic on stderr; JSON mode leaves stdout empty on error.
 
 ## `oaeval synth`
 
