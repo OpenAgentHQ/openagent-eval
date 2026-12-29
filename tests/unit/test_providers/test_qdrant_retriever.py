@@ -1,8 +1,9 @@
-"""Query the Qdrant retriever against qdrant-client's in-process local mode."""
+"""Exercise Qdrant retrieval and metric-specific score normalization."""
 
 from __future__ import annotations
 
 import asyncio
+from unittest.mock import patch
 
 import pytest
 
@@ -51,6 +52,21 @@ def test_retrieve_returns_documents_with_payload(retriever: QdrantRetriever) -> 
     assert docs[0].score == pytest.approx(1.0)
     assert docs[0].score > docs[1].score
     assert all(0.0 <= doc.score <= 1.0 for doc in docs)
+
+
+@pytest.mark.parametrize("distance", ["Euclid", "Manhattan"])
+def test_distances_above_one_remain_distinct(distance: str) -> None:
+    with patch.object(qdrant_client, "QdrantClient") as client:
+        client.return_value.query_points.return_value.points = [
+            qdrant_client.models.ScoredPoint(id=i, version=1, score=score)
+            for i, score in enumerate([1.1, 7.0])
+        ]
+        adapter = QdrantRetriever(
+            collection_name="docs", embedder=MockEmbedder(), distance=distance
+        )
+        docs = asyncio.run(adapter.retrieve("runbook", k=2))
+
+    assert [doc.score for doc in docs] == pytest.approx([1 / 2.1, 1 / 8])
 
 
 def test_retrieve_honours_k(retriever: QdrantRetriever) -> None:
