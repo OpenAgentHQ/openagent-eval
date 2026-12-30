@@ -68,12 +68,15 @@ class JSONReport(ReportGenerator):
             summary_data["total_estimated_cost_usd"] = summary[
                 "total_estimated_cost_usd"
             ]
-        if summary.get("unpriced_items"):
-            summary_data["unpriced_items"] = summary["unpriced_items"]
-        if summary.get("skipped_metrics"):
-            summary_data["skipped_metrics"] = summary["skipped_metrics"]
-        for key in ("metric_errors", "retrieval_failures", "retrieval_error"):
-            if summary.get(key):
+        for key in (
+            "average_latency_ms",
+            "unpriced_items",
+            "skipped_metrics",
+            "metric_errors",
+            "retrieval_failures",
+            "retrieval_error",
+        ):
+            if key in summary:
                 summary_data[key] = summary[key]
         # Kept when empty: a missing list means the report predates it
         if summary.get("lower_is_better_metrics") is not None:
