@@ -8,6 +8,7 @@ Scores are min-max normalized into ``[0, 1]``.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import numpy as np
@@ -19,6 +20,9 @@ from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document
 from openagent_eval.providers.retrievers._documents import document_id, load_documents
 from openagent_eval.providers.retrievers._scoring import minmax_normalize
+
+VALID_TOKENIZERS: tuple[str, ...] = ("whitespace", "simple", "word")
+_WORD_TOKEN_RE = re.compile(r"\w+(?:[\'\u2019.](?=\w)\w+)*", re.UNICODE)
 
 
 class BM25Retriever(Retriever):
@@ -50,8 +54,13 @@ class BM25Retriever(Retriever):
             documents_path: Optional path to a JSON list or JSONL file of
                 documents (used when ``documents`` is not supplied).
             k: Default number of results to return.
-            tokenizer: ``"whitespace"`` (default) or ``"simple"`` lowercasing.
+            tokenizer: ``"whitespace"`` (default), ``"simple"`` (lowercased whitespace), or ``"word"`` (lowercased, punctuation-aware).
         """
+        if tokenizer not in VALID_TOKENIZERS:
+            valid = ", ".join(VALID_TOKENIZERS)
+            raise ValueError(
+                f"Unknown BM25 tokenizer {tokenizer!r}. Expected one of: {valid}."
+            )
         self._raw_docs = documents or load_documents(documents_path)
         self._k = k
         self._tokenizer = tokenizer
@@ -66,6 +75,8 @@ class BM25Retriever(Retriever):
 
     def _tokenize(self, text: str) -> list[str]:
         """Tokenize text for BM25 indexing/querying."""
+        if self._tokenizer == "word":
+            return _WORD_TOKEN_RE.findall(text.lower())
         if self._tokenizer == "simple":
             return text.lower().split()
         return text.split()
