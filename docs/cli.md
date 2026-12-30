@@ -227,17 +227,25 @@ Delete evaluation reports.
 
 ```bash
 oaeval delete exp-001
+oaeval delete latest
+oaeval delete "latest^"
 oaeval delete all --force
 ```
 
 | Argument | Description |
 | --- | --- |
-| `report_id` | Report ID to delete, or `all` to delete all reports |
+| `report_id` | Report ID, `latest` for the newest saved report, `latest^` for the previous report, or `all` |
 
 | Option | Description |
 | --- | --- |
 | `--output-dir`, `-d` | Reports directory (default `./reports`) |
 | `--force`, `-f` | Skip confirmation prompt |
+
+Positional deletion ignores unrelated JSON objects and only selects saved reports with
+a nonempty report ID and a valid creation timestamp. If a report cannot be read or
+dated, or multiple candidates have the selected creation time, the command refuses
+to delete rather than guessing. Inspect the files and specify the report ID explicitly
+if needed. An explicit ID can remove a damaged regular report file after the usual confirmation; its creation time is shown as `unknown` if it cannot be read or dated. `--force` skips confirmation but does not bypass the selection checks.
 
 ## `oaeval doctor`
 
