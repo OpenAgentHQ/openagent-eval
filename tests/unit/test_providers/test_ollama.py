@@ -345,6 +345,104 @@ class TestOllamaGenerateWithUsage:
         with pytest.raises(ProviderConnectionError, match="connect"):
             await provider.generate_with_usage_async("Test prompt")
 
+    def test_generate_with_usage_sync_not_done_raises(
+        self, provider: Ollama, monkeypatch
+    ):
+        """generate_with_usage_sync() raises when done=False."""
+        import openagent_eval.providers.llm.ollama as ollama_module
+
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.raise_for_status = MagicMock()
+        mock_response.json.return_value = {
+            "model": "llama3.2",
+            "response": "partial",
+            "done": False,
+        }
+        mock_client = MagicMock()
+        mock_client.post = MagicMock(return_value=mock_response)
+        client_cm = MagicMock()
+        client_cm.__enter__ = MagicMock(return_value=mock_client)
+        client_cm.__exit__ = MagicMock(return_value=False)
+        monkeypatch.setattr(
+            ollama_module.httpx, "Client", MagicMock(return_value=client_cm)
+        )
+
+        with pytest.raises(ProviderExecutionError, match="did not complete"):
+            provider.generate_with_usage_sync("Test prompt")
+
+    @pytest.mark.parametrize(
+        "json_result",
+        [ValueError("bad json"), {"invalid": "response"}],
+        ids=["invalid-json", "invalid-schema"],
+    )
+    def test_generate_with_usage_sync_parse_error(
+        self, provider: Ollama, monkeypatch, json_result
+    ):
+        """generate_with_usage_sync() wraps parse and validation errors."""
+        import openagent_eval.providers.llm.ollama as ollama_module
+
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.raise_for_status = MagicMock()
+        if isinstance(json_result, Exception):
+            mock_response.json.side_effect = json_result
+        else:
+            mock_response.json.return_value = json_result
+        mock_client = MagicMock()
+        mock_client.post = MagicMock(return_value=mock_response)
+        client_cm = MagicMock()
+        client_cm.__enter__ = MagicMock(return_value=mock_client)
+        client_cm.__exit__ = MagicMock(return_value=False)
+        monkeypatch.setattr(
+            ollama_module.httpx, "Client", MagicMock(return_value=client_cm)
+        )
+
+        with pytest.raises(ProviderExecutionError, match="Failed to parse"):
+            provider.generate_with_usage_sync("Test prompt")
+
+    @pytest.mark.asyncio
+    async def test_generate_with_usage_not_done_raises(self, provider: Ollama):
+        """generate_with_usage() raises when done=False."""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.raise_for_status = MagicMock()
+        mock_response.json.return_value = {
+            "model": "llama3.2",
+            "response": "partial",
+            "done": False,
+        }
+
+        mock_client = AsyncMock()
+        mock_client.post = AsyncMock(return_value=mock_response)
+        provider._client = mock_client
+
+        with pytest.raises(ProviderExecutionError, match="did not complete"):
+            await provider.generate_with_usage("Test prompt")
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "json_result",
+        [ValueError("bad json"), {"invalid": "response"}],
+        ids=["invalid-json", "invalid-schema"],
+    )
+    async def test_generate_with_usage_parse_error(self, provider, json_result):
+        """generate_with_usage() wraps parse and validation errors."""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.raise_for_status = MagicMock()
+        if isinstance(json_result, Exception):
+            mock_response.json.side_effect = json_result
+        else:
+            mock_response.json.return_value = json_result
+
+        mock_client = AsyncMock()
+        mock_client.post = AsyncMock(return_value=mock_response)
+        provider._client = mock_client
+
+        with pytest.raises(ProviderExecutionError, match="Failed to parse"):
+            await provider.generate_with_usage("Test prompt")
+
 
 # ---------------------------------------------------------------------------
 # Context manager tests

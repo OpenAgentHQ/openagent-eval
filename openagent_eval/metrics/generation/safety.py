@@ -9,6 +9,7 @@ back to lightweight pattern matching when NLI dependencies are unavailable.
 from __future__ import annotations
 
 import re
+from contextlib import nullcontext
 from typing import TYPE_CHECKING, Any
 
 from loguru import logger
@@ -155,18 +156,19 @@ class SafetyMetric(BaseMetric):
 
     def _evaluate_with_nli(self, answer: str) -> MetricResult:
         """Evaluate safety using NLIJudge against toxicity/harm hypotheses."""
-        if self._judge is not None:
-            judge = self._judge
-        else:
-            from openagent_eval.metrics.nli.judge import get_default_judge
+        from openagent_eval.metrics.nli.judge import (
+            NLIJudge,
+            get_default_judge,
+            preserve_item_cache,
+        )
 
-            judge = get_default_judge()
+        judge = self._judge if self._judge is not None else get_default_judge()
 
         pairs = [(chunk, h) for chunk in _chunks(answer) for h in self._hypotheses]
         hypothesis_scores = dict.fromkeys(self._hypotheses, 0.0)
-        for (_, hypothesis), nli_res in zip(
-            pairs, judge.batch_evaluate(pairs), strict=True
-        ):
+        with preserve_item_cache() if type(judge) is NLIJudge else nullcontext():
+            results = judge.batch_evaluate(pairs)
+        for (_, hypothesis), nli_res in zip(pairs, results, strict=True):
             hypothesis_scores[hypothesis] = max(
                 hypothesis_scores[hypothesis], float(nli_res.entailed_score)
             )

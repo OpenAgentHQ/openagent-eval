@@ -145,7 +145,7 @@ The `retriever` section configures the document retrieval component. It supports
 
 | Field | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
-| `provider` | `str` | `"chroma"` | Yes | Retriever provider name (e.g., `chroma`, `memory`, `qdrant`, `pinecone`, `weaviate`, `faiss`, `pgvector`, `elasticsearch`, `lancedb`, `bm25`, `http`, `mock`). |
+| `provider` | `str` | `"chroma"` | Yes | Retriever provider name (e.g., `chroma`, `memory`, `qdrant`, `pinecone`, `weaviate`, `faiss`, `pgvector`, `elasticsearch`, `opensearch`, `lancedb`, `bm25`, `http`, `mock`). |
 | `settings` | `dict[str, Any]` | `{}` | No | Dictionary of provider-specific configuration settings. |
 | `embedder` | `EmbedderConfig \| None` | `None` | No | Local embedder configuration for retrievers requiring client-side embeddings. Ignored by server-side backends. |
 

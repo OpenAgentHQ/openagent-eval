@@ -27,6 +27,7 @@ class OllamaEmbedder(Embedder):
 
     name: str = "ollama"
     description: str = "Ollama local embedding model"
+    SETTINGS_KEYS: frozenset[str] = frozenset({"base_url", "batch_size", "timeout"})
 
     def __init__(
         self,
@@ -42,10 +43,10 @@ class OllamaEmbedder(Embedder):
             raise ProviderError("base_url must be a non-empty HTTP(S) URL", self.name)
         try:
             url = httpx.URL(base_url)
-        except (httpx.InvalidURL, ValueError) as exc:
+        except (httpx.InvalidURL, ValueError):
             raise ProviderError(
                 "base_url must be a valid HTTP(S) URL", self.name
-            ) from exc
+            ) from None
         if url.scheme not in {"http", "https"} or not url.host:
             raise ProviderError("base_url must be a valid HTTP(S) URL", self.name)
         if (
@@ -63,7 +64,12 @@ class OllamaEmbedder(Embedder):
         if not valid_timeout:
             raise ProviderError("timeout must be a positive finite number", self.name)
         self.model_name = model
-        self._base_url = base_url.rstrip("/")
+        # Keep userinfo out of request URLs (including HTTPX logs and errors)
+        # while preserving HTTP Basic authentication for a secured server.
+        self._base_url = str(url.copy_with(username=None, password=None)).rstrip("/")
+        self._auth = (
+            (url.username, url.password) if url.username or url.password else None
+        )
         self._batch_size = batch_size
         self._timeout = timeout
 
@@ -74,7 +80,7 @@ class OllamaEmbedder(Embedder):
 
         vectors: list[list[float]] = []
         async with httpx.AsyncClient(
-            base_url=self._base_url, timeout=self._timeout
+            base_url=self._base_url, timeout=self._timeout, auth=self._auth
         ) as client:
             for start in range(0, len(texts), self._batch_size):
                 batch = texts[start : start + self._batch_size]
@@ -99,12 +105,12 @@ class OllamaEmbedder(Embedder):
             )
             response.raise_for_status()
         except httpx.RequestError as exc:
+            # Transport error text can include credentials supplied to the client.
             raise ProviderConnectionError(
-                f"Could not reach Ollama at {self._base_url}. "
+                f"Could not reach Ollama at {self._base_url} ({type(exc).__name__}). "
                 "Make sure Ollama is running and the server URL is correct.",
                 self.name,
-                original_error=exc,
-            ) from exc
+            ) from None
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
             message = f"Ollama embedding API returned HTTP {status}"
@@ -114,9 +120,7 @@ class OllamaEmbedder(Embedder):
                     f"available (ollama pull {self.model_name}) and the server "
                     "supports /api/embed."
                 )
-            raise ProviderExecutionError(
-                message, self.name, original_error=exc
-            ) from exc
+            raise ProviderExecutionError(message, self.name) from None
 
         return self._parse_embeddings(response, len(batch))
 

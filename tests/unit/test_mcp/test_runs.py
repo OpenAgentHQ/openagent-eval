@@ -82,6 +82,37 @@ def test_run_uses_code_edited_since_the_last_run(
     assert scores == [0.0, 1.0]
 
 
+@pytest.mark.parametrize("fail", [False, True])
+async def test_worker_closes_retriever(
+    project: Path, monkeypatch: pytest.MonkeyPatch, fail: bool
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from openagent_eval.mcp import worker
+    from openagent_eval.mcp.models import RunRequest
+    from openagent_eval.providers.retrievers.mock import MockRetriever
+
+    monkeypatch.setattr(worker, "_always_compile_user_code", lambda: None)
+    close = AsyncMock()
+    monkeypatch.setattr(MockRetriever, "close", close, raising=False)
+    request = RunRequest(
+        run_id="test",
+        config_path=project / "config.yaml",
+        reports_dir=project / "reports",
+        settings=make_settings(project),
+    )
+    if fail:
+        monkeypatch.setattr(
+            "openagent_eval.core.engine.Engine.run",
+            AsyncMock(side_effect=RuntimeError("run failed")),
+        )
+        with pytest.raises(RuntimeError, match="run failed"):
+            await worker._evaluate(request, project)
+    else:
+        await worker._evaluate(request, project)
+    close.assert_awaited_once_with()
+
+
 def test_worker_checks_the_item_limit_before_any_model_call(
     project: Path, start_runs: Callable[..., RunManager]
 ) -> None:
@@ -94,6 +125,21 @@ def test_worker_checks_the_item_limit_before_any_model_call(
     assert status.total is None
     assert "3 items" in (status.error or "")
     assert not (project / "reports").exists()
+
+
+def test_failed_run_names_the_invalid_dataset_item(
+    project: Path, start_runs: Callable[..., RunManager]
+) -> None:
+    items = [{"question": "q", "ground_truth": 5}, {"question": "r"}]
+    (project / "data.json").write_text(json.dumps(items), encoding="utf-8")
+    runs = start_runs()
+
+    status = finish(runs, runs.start(project / "config.yaml"))
+
+    assert status.state == "failed"
+    error = status.error or ""
+    assert error.startswith("DatasetValidationError: Failed to parse 1 item(s): Item 0")
+    assert "ground_truth Input should be a valid string" in error
 
 
 def test_crash_is_reported_with_the_log(

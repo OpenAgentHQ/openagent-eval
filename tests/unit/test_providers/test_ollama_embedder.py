@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import logging
+import traceback
+from base64 import b64encode
 from unittest.mock import patch
 
 import httpx
@@ -137,8 +140,6 @@ def test_invalid_settings_raise_typed_error(settings):
         ({"timeout": "30"}, "timeout"),
         ({"timeout": True}, "timeout"),
         ({"base_url": 123}, "base_url"),
-        ({"model": 123}, "model"),
-        ({"base_urll": "x"}, "base_urll"),
     ],
 )
 def test_factory_invalid_settings_raise_typed_error(settings, message):
@@ -146,6 +147,61 @@ def test_factory_invalid_settings_raise_typed_error(settings, message):
     with pytest.raises(ProviderError, match=message) as exc:
         get_embedder(config)
     assert exc.value.provider_name == "ollama"
+
+
+def test_factory_warns_and_ignores_unknown_settings(caplog):
+    config = EmbedderConfig(
+        provider="ollama",
+        model="explicit-model",
+        settings={"base_urll": "x", "model": 123, "batch_size": 7},
+    )
+    with caplog.at_level(logging.WARNING, logger="openagent_eval.providers.factory"):
+        embedder = get_embedder(config)
+    assert isinstance(embedder, OllamaEmbedder)
+    assert embedder.model_name == "explicit-model"
+    assert embedder._batch_size == 7
+    assert embedder._base_url == "http://localhost:11434"
+    assert "Unknown setting 'base_urll' for embedder 'ollama'" in caplog.text
+    assert "Unknown setting 'model' for embedder 'ollama'" in caplog.text
+    assert config.settings == {"base_urll": "x", "model": 123, "batch_size": 7}
+
+
+@pytest.mark.parametrize("status", [None, 401, 404])
+async def test_credentials_are_not_exposed(mock_ollama, caplog, status):
+    raw_url = "http://private-user:s%40cret@[::1]:1234"
+    safe_url = "http://[::1]:1234"
+    token = b64encode(b"private-user:s@cret").decode()
+
+    def handler(request):
+        assert request.url == f"{safe_url}/api/embed"
+        assert request.headers["authorization"] == f"Basic {token}"
+        if status is None:
+            raise httpx.ConnectError(f"Could not reach {raw_url}", request=request)
+        return httpx.Response(status)
+
+    mock_ollama(handler)
+    expected_error = (
+        ProviderConnectionError if status is None else ProviderExecutionError
+    )
+    with (
+        caplog.at_level(logging.INFO, logger="httpx"),
+        pytest.raises(expected_error) as raised,
+    ):
+        await OllamaEmbedder(base_url=raw_url).embed(["hello"])
+
+    error = raised.value
+    if status is None:
+        assert safe_url in str(error)
+    else:
+        assert f"HTTP {status}" in str(error)
+    rendered = (
+        str(error)
+        + repr(error)
+        + "".join(traceback.format_exception(error))
+        + caplog.text
+    )
+    for secret in ("private-user", "s%40cret", "s@cret", token):
+        assert secret not in rendered
 
 
 @pytest.mark.parametrize("error_type", [httpx.ConnectError, httpx.ReadTimeout])

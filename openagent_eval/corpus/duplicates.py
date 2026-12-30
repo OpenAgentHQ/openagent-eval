@@ -173,12 +173,14 @@ class DuplicateDetector(BaseCorpusAnalyzer):
                 if similarity >= self.similarity_threshold:
                     seen_pairs.add((i, j))
 
-                    # Determine if truly divergent or exact duplicate
-                    is_exact = similarity > 0.99
-                    severity = IssueSeverity.LOW if is_exact else IssueSeverity.MEDIUM
-
                     doc_a = documents[i]
                     doc_b = documents[j]
+
+                    # Only the text can tell a copy from a near-duplicate: the
+                    # embeddings leave out the end of a long document, and very
+                    # similar texts score close to 1 as well.
+                    is_exact = doc_a.content == doc_b.content
+                    severity = IssueSeverity.LOW if is_exact else IssueSeverity.MEDIUM
 
                     issue_type_title = (
                         "Exact duplicate" if is_exact else "Divergent duplicate"

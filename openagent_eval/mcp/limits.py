@@ -95,6 +95,13 @@ def _is_local(config: Config) -> bool:
         return False
     llm = config.llm.provider.lower().strip()
     retriever = config.retriever.provider.lower().strip()
+    local_retriever = retriever in _LOCAL_RETRIEVERS
+    if retriever == "lancedb":
+        # Match the folder check in LanceDBRetriever._open_table.
+        uri = config.retriever.settings.get("uri")
+        local_retriever = (
+            isinstance(uri, str) and bool(uri.strip()) and "://" not in uri
+        )
     embedder = config.retriever.embedder
     hosted_metric = any(
         name in _HOSTED_METRICS and is_installed(_HOSTED_METRICS[name])
@@ -103,7 +110,7 @@ def _is_local(config: Config) -> bool:
     return (
         llm in _LOCAL_LLMS
         and not has_plugin("providers", llm)
-        and retriever in _LOCAL_RETRIEVERS
+        and local_retriever
         and not has_plugin("retrievers", retriever)
         and (embedder is None or embedder.provider.lower().strip() in _LOCAL_EMBEDDERS)
         and not hosted_metric

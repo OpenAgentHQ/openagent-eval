@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
+from unittest.mock import AsyncMock
 
 import pytest
 
 from openagent_eval import __version__
+from openagent_eval.cli.utils.helpers import execute_evaluation
 from openagent_eval.core.engine import Engine
 from openagent_eval.core.executor import Executor
 from openagent_eval.core.pipeline import EvaluationResult, Pipeline, PipelineResult
 from openagent_eval.core.registry import Registry
-from openagent_eval.exceptions import PluginNotFoundError
+from openagent_eval.exceptions import ConfigurationError, PluginNotFoundError
+from openagent_eval.exceptions.metric import MetricNotFoundError
 from openagent_eval.exceptions.provider import ProviderError
 
 if TYPE_CHECKING:
@@ -159,6 +163,35 @@ class TestEngine:
         assert report.metadata["version"] == __version__
         engine.shutdown()
 
+    def test_parallel_engine_reused_across_event_loops(self) -> None:
+        """A parallel Engine can run under consecutive asyncio.run() calls."""
+        from openagent_eval.config.models import (
+            Config,
+            DatasetConfig,
+            LLMConfig,
+            RetrieverConfig,
+        )
+
+        config = Config(
+            dataset=DatasetConfig(path="d.json"),
+            llm=LLMConfig(provider="mock", model="mock"),
+            retriever=RetrieverConfig(provider="mock"),
+            parallel=True,
+            max_workers=1,
+            metrics={"generation": ["exact_match"]},
+        )
+        engine = Engine(config)
+        items = [
+            {"question": "q1", "ground_truth": "a1"},
+            {"question": "q2", "ground_truth": "a2"},
+        ]
+
+        first = asyncio.run(engine.run(items))
+        second = asyncio.run(engine.run(items))
+
+        assert first.summary["total_items"] == 2
+        assert second.summary["successful_evaluations"] == 2
+
     @pytest.mark.asyncio
     async def test_run_summary_counts_success_and_failure(
         self,
@@ -187,3 +220,80 @@ class TestEngine:
         assert report.summary["successful_evaluations"] == 1
         assert report.summary["failed_evaluations"] == 1
         engine.shutdown()
+
+
+def test_invalid_metric_closes_constructed_retriever(sample_config, monkeypatch):
+    retriever = AsyncMock()
+    monkeypatch.setattr("openagent_eval.core.engine.get_retriever", lambda _: retriever)
+    sample_config.metrics.retrieval = ["missing_metric"]
+    with pytest.raises(MetricNotFoundError):
+        Engine(sample_config)
+    retriever.close.assert_awaited_once_with()
+
+
+@pytest.mark.parametrize("fail_setup", [False, True])
+def test_injected_retriever_stays_open(sample_config, fail_setup):
+    shared = AsyncMock()
+    if fail_setup:
+        sample_config.metrics.retrieval = ["missing_metric"]
+        with pytest.raises(MetricNotFoundError):
+            Engine(sample_config, retriever=shared)
+    else:
+        Engine(sample_config, retriever=shared).shutdown()
+    shared.close.assert_not_called()
+
+
+def test_cli_awaits_cleanup_on_setup_failure(sample_config, monkeypatch):
+    finished = False
+
+    async def close():
+        nonlocal finished
+        await asyncio.sleep(0)
+        finished = True
+
+    retriever = AsyncMock()
+    retriever.close.side_effect = close
+    monkeypatch.setattr("openagent_eval.core.engine.get_retriever", lambda _: retriever)
+    sample_config.metrics.retrieval = ["missing_metric"]
+    with pytest.raises(ConfigurationError) as error:
+        execute_evaluation(sample_config, [])
+    assert isinstance(error.value.__cause__, MetricNotFoundError)
+    assert finished
+    retriever.close.assert_awaited_once_with()
+
+
+def test_shutdown_closes_retriever_once(sample_config, monkeypatch):
+    retriever = AsyncMock()
+    monkeypatch.setattr("openagent_eval.core.engine.get_retriever", lambda _: retriever)
+    engine = Engine(sample_config)
+    engine.shutdown()
+    engine.shutdown()
+    retriever.close.assert_awaited_once_with()
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_cli_closes_retriever_on_evaluation_loop(sample_config, monkeypatch, fail):
+    loops = []
+
+    async def run(self, items):
+        loops.append(asyncio.get_running_loop())
+        if fail:
+            raise RuntimeError("evaluation error")
+        return "report"
+
+    async def close():
+        await asyncio.sleep(0)
+        loops.append(asyncio.get_running_loop())
+
+    retriever = AsyncMock()
+    retriever.close.side_effect = close
+    monkeypatch.setattr("openagent_eval.core.engine.get_retriever", lambda _: retriever)
+    monkeypatch.setattr(Engine, "run", run)
+    if fail:
+        with pytest.raises(ConfigurationError, match="evaluation error"):
+            execute_evaluation(sample_config, [])
+    else:
+        assert execute_evaluation(sample_config, []) == "report"
+    assert len(loops) == 2
+    assert loops[0] is loops[1]
+    retriever.close.assert_awaited_once_with()

@@ -23,7 +23,7 @@ Every built-in metric inherits from `BaseMetric`, returns a `MetricResult` with 
 
 ## Retrieval Metrics (7)
 
-All retrieval metrics compare ordered `retrieved_contexts` against `ground_truth_contexts` after normalization. Higher scores are better for all 7 metrics.
+All retrieval metrics compare ordered `retrieved_contexts` against `ground_truth_contexts` after normalization. Higher scores are better for all 7 metrics. Empty or whitespace-only references are ignored. A blank retrieved passage still occupies its rank and cannot count as a hit.
 
 | Metric | Class | Direction | What it measures | Inputs & notes |
 | --- | --- | --- | --- | --- |
@@ -34,6 +34,10 @@ All retrieval metrics compare ordered `retrieved_contexts` against `ground_truth
 | `hit_rate` | `HitRate` | Higher is better | Binary score: `1.0` if any retrieved context matches ground truth, else `0.0`. | `retrieved_contexts`, `ground_truth_contexts` |
 | `mrr` | `MRR` | Higher is better | Reciprocal rank (`1 / rank`) of the first relevant context (`1.0` at rank 1, `0.5` at rank 2). | `retrieved_contexts` (ordered), `ground_truth_contexts` |
 | `ndcg` | `NDCG` | Higher is better | Normalized Discounted Cumulative Gain for retrieval ranking quality against the ideal ranking. | `retrieved_contexts` (ordered), `ground_truth_contexts`, optional `k` |
+
+After a successful retrieval, the built-in `precision_at_k`, `recall_at_k` and `ndcg` metrics use the requested cutoff (`retriever.settings.k`, default 5). They keep that cutoff if fewer passages come back and ignore any passages beyond the first `k`.
+
+For example, if the retriever returns just one passage and it is relevant, precision@5 is 0.2 while context precision is 1.0. If you use `oaeval test`, review your thresholds or adjust `retriever.settings.k` to match the depth you intend to evaluate. Direct metric calls without `k` still use the number of returned passages.
 
 ---
 

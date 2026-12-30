@@ -10,6 +10,7 @@ import pytest
 
 from openagent_eval.corpus.auditor import CorpusAuditor
 from openagent_eval.corpus.models import IssueSeverity, IssueType
+from openagent_eval.exceptions.corpus import CorpusValidationError
 
 
 class TestCorpusAuditPipeline:
@@ -209,3 +210,31 @@ class TestCorpusAuditPipeline:
             assert isinstance(issue.severity, IssueSeverity)
             assert issue.title
             assert issue.description
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("filename", ["report.pdf", "README"])
+    async def test_audit_rejects_unsupported_single_file(self, tmp_path, filename):
+        """Explicit unsupported files must not produce a healthy audit."""
+        path = tmp_path / filename
+        path.write_bytes(b"%PDF-1.4\n\xff\xfe\x00")
+        auditor = CorpusAuditor(checks=["staleness"])
+
+        with pytest.raises(CorpusValidationError, match="Unsupported file type") as exc:
+            await auditor.audit(str(path))
+
+        assert exc.value.corpus_path == str(path)
+        for ext in (".html", ".json", ".jsonl", ".md", ".rst", ".txt"):
+            assert ext in str(exc.value)
+
+    @pytest.mark.asyncio
+    async def test_audit_accepts_supported_single_file_and_filters_directory(
+        self, tmp_path
+    ):
+        """Extension matching is case-insensitive, with existing directory filtering."""
+        path = tmp_path / "guide.TXT"
+        path.write_text("A supported text document.", encoding="utf-8")
+        (tmp_path / "report.pdf").write_bytes(b"%PDF-1.4\n\xff")
+        auditor = CorpusAuditor(checks=["staleness"])
+
+        assert (await auditor.audit(str(path))).total_documents == 1
+        assert (await auditor.audit(str(tmp_path))).total_documents == 1

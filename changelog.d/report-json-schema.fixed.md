@@ -1,0 +1,1 @@
+`oaeval report --output json` now emits the documented JSON report schema with `metadata`, `summary`, `results`, `errors`, `configuration`, and `failure_analysis` when errors exist, while preserving `report_id` and `created_at`. The ad-hoc `config` key is replaced by the secret-safe `configuration` snapshot. (#605) (@srimon12)
