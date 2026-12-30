@@ -71,6 +71,11 @@ python build_table.py
 
 ## Step 3 — Configure
 
+Run `oaeval init` and choose **LanceDB** to start with the folder and table
+from the example above. Set `uri` and `table` to your existing database and
+choose the same embedding model you used to build the index. Run
+`oaeval validate config.yaml` to check your configuration and dataset.
+
 The `mock` LLM needs no API key. Swap it for a real one to score the answers too.
 
 ```yaml title="config.yaml"
