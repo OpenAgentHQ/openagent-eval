@@ -63,12 +63,12 @@ _AGENT_METRICS = frozenset({"tool_call_correctness"})
 _FIELD_FORMAT_HINTS = {
     "llm.provider": (
         "llm:\n"
-        "  provider: openai | gemini | anthropic | groq | openrouter | ollama | mock\n"
+        "  provider: openai | gemini | anthropic | bedrock | groq | openrouter | ollama | mock\n"
         "  model: gpt-4o (or your preferred model)"
     ),
     "llm.model": (
         "llm:\n"
-        "  provider: openai | gemini | anthropic | groq | openrouter | ollama | mock\n"
+        "  provider: openai | gemini | anthropic | bedrock | groq | openrouter | ollama | mock\n"
         "  model: gpt-4o (or your preferred model)"
     ),
 }

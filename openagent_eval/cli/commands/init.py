@@ -22,6 +22,7 @@ LLM_PROVIDERS = [
     ("gemini", "Google Gemini"),
     ("groq", "Groq (fast inference)"),
     ("openrouter", "OpenRouter (multi-provider)"),
+    ("bedrock", "Amazon Bedrock (AWS credentials)"),
 ]
 
 RETRIEVER_PROVIDERS = [
@@ -73,6 +74,10 @@ MODEL_OPTIONS = {
         ("openai/gpt-4o", "GPT-4o via OpenRouter"),
         ("anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6 via OpenRouter"),
         ("meta-llama/llama-3.1-70b-instruct", "Llama 3.1 70B via OpenRouter"),
+    ],
+    "bedrock": [
+        ("us.amazon.nova-lite-v1:0", "Amazon Nova Lite (US inference profile)"),
+        ("custom", "Enter a model ID or inference profile"),
     ],
 }
 
@@ -211,6 +216,10 @@ def _interactive_wizard() -> str:
         choices=[str(i) for i in range(1, len(models) + 1)],
     )
     model_name = models[int(model_idx) - 1][0]
+    if provider_name == "bedrock" and model_name == "custom":
+        model_name = Prompt.ask("  Bedrock model ID or inference profile").strip()
+        if not model_name:
+            raise ConfigurationError(message="A Bedrock model ID is required.")
 
     # 4. Retriever
     console.print("\n[bold]4. Retriever[/bold]")
@@ -328,9 +337,13 @@ def _build_config(
 #   retriever.provider: mock
 
 """
+    llm: dict[str, str | float] = {"provider": llm_provider, "model": model}
+    if llm_provider != "bedrock":
+        # Bedrock models differ in which sampling options they accept.
+        llm["temperature"] = 0.0
     config = {
         "dataset": {"path": dataset_path},
-        "llm": {"provider": llm_provider, "model": model, "temperature": 0.0},
+        "llm": llm,
         "retriever": _retriever_section(retriever_provider, documents_path),
         "metrics": metrics,
         "report": {"output": output_format, "output_dir": "./reports"},

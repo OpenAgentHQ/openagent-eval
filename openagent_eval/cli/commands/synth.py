@@ -305,7 +305,6 @@ def _create_provider(provider_name: str, model: str) -> LLMProvider:
         provider=provider_name,
         model=model,
         api_key=None,
-        temperature=0.0,
         max_tokens=None,
     )
     return get_llm_provider(config)

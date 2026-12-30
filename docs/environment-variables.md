@@ -8,24 +8,21 @@ tags:
 
 OpenAgent Eval reads a small, fixed set of environment variables. None are
 required to import or install the package — they are consulted at runtime, and
-only for the provider or feature you actually use. Every variable listed here is
-read directly by OpenAgent Eval's own code; the file and line where each one is
-consumed is cited so you can trace the behaviour to source.
+only for the provider or feature you actually use. For Bedrock, Boto3 also
+reads AWS settings when it resolves credentials and the region.
 
 Variables fall into two groups:
 
-- **[Provider API keys](#provider-api-keys)** — credentials for the hosted LLM
-  providers.
+- **[Provider API keys](#provider-api-keys)** — credentials for hosted LLMs
+  and the AWS settings for Bedrock.
 - **[Configuration](#configuration)** — where OpenAgent Eval looks for your
   config file, and the Redis cache URL.
 
 ## Provider API keys
 
-Each hosted LLM provider reads its credential from a single environment
-variable. There is **no built-in default** for any key: if the key is neither
-passed explicitly (via the `api_key` config field or constructor argument) nor
-present in the environment, the provider raises `ProviderConnectionError` at
-initialisation.
+The five providers in this table each read one API key. If you omit the
+key from both the configuration and the environment, the provider raises
+`ProviderConnectionError` at initialisation.
 
 | Variable | Controls | Default | Example |
 | --- | --- | --- | --- |
@@ -35,9 +32,9 @@ initialisation.
 | `GROQ_API_KEY` | API key for the `groq` LLM provider. | *unset* (no default) | `gsk_…` |
 | `OPENROUTER_API_KEY` | API key for the `openrouter` LLM provider. | *unset* (no default) | `sk-or-v1-…` |
 
-**Precedence.** An `api_key` supplied in your `config.yaml` (or passed
-programmatically) takes priority; the environment variable is the fallback used
-only when no key is configured. For example, the OpenAI adapter resolves
+For these providers, an `api_key` supplied in `config.yaml` or passed
+programmatically takes priority over the environment variable.
+For example, the OpenAI adapter resolves
 `config.api_key or os.getenv("OPENAI_API_KEY")`.
 
 **Where these are read:**
@@ -54,9 +51,16 @@ The same five keys are also checked (without being consumed) by two
 diagnostics:
 
 - `oaeval doctor` reports each key's availability —
-  `openagent_eval/cli/commands/doctor.py:87–92`.
+  `openagent_eval/cli/commands/doctor.py:129–144`.
 - Config validation lists missing keys for the selected provider —
-  `openagent_eval/config/validator.py:74–79`.
+  `openagent_eval/config/validator.py:108–125`.
+
+!!! note "Amazon Bedrock uses AWS credentials"
+    Leave `llm.api_key` unset for [`bedrock`](providers/llm/bedrock.md).
+    Boto3 signs requests using its AWS credential chain, including profiles
+    and workload roles. Set `AWS_REGION` to choose the region explicitly
+    (`openagent_eval/providers/llm/bedrock.py:119–126`). Otherwise Boto3
+    uses `AWS_DEFAULT_REGION` or the region in your active profile.
 
 !!! note "No key required for local models"
     The `ollama` and `mock` providers need no API key. Ollama's server URL is a

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from openagent_eval.providers.llm.anthropic import Anthropic
+    from openagent_eval.providers.llm.bedrock import Bedrock
     from openagent_eval.providers.llm.gemini import Gemini
     from openagent_eval.providers.llm.groq import Groq
     from openagent_eval.providers.llm.ollama import Ollama
@@ -23,6 +24,10 @@ def __getattr__(name: str) -> Any:
         from openagent_eval.providers.llm.anthropic import Anthropic
 
         return Anthropic
+    elif name == "Bedrock":
+        from openagent_eval.providers.llm.bedrock import Bedrock
+
+        return Bedrock
     elif name == "Gemini":
         from openagent_eval.providers.llm.gemini import Gemini
 
@@ -48,6 +53,7 @@ def __getattr__(name: str) -> Any:
 
 __all__ = [
     "Anthropic",
+    "Bedrock",
     "Gemini",
     "Groq",
     "Ollama",

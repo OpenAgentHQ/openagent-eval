@@ -77,6 +77,7 @@ Let's set up your evaluation configuration.
   3. Google Gemini
   4. Groq (fast inference)
   5. OpenRouter (multi-provider)
+  6. Amazon Bedrock (AWS credentials)
   Select provider [1]:
 
 3. Model (openai)
@@ -571,7 +572,7 @@ report:
 | `retriever.settings` | object | No | {} | Provider-specific settings |
 | `llm.provider` | string | Yes | - | LLM provider name |
 | `llm.model` | string | Yes | - | Model identifier |
-| `llm.temperature` | float | No | 0.0 | Sampling temperature |
+| `llm.temperature` | float \| null | No | `null` for Bedrock, otherwise `0.0` | Bedrock uses the model default unless set. Supported models accept `0.0` to `1.0`. |
 | `metrics.retrieval` | list | No | all | Retrieval metrics |
 | `metrics.generation` | list | No | all | Generation metrics |
 | `metrics.performance` | list | No | all | Performance metrics |

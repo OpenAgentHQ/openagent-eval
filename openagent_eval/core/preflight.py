@@ -37,6 +37,7 @@ LLM_PACKAGES: dict[str, tuple[str, ...]] = {
     "openai": ("openai", "tiktoken"),
     "gemini": ("google.genai",),
     "anthropic": ("anthropic",),
+    "bedrock": ("boto3",),
     "groq": ("groq",),
 }
 
