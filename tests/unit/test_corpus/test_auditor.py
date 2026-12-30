@@ -441,3 +441,20 @@ class TestEmbedderImportChaining:
             detector._get_embedder()
 
         assert isinstance(exc_info.value.__cause__, ImportError)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"staleness_days": 0},
+        {"staleness_days": -10},
+        {"similarity_threshold": -0.1},
+        {"similarity_threshold": 1.5},
+        {"max_documents": 0},
+        {"max_documents": -5},
+    ],
+)
+def test_auditor_rejects_invalid_values(kwargs):
+    """Out-of-range tuning values raise a validation error."""
+    with pytest.raises(CorpusValidationError):
+        CorpusAuditor(**kwargs)
