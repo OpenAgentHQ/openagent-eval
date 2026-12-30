@@ -79,6 +79,14 @@ class _ItemCache:
     def put(self, key: tuple[NLIJudge, str, str], result: NLIResult) -> None:
         with self.lock:
             if self.active:
+                # A safety batch can use spare capacity, but a single eviction
+                # can make the next full scan of the shared claims miss every pair.
+                if (
+                    len(self.results) >= _MAX_ITEM_CACHE_ENTRIES
+                    and _protected_cache.get() is self
+                    and key not in self.results
+                ):
+                    return
                 self.results[key] = result
                 self.results.move_to_end(key)
                 if len(self.results) > _MAX_ITEM_CACHE_ENTRIES:
@@ -91,6 +99,20 @@ class _ItemCache:
 
 
 _item_cache: ContextVar[_ItemCache | None] = ContextVar("nli_item_cache", default=None)
+
+_protected_cache: ContextVar[_ItemCache | None] = ContextVar(
+    "nli_protected_cache", default=None
+)
+
+
+@contextmanager
+def preserve_item_cache() -> Iterator[None]:
+    """Prevent eviction in this context without affecting other item scopes."""
+    token = _protected_cache.set(_item_cache.get())
+    try:
+        yield
+    finally:
+        _protected_cache.reset(token)
 
 
 @contextmanager
