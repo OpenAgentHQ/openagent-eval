@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from openagent_eval.metrics.base import BaseMetric, MetricResult
+from openagent_eval.utils.mps import encode_guard
 
 
 class SemanticSimilarity(BaseMetric):
@@ -66,7 +67,8 @@ class SemanticSimilarity(BaseMetric):
         from sklearn.metrics.pairwise import cosine_similarity
 
         model = self._transformer
-        embeddings = model.encode([answer, ground_truth])
+        with encode_guard(model):
+            embeddings = model.encode([answer, ground_truth])
         similarity = cosine_similarity(
             embeddings[0].reshape(1, -1),
             embeddings[1].reshape(1, -1),

@@ -12,10 +12,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from openagent_eval.providers.embedders import sentence_transformers
 from openagent_eval.providers.embedders.sentence_transformers import (
     SentenceTransformerEmbedder,
 )
+from openagent_eval.utils import mps
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -45,7 +45,7 @@ def _install_fake_model(
 def _install_mps_lock(monkeypatch: pytest.MonkeyPatch) -> threading.Lock:
     lock = threading.Lock()
     monkeypatch.setattr(
-        "openagent_eval.providers.embedders.sentence_transformers._MPS_ENCODE_LOCK",
+        "openagent_eval.utils.mps._ENCODE_LOCK",
         lock,
     )
     return lock
@@ -71,7 +71,7 @@ def _install_observed_mps_lock(
             loop.call_soon_threadsafe(left_lock.release)
 
     monkeypatch.setattr(
-        "openagent_eval.providers.embedders.sentence_transformers._MPS_ENCODE_LOCK",
+        "openagent_eval.utils.mps._ENCODE_LOCK",
         ObservedLock(),
     )
     return lock, waiting, left_lock
@@ -86,7 +86,7 @@ async def _peak_concurrent_encodes(
     counter_lock = threading.Lock()
     release = threading.Event()
     active = peak = 0
-    guard = sentence_transformers._MPS_ENCODE_LOCK
+    guard = mps._ENCODE_LOCK
 
     class ForwardingLock:
         """Observe contention without providing any locking of our own."""
@@ -99,7 +99,7 @@ async def _peak_concurrent_encodes(
         def __exit__(self, *args: Any) -> None:
             return guard.__exit__(*args)
 
-    monkeypatch.setattr(sentence_transformers, "_MPS_ENCODE_LOCK", ForwardingLock())
+    monkeypatch.setattr(mps, "_ENCODE_LOCK", ForwardingLock())
 
     def encode(texts: list[str], **kwargs: object) -> list[array[float]]:
         nonlocal active, peak
