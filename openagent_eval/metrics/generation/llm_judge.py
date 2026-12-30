@@ -307,8 +307,19 @@ class LLMJudgeMetric(BaseMetric):
         # Decode the outer object even when surrounded by explanatory prose.
         start = text.find("{")
         if start >= 0:
+            decoder = json.JSONDecoder()
+            # Keep enclosing arrays intact, but skip unrelated brackets like [1].
+            for match in re.finditer(r"\[", text[:start]):
+                bracket = match.start()
+                try:
+                    array, end = decoder.raw_decode(text, bracket)
+                except json.JSONDecodeError:
+                    continue
+                if end > start:
+                    return array, text[:bracket] + " " + text[end:]
+
             try:
-                payload, end = json.JSONDecoder().raw_decode(text, start)
+                payload, end = decoder.raw_decode(text, start)
             except json.JSONDecodeError:
                 pass
             else:

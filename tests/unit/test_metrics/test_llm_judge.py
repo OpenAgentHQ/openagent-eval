@@ -449,6 +449,8 @@ async def test_judge_uses_outer_score(reply: str) -> None:
 @pytest.mark.parametrize(
     "reply",
     [
+        'Verdict: [{"score": 1.0}]',
+        'See [1]. Verdict: [[{"score": 1.0}]]',
         '[{"score": 1.0}]',
         '```json\n[{"score": 1.0}]\n```',
         '{"score": true}',
@@ -471,3 +473,21 @@ def test_judge_falls_back_only_to_labels_outside_json() -> None:
     reply = '{"score": null, "reason": "Example score: 1.0"}\nScore: 0.4'
     result = _judge(_AsyncProvider(reply)).evaluate(premise="Q?", hypothesis="A.")
     assert result.score == 0.4
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        ('[{"score": 1.0}]\nScore: 0.4', 0.4),
+        ('Verdict: [{"reason": "Score: 1.0"}] Score: 0.4', 0.4),
+        ('Citation [1]: {"score": 0.8}', 0.8),
+        ('[note] Verdict: {"score": 0.8}', 0.8),
+    ],
+)
+async def test_judge_distinguishes_arrays_from_prose_brackets(
+    reply: str, expected: float
+) -> None:
+    judge = AsyncLLMJudgeMetric(provider=_AsyncProvider(reply))
+    assert judge.evaluate(premise="Q?", hypothesis="A.").score == expected
+    result = await judge.evaluate_async(premise="Q?", hypothesis="A.")
+    assert result.score == expected
