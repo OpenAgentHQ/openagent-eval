@@ -28,8 +28,8 @@ OpenAgent Eval is designed to evolve over time. This roadmap outlines planned fe
 - ✅ Component Diagnosis (blame attribution, failure modes)
 - ✅ Synthetic Test Data (question generation, adversarial cases)
 - ✅ NLI-based metrics (DeBERTa scoring for faithfulness, hallucination and safety)
-- ✅ 11 retriever providers (Chroma, Qdrant, Pinecone, Weaviate, FAISS, pgvector, Elasticsearch, BM25, HTTP, Memory, Mock)
-- ✅ Embedder abstraction (Sentence Transformers, Mock)
+- ✅ 12 retriever providers (Chroma, Qdrant, Pinecone, Weaviate, FAISS, pgvector, Elasticsearch, LanceDB, BM25, HTTP, Memory, Mock)
+- ✅ Embedder abstraction (Sentence Transformers, Ollama, Mock)
 - ✅ PDF dataset loader
 - ✅ Generic LLM-as-Judge for custom criteria
 - ✅ Agent pipeline (`pipeline: agent`) with tool-call correctness scoring

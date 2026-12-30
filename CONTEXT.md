@@ -30,7 +30,7 @@ CLI framework for evaluating RAG systems and AI Agents. No cloud, no dashboards.
 |--------|------|---------|
 | CLI | `cli/` | Typer commands |
 | Core | `core/` | Engine, pipeline, executor, registry |
-| Providers | `providers/` | 6 LLMs, 11 retrievers, 2 embedders |
+| Providers | `providers/` | 6 LLMs, 12 retrievers, 3 embedders |
 | Metrics | `metrics/` | Retrieval, generation, NLI, cost, latency |
 | Datasets | `datasets/` | JSON, JSONL, CSV, HuggingFace, PDF |
 | Reports | `reports/` | Terminal, Markdown, HTML, JSON |

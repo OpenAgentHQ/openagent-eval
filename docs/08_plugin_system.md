@@ -222,6 +222,7 @@ OpenAgent Eval includes the following built-in plugins:
 - `weaviate` - Weaviate
 - `faiss` - Local FAISS index (`faiss-cpu`)
 - `pgvector` - PostgreSQL + pgvector
+- `lancedb` - LanceDB
 - `elasticsearch` - Elasticsearch (lexical or kNN)
 - `mock` - Offline deterministic retriever
 

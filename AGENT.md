@@ -31,7 +31,7 @@
 | `cli/` | Parse commands, delegate to core, display output |
 | `core/` | Orchestration: engine, pipeline, executor, registry |
 | `metrics/` | BaseMetric ABC + retrieval/generation/NLI/cost/latency |
-| `providers/` | LLMProvider + Retriever ABCs + 6 LLMs, 11 retrievers, 2 embedders |
+| `providers/` | LLMProvider + Retriever ABCs + 6 LLMs, 12 retrievers, 3 embedders |
 | `datasets/` | BaseDatasetLoader ABC + JSON, JSONL, CSV, HuggingFace, PDF |
 | `reports/` | ReportGenerator ABC + terminal, markdown, HTML, JSON |
 | `corpus/` | Pre-RAG health audit (contradiction, staleness, duplicates, coverage) |

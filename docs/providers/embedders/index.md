@@ -1,7 +1,7 @@
 # Embedders
 
 Embedders turn text into vectors. They are only needed by retrievers that embed
-**locally** (memory, faiss, qdrant, pinecone, pgvector, and elasticsearch in
+**locally** (memory, faiss, qdrant, pinecone, pgvector, lancedb, and elasticsearch in
 `knn` mode). Server-side embedding backends (chroma, weaviate) ignore this
 setting and embed internally.
 

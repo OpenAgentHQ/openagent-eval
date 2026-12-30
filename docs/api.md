@@ -137,12 +137,12 @@ class MyRetriever(Retriever):
 ```
 
 Built-in implementations live under `openagent_eval.providers.retrievers` (chroma, memory, bm25, faiss,
-qdrant, pinecone, weaviate, elasticsearch, pgvector, http, mock).
+qdrant, pinecone, weaviate, elasticsearch, pgvector, lancedb, http, mock).
 
 ### `Embedder` (base)
 
 `openagent_eval.providers.embedders.base.Embedder` is the interface for local embedding backends
-(Sentence-Transformers, Mock). Used by vector retrievers that embed locally.
+(Sentence-Transformers, Ollama, Mock). Used by vector retrievers that embed locally.
 
 ## Metrics
 
