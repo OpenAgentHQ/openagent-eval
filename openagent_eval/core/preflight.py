@@ -54,6 +54,7 @@ RETRIEVERS: dict[str, RetrieverNeeds] = {
     # These two need an embedder only in knn mode.
     "elasticsearch": RetrieverNeeds(("elasticsearch",), ("index",)),
     "opensearch": RetrieverNeeds(("opensearchpy",), ("index",)),
+    "lancedb": RetrieverNeeds(("lancedb",), ("uri", "table"), embedder=True),
     "mock": RetrieverNeeds(),
 }
 

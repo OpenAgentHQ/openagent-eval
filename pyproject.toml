@@ -1,6 +1,6 @@
 [project]
 name = "openagent-eval"
-version = "1.1.1"
+version = "2.0.0"
 description = "Open-source CLI framework for evaluating RAG systems and AI Agents"
 readme = "README.md"
 license = {text = "Apache-2.0"}
@@ -100,12 +100,13 @@ pgvector = ["psycopg[binary]>=3.1.0", "pgvector>=0.2.0"]
 elasticsearch = ["elasticsearch[async]>=8.0.0,<9"]
 opensearch = ["opensearch-py[async]>=2.4,<4"]
 bm25 = ["rank-bm25>=0.2.0"]
+lancedb = ["lancedb>=0.29.0"]
 # --- Response cache backends ----------------------------------------------
 redis = ["redis>=5.0.0"]
 # --- MCP server ------------------------------------------------------------
 mcp = ["fastmcp>=4.2,<5"]
 all = [
-    "openagent-eval[dev,evaluation,corpus,nli,datasets,pdf,providers,qdrant,pinecone,weaviate,faiss,pgvector,elasticsearch,opensearch,bm25,redis,mcp]",
+    "openagent-eval[dev,evaluation,corpus,nli,datasets,pdf,providers,qdrant,pinecone,weaviate,faiss,pgvector,elasticsearch,opensearch,bm25,lancedb,redis,mcp]",
 ]
 
 [project.scripts]

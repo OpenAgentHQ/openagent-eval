@@ -165,6 +165,7 @@ _RETRIEVER_PROVIDERS: dict[str, str] = {
     "pgvector": "openagent_eval.providers.retrievers.pgvector:PGVectorRetriever",
     "elasticsearch": "openagent_eval.providers.retrievers.elasticsearch:ElasticsearchRetriever",
     "opensearch": "openagent_eval.providers.retrievers.opensearch:OpenSearchRetriever",
+    "lancedb": "openagent_eval.providers.retrievers.lancedb:LanceDBRetriever",
     "mock": "openagent_eval.providers.retrievers.mock:MockRetriever",
 }
 

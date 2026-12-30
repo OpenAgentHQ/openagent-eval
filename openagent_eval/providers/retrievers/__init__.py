@@ -3,7 +3,7 @@
 This package contains retriever provider adapters that implement the Retriever
 interface. Each adapter integrates with a specific vector database or search
 engine (Chroma, Qdrant, Pinecone, Weaviate, FAISS, pgvector, Elasticsearch, OpenSearch,
-an in-memory vector store, BM25, a generic HTTP endpoint, or a mock).
+LanceDB, an in-memory vector store, BM25, a generic HTTP endpoint, or a mock).
 
 Imports are lazy so optional dependencies are only required when a given
 retriever is actually used.
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     )
     from openagent_eval.providers.retrievers.faiss import FAISSRetriever
     from openagent_eval.providers.retrievers.http import HttpRetriever
+    from openagent_eval.providers.retrievers.lancedb import LanceDBRetriever
     from openagent_eval.providers.retrievers.memory import MemoryRetriever
     from openagent_eval.providers.retrievers.mock import MockRetriever
     from openagent_eval.providers.retrievers.opensearch import OpenSearchRetriever
@@ -44,6 +45,7 @@ def __getattr__(name: str) -> Any:
         "PGVectorRetriever": "openagent_eval.providers.retrievers.pgvector",
         "ElasticsearchRetriever": "openagent_eval.providers.retrievers.elasticsearch",
         "OpenSearchRetriever": "openagent_eval.providers.retrievers.opensearch",
+        "LanceDBRetriever": "openagent_eval.providers.retrievers.lancedb",
         "MockRetriever": "openagent_eval.providers.retrievers.mock",
     }
     if name in mapping:
@@ -66,5 +68,6 @@ __all__ = [
     "PGVectorRetriever",
     "ElasticsearchRetriever",
     "OpenSearchRetriever",
+    "LanceDBRetriever",
     "MockRetriever",
 ]

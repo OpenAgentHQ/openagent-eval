@@ -58,9 +58,9 @@ MODEL_OPTIONS = {
         ("claude-opus-5-5", "Claude Opus 5.5 (powerful)"),
     ],
     "gemini": [
-        ("gemini-1.5-pro", "Gemini 1.5 Pro (recommended)"),
-        ("gemini-1.5-flash", "Gemini 1.5 Flash (fast)"),
-        ("gemini-2.0-flash", "Gemini 2.0 Flash (latest)"),
+        ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite (recommended)"),
+        ("gemini-3.6-flash", "Gemini 3.6 Flash"),
+        ("gemini-4-neon", "Gemini Neon"),
     ],
     "groq": [
         ("openai/gpt-oss-120b", "GPT-OSS 120B (recommended)"),
@@ -69,7 +69,7 @@ MODEL_OPTIONS = {
     ],
     "openrouter": [
         ("openai/gpt-4o", "GPT-4o via OpenRouter"),
-        ("anthropic/claude-sonnet-4-20250514", "Claude Sonnet via OpenRouter"),
+        ("anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6 via OpenRouter"),
         ("meta-llama/llama-3.1-70b-instruct", "Llama 3.1 70B via OpenRouter"),
     ],
 }

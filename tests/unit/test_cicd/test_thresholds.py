@@ -337,3 +337,42 @@ def test_required_threshold_failure_still_fails_gate() -> None:
 
     assert result.passed is False
     assert len(result.gate_results[0].failure_reasons) == 1
+
+
+def test_skipped_gate_is_not_evaluated() -> None:
+    """A skipped gate is counted on its own and leaves the other gates alone."""
+    thresholds = [ThresholdConfig(metric="faithfulness", value=0.8)]
+    config = CICDConfig(
+        gates=[
+            EvaluationGate(name="off", behavior="skip", thresholds=thresholds),
+            EvaluationGate(name="soft", behavior="warn", thresholds=thresholds),
+        ]
+    )
+
+    result = ThresholdEvaluator(config).evaluate_all_gates({"faithfulness": 0.1})
+
+    assert result.passed is True
+    assert [gate.gate_name for gate in result.gate_results] == ["soft"]
+    assert result.summary == {
+        "total_gates": 2,
+        "passed_gates": 0,
+        "failed_gates": 1,
+        "skipped_gates": 1,
+        "total_thresholds": 1,
+        "passed_thresholds": 0,
+        "failed_thresholds": 1,
+    }
+
+
+def test_evaluate_gate_does_not_evaluate_a_skipped_gate() -> None:
+    """A direct call skips the gate too, whether or not the metric is there."""
+    gate = EvaluationGate(
+        name="off",
+        behavior="skip",
+        thresholds=[ThresholdConfig(metric="faithfulness", value=0.8)],
+    )
+    evaluator = ThresholdEvaluator(CICDConfig(gates=[gate]))
+    skipped = GateResult(gate_name="off", passed=True, behavior=GateBehavior.SKIP)
+
+    assert evaluator.evaluate_gate(gate, {}) == skipped
+    assert evaluator.evaluate_gate(gate, {"faithfulness": 0.1}) == skipped
