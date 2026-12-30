@@ -9,13 +9,10 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from contextlib import nullcontext
 from typing import Any
 
 from openagent_eval.providers.embedders.base import Embedder
-
-# Concurrent first use of MPS can crash even across separate model instances.
-_MPS_ENCODE_LOCK = threading.Lock()
+from openagent_eval.utils.mps import encode_guard
 
 
 class SentenceTransformerEmbedder(Embedder):
@@ -78,8 +75,7 @@ class SentenceTransformerEmbedder(Embedder):
     def _encode(
         self, texts: list[str], cancelled: threading.Event
     ) -> list[list[float]]:
-        guard = _MPS_ENCODE_LOCK if self._model.device.type == "mps" else nullcontext()
-        with guard:
+        with encode_guard(self._model):
             # Cancellation may have reached the caller while this worker waited.
             if cancelled.is_set():
                 return []
