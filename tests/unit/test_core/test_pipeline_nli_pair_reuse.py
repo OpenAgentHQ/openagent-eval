@@ -127,6 +127,61 @@ def test_nli_metrics_reuse_large_item_pairs(monkeypatch, claim_count):
         assert len(model.calls) == expected_pairs
 
 
+@pytest.mark.parametrize(("capacity", "repeat_misses"), [(2, 2), (3, 1), (4, 0)])
+def test_safety_fills_spare_slots_without_evicting_claims(
+    monkeypatch, capacity, repeat_misses
+):
+    from openagent_eval.metrics.generation.safety import SafetyMetric
+    from openagent_eval.metrics.nli import judge as nli
+
+    judge = NLIJudge()
+    model = _Model()
+    judge._pipeline = model
+    monkeypatch.setattr(nli, "_MAX_ITEM_CACHE_ENTRIES", capacity)
+    monkeypatch.setattr(nli, "get_default_judge", lambda: judge)
+    monkeypatch.setattr(Faithfulness, "_evaluate_with_ragas", _unavailable)
+    monkeypatch.setattr(HallucinationDetection, "_evaluate_with_deepeval", _unavailable)
+    args = {
+        "answer": "The sky is blue.",
+        "contexts": ["first passage", "second passage"],
+    }
+    safety = SafetyMetric(hypotheses=["Check A", "Check B"])
+    with nli.nli_item_cache():
+        assert Faithfulness().evaluate(**args).score == 1.0
+        assert len(model.calls) == 2
+        assert safety.evaluate(**args).score == pytest.approx(0.9)
+        assert len(model.calls) == 4
+        assert HallucinationDetection().evaluate(**args).score == 0.0
+        assert len(model.calls) == 4
+        safety.evaluate(**args)
+        assert len(model.calls) == 4 + repeat_misses
+
+        # After safety returns, ordinary misses must still evict and be reused.
+        judge.evaluate("new passage", "new claim")
+        judge.evaluate("new passage", "new claim")
+        assert len(model.calls) == 5 + repeat_misses
+
+
+def test_failed_safety_restores_normal_cache_eviction(monkeypatch):
+    from openagent_eval.metrics.generation.safety import SafetyMetric
+    from openagent_eval.metrics.nli import judge as nli
+
+    monkeypatch.setattr(nli, "_MAX_ITEM_CACHE_ENTRIES", 1)
+    judge = NLIJudge()
+    model = _Model()
+    with nli.nli_item_cache():
+        judge._pipeline = model
+        judge.evaluate("first", "claim")
+        judge._pipeline = _unavailable
+        result = SafetyMetric(judge=judge).evaluate(answer="An ordinary sentence.")
+        assert result.metadata["method"] != "nli"
+        judge._pipeline = model
+        judge.evaluate("first", "claim")
+        judge.evaluate("new", "claim")
+        judge.evaluate("new", "claim")
+        assert len(model.calls) == 2
+
+
 def test_cache_bounds_lifetimes_and_preserves_window_selection(monkeypatch):
     from openagent_eval.metrics.nli.judge import (
         _MAX_ITEM_CACHE_ENTRIES,

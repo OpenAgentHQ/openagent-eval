@@ -152,23 +152,30 @@ class ContradictionDetector(BaseCorpusAnalyzer):
 
         health_score = self._compute_health_score(len(documents), len(issues))
 
+        warnings: list[str] = []
+        if len(results) < len(pairs):
+            warnings.append(
+                f"contradiction: compared {len(results)} of {len(pairs)} related "
+                f"document pairs, the limit is {self.max_pairs}"
+            )
+        if failures:
+            warnings.append(
+                f"contradiction: {len(failures)} of {len(results)} LLM "
+                f"comparisons failed: {failures[0]}"
+            )
+
         return AuditReport(
             corpus_path="",
             total_documents=len(documents),
             issues=issues,
             health_score=health_score,
             checks_performed=[self.name],
-            summary=self._generate_summary(issues, len(documents)),
-            warnings=(
-                [
-                    f"contradiction: {len(failures)} of {len(results)} LLM "
-                    f"comparisons failed: {failures[0]}"
-                ]
-                if failures
-                else []
+            summary=self._generate_summary(
+                issues, len(documents), len(results), len(pairs), len(failures)
             ),
+            warnings=warnings,
             metadata={
-                "pairs_compared": min(len(pairs), self.max_pairs),
+                "pairs_compared": len(results),
                 "total_possible_pairs": len(pairs),
                 "model": self.model,
             },
@@ -318,18 +325,36 @@ class ContradictionDetector(BaseCorpusAnalyzer):
         penalty = min(ratio * 0.5, 0.5)  # Cap penalty at 0.5
         return max(1.0 - penalty, 0.0)
 
-    def _generate_summary(self, issues: list[CorpusIssue], num_docs: int) -> str:
+    def _generate_summary(
+        self,
+        issues: list[CorpusIssue],
+        num_docs: int,
+        pairs_attempted: int,
+        total_pairs: int,
+        failed: int,
+    ) -> str:
         """Generate a human-readable summary.
 
         Args:
             issues: Detected issues.
             num_docs: Number of documents analyzed.
+            pairs_attempted: Number of document pairs sent to the LLM.
+            total_pairs: Number of related document pairs in the corpus.
+            failed: Number of those attempts that gave no usable answer.
 
         Returns:
             Summary string.
         """
+        coverage = f"{pairs_attempted} of {total_pairs} related document pairs"
+        if failed:
+            compared = f"Attempted {coverage}, {failed} failed."
+        else:
+            compared = f"Compared {coverage}."
+
+        if not issues and failed:
+            return f"No contradictions detected in completed comparisons. {compared}"
         if not issues:
-            return f"No contradictions found across {num_docs} documents."
+            return f"No contradictions found across {num_docs} documents. {compared}"
 
         high = sum(1 for i in issues if i.severity == IssueSeverity.HIGH)
         medium = sum(1 for i in issues if i.severity == IssueSeverity.MEDIUM)
@@ -339,5 +364,6 @@ class ContradictionDetector(BaseCorpusAnalyzer):
             parts.append(f"{high} high-severity.")
         if medium:
             parts.append(f"{medium} medium-severity.")
+        parts.append(compared)
 
         return " ".join(parts)

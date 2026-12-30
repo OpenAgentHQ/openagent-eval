@@ -121,6 +121,10 @@ Without `--reports-dir`, the folder follows the config the server finds in the p
 
 A run counts as local if its LLM (`mock` or `ollama`), retriever (`mock`, `bm25`, `memory`, `faiss` or `chroma`) and embedder run on your machine. It doesn't if a plugin replaces one of them, or if it uses a metric that calls OpenAI: `faithfulness` and `answer_relevancy` do when Ragas is installed, and `hallucination` does when DeepEval is.
 
+LanceDB counts as local when its `uri` points to a folder such as
+`./data/lancedb` and the rest of the run is local. A URI containing `://`,
+such as `s3://bucket/db`, keeps the item limit.
+
 Datasets, and the reports folder you choose, can be outside the project. `get_report` refuses files in the reports folder that link to somewhere else.
 
 These limits prevent accidents. They aren't a sandbox: an assistant that can run shell commands can still run `oaeval run`.

@@ -258,12 +258,7 @@ class TestAuditIntegration:
 
     @patch("openagent_eval.cli.commands.audit.CorpusAuditor")
     def test_audit_empty_corpus_validation_error(self, mock_auditor_cls, corpus_dir):
-        """CorpusValidationError (raised by the real auditor when no readable
-        documents are found) is NOT one of the exception types the command
-        explicitly catches (only CorpusNotFoundError / CorpusAuditError are).
-        This pins down current behavior so a future fix is a visible diff
-        here rather than a silent regression either way.
-        """
+        """Treat an empty corpus as invalid input, rather than an audit failure."""
         mock_auditor = mock_auditor_cls.return_value
         mock_auditor.audit = AsyncMock(
             side_effect=CorpusValidationError(
@@ -274,11 +269,54 @@ class TestAuditIntegration:
 
         result = runner.invoke(app, ["audit", str(corpus_dir)])
 
-        assert result.exit_code != 0
+        assert result.exit_code == 2
+        assert "Error: No readable documents found" in strip_ansi(result.stderr)
 
 
 class TestAuditErrorHandling:
     """Tests for error handling on non-existent or invalid corpus paths."""
+
+    @pytest.mark.parametrize("suffix", [".pdf", ".PDF", ".[red]"])
+    @pytest.mark.parametrize("output_options", [[], ["--output", "json"]])
+    def test_audit_unsupported_single_file(self, tmp_path, suffix, output_options):
+        path = tmp_path / f"unsupported{suffix}"
+        path.write_text("Not a supported corpus file.", encoding="utf-8")
+
+        result = runner.invoke(
+            app,
+            ["audit", str(path), "--checks", "staleness", *output_options],
+            terminal_width=160,
+        )
+
+        assert result.exit_code == 2
+        stderr = strip_ansi(result.stderr)
+        assert f"Error: Unsupported file type: {suffix.lower()}." in stderr
+        assert "Supported file types:" in stderr
+        assert "Traceback" not in stderr
+        if output_options:
+            assert result.stdout == ""
+
+    def test_audit_empty_directory_json(self, tmp_path):
+        result = runner.invoke(
+            app, ["audit", str(tmp_path), "--checks", "staleness", "--output", "json"]
+        )
+
+        assert result.exit_code == 2
+        assert result.stdout == ""
+        assert "Error: No readable documents found" in strip_ansi(result.stderr)
+        assert "Traceback" not in result.stderr
+
+    def test_audit_supported_single_file_json(self, tmp_path):
+        path = tmp_path / "supported.MD"
+        path.write_text("# A supported document\n", encoding="utf-8")
+
+        result = runner.invoke(
+            app, ["audit", str(path), "--checks", "staleness", "--output", "json"]
+        )
+
+        assert result.exit_code == 0
+        assert result.stderr == ""
+        assert json.loads(result.stdout)["total_documents"] == 1
 
     def test_audit_error_message_includes_path(self, tmp_path):
         missing = tmp_path / ("missing_corpus_" + "x" * 64)

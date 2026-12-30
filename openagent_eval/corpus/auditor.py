@@ -203,7 +203,19 @@ class CorpusAuditor:
         documents: list[CorpusDocument] = []
 
         if path.is_file():
-            if path.suffix.lower() == ".jsonl":
+            extension = path.suffix.lower()
+            if extension not in _SUPPORTED_EXTENSIONS:
+                supported = ", ".join(sorted(_SUPPORTED_EXTENSIONS))
+                file_type = extension or "(no extension)"
+                raise CorpusValidationError(
+                    message=(
+                        f"Unsupported file type: {file_type}. "
+                        f"Supported file types: {supported}."
+                    ),
+                    corpus_path=str(path),
+                    validation_errors=[f"unsupported file type: {file_type}"],
+                )
+            if extension == ".jsonl":
                 documents.extend(self._load_jsonl_documents(path))
             else:
                 doc = self._load_single_file(path)

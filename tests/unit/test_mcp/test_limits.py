@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from openagent_eval.config.models import Config
+from openagent_eval.config.models import Config, EmbedderConfig
 from openagent_eval.exceptions.mcp import MCPRequestError
 from openagent_eval.mcp import limits
 from openagent_eval.mcp.limits import (
@@ -141,6 +141,51 @@ def test_only_fully_local_runs_have_no_item_limit(
     reasons = refusals(config, 3, make_settings(project, max_items=2))
 
     assert (reasons == []) is allowed
+
+
+@pytest.mark.parametrize(
+    ("uri", "allowed"),
+    [
+        ("./data/lancedb", True),
+        (r"C:\data\lancedb", True),
+        ("s3://bucket/db", False),
+        ("db://my-db", False),
+        ("", False),
+        ("   ", False),
+        (None, False),
+        (42, False),
+    ],
+)
+def test_lancedb_item_limit(project: Path, uri: object, allowed: bool) -> None:
+    config = load_run_config(project / "config.yaml")
+    config.retriever.provider = "lancedb"
+    config.retriever.settings = {"uri": uri, "table": "docs"}
+    settings = make_settings(project, max_items=2)
+
+    assert (refusals(config, 3, settings) == []) is allowed
+    assert refusals(config, 2, settings) == []
+
+
+def test_local_lancedb_still_checks_the_embedder_and_plugins(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = load_run_config(project / "config.yaml")
+    config.retriever.provider = "lancedb"
+    config.retriever.settings = {"uri": "./db", "table": "docs"}
+    settings = make_settings(project, max_items=2)
+    config.retriever.embedder = EmbedderConfig(provider="mock", model="m")
+    assert refusals(config, 3, settings) == []
+
+    config.retriever.embedder.provider = "hosted"
+    assert "3 items" in refusals(config, 3, settings)[0]
+
+    config.retriever.embedder.provider = "mock"
+    monkeypatch.setattr(
+        limits,
+        "has_plugin",
+        lambda group, name: group == "retrievers" and name == "lancedb",
+    )
+    assert "3 items" in refusals(config, 3, settings)[0]
 
 
 def test_metrics_that_call_a_hosted_model_are_limited(
