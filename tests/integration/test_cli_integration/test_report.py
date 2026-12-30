@@ -49,9 +49,10 @@ def _create_sample_report(
             }
         ],
         "summary": {
-            "total": 1,
-            "errors": 0,
-            "metrics": {"faithfulness": 0.95, "latency": 0.5},
+            "total_items": 1,
+            "successful_evaluations": 1,
+            "failed_evaluations": 0,
+            "metrics_summary": {"faithfulness": 0.95, "latency": 0.5},
         },
         "errors": [],
         "metadata": {"version": "0.1.0", "engine": "openagent-eval"},
@@ -165,6 +166,7 @@ def test_report_json_emits_documented_schema(
             "successful_evaluations": 1,
             "failed_evaluations": 1,
             "metrics_summary": {"exact_match": 1.0},
+            "average_latency_ms": 3500.0,
         },
         metadata={"version": "1.1.1", "engine": "openagent-eval", "title": "Test"},
     )
@@ -183,6 +185,7 @@ def test_report_json_emits_documented_schema(
     assert output["metadata"]["engine"] == "openagent-eval"
     assert output["metadata"]["title"] == "Test"
     assert output["summary"]["total_items"] == 2
+    assert output["summary"].get("average_latency_ms", 0) == 3500.0
     assert output["results"] == saved["results"]
     assert output["errors"] == saved["errors"]
     assert output["configuration"]["dataset"]["path"] == "d.json"
@@ -215,6 +218,13 @@ def test_report_json_omits_failure_analysis_without_errors(
 
     assert result.exit_code == 0
     output = json.loads(result.stdout)
+    assert output["summary"]["total_items"] == 1
+    assert output["summary"]["successful_evaluations"] == 1
+    assert output["summary"]["failed_evaluations"] == 0
+    assert output["summary"]["metrics_summary"] == {
+        "faithfulness": 0.95,
+        "latency": 0.5,
+    }
     assert output["results"][0]["question"] == "What is Python?"
     assert output["errors"] == []
     assert "failure_analysis" not in output
