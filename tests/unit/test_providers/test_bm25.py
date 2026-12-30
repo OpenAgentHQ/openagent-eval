@@ -86,12 +86,17 @@ class TestBM25Tokenizers:
         assert exc.value.provider_name == "bm25"
 
     async def test_punctuation_only_corpus_returns_empty_without_zero_division(self):
-        r = BM25Retriever(documents=[{"content": "???"}, {"content": "!!!"}], tokenizer="word")
+        r = BM25Retriever(
+            documents=[{"content": "???"}, {"content": "!!!"}], tokenizer="word"
+        )
         assert await r.retrieve("anything") == []
 
     async def test_word_tokenizer_retrieves_mvp_across_punctuation(self):
         docs = [
-            {"content": "Von Miller was named Super Bowl MVP, recording sacks.", "id": "mvp"},
+            {
+                "content": "Von Miller was named Super Bowl MVP, recording sacks.",
+                "id": "mvp",
+            },
             {"content": "Python is a high-level programming language.", "id": "py"},
         ]
         result = await BM25Retriever(documents=docs, tokenizer="word").retrieve(
@@ -99,3 +104,22 @@ class TestBM25Tokenizers:
         )
         assert len(result) == 1
         assert result[0].id == "mvp"
+
+    def test_word_tokenizer_preserves_combining_marks_and_curly_apostrophes(self):
+        r = BM25Retriever(documents=[], tokenizer="word")
+        assert r._tokenize("का की राम घर") == ["का", "की", "राम", "घर"]
+        assert r._tokenize("தமிழ்") == ["தமிழ்"]
+        assert r._tokenize("don\u2019t") == r._tokenize("don't") == ["don't"]
+
+    async def test_word_tokenizer_ranks_hindi_combining_marks_accurately(self):
+        docs = [
+            {"content": "का", "id": "ka"},
+            {"content": "की", "id": "ki"},
+            {"content": "राम", "id": "ram"},
+            {"content": "घर", "id": "ghar"},
+        ]
+        result = await BM25Retriever(documents=docs, tokenizer="word").retrieve(
+            "की", k=4
+        )
+        assert result[0].id == "ki"
+        assert result[0].score > result[1].score
