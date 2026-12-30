@@ -311,6 +311,11 @@ class Pipeline:
                     token_usage,
                     cached=cached,
                     metrics=self._scorable_metrics(retrieval_error),
+                    retrieval_k=(
+                        self._k
+                        if self._retriever is not None and retrieval_error is None
+                        else None
+                    ),
                 ),
             )
             if retrieval_error is not None:
@@ -702,6 +707,7 @@ class Pipeline:
         provider: str | None = None,
         model: str | None = None,
         metrics: list[tuple[str, Any]] | None = None,
+        retrieval_k: int | None = None,
         stopped: threading.Event | None = None,
     ) -> tuple[dict[str, float], dict[str, str], dict[str, str], dict[str, str]]:
         """Run every configured metric (or only ``metrics``) and collect scores.
@@ -744,13 +750,14 @@ class Pipeline:
                         metric_name=name,
                     )
                 try:
-                    # A retriever can return fewer than requested. Keep the
-                    # original cutoff only for metrics that score the top k.
+                    # Custom subclasses may supply their own cutoff.
                     cutoff = {}
-                    if self._retriever is not None and isinstance(
-                        metric, (PrecisionAtK, RecallAtK, NDCG)
+                    if retrieval_k is not None and type(metric) in (
+                        PrecisionAtK,
+                        RecallAtK,
+                        NDCG,
                     ):
-                        cutoff["k"] = self._k
+                        cutoff["k"] = retrieval_k
                     result = metric.evaluate(
                         question=item.get("question", ""),
                         answer=answer,

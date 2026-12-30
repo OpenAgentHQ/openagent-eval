@@ -35,7 +35,9 @@ All retrieval metrics compare ordered `retrieved_contexts` against `ground_truth
 | `mrr` | `MRR` | Higher is better | Reciprocal rank (`1 / rank`) of the first relevant context (`1.0` at rank 1, `0.5` at rank 2). | `retrieved_contexts` (ordered), `ground_truth_contexts` |
 | `ndcg` | `NDCG` | Higher is better | Normalized Discounted Cumulative Gain for retrieval ranking quality against the ideal ranking. | `retrieved_contexts` (ordered), `ground_truth_contexts`, optional `k` |
 
-When the pipeline calls a retriever, `precision_at_k`, `recall_at_k` and `ndcg` use the requested cutoff (`retriever.settings.k`, default 5), even if fewer passages come back. For example, one relevant passage returned for a request of five gives precision@5 of 0.2 and context precision of 1.0. Direct metric calls without `k` still use the number of returned passages.
+After a successful retrieval, the built-in `precision_at_k`, `recall_at_k` and `ndcg` metrics use the requested cutoff (`retriever.settings.k`, default 5). They keep that cutoff if fewer passages come back and ignore any passages beyond the first `k`.
+
+For example, if the retriever returns just one passage and it is relevant, precision@5 is 0.2 while context precision is 1.0. If you use `oaeval test`, review your thresholds or adjust `retriever.settings.k` to match the depth you intend to evaluate. Direct metric calls without `k` still use the number of returned passages.
 
 ---
 
