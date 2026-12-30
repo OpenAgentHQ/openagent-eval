@@ -9,12 +9,16 @@ on:
     paths:
       - "docs/**"
       - "mkdocs.yml"
+      - "llms.txt"
+      - "scripts/mkdocs_hooks.py"
       - "README.md"
   pull_request:
     branches: [main, develop]
     paths:
       - "docs/**"
       - "mkdocs.yml"
+      - "llms.txt"
+      - "scripts/mkdocs_hooks.py"
       - "README.md"
 
 permissions:

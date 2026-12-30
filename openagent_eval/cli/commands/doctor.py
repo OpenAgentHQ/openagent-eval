@@ -35,6 +35,7 @@ _RETRIEVER_EXTRAS: dict[str, tuple[tuple[str, ...], str]] = {
     "bm25": (("rank_bm25",), "bm25"),
     "elasticsearch": (("elasticsearch", "aiohttp"), "elasticsearch"),
     "faiss": (("faiss",), "faiss"),
+    "lancedb": (("lancedb",), "lancedb"),
     "pgvector": (("psycopg", "pgvector"), "pgvector"),
     "pinecone": (("pinecone",), "pinecone"),
     "qdrant": (("qdrant_client",), "qdrant"),
