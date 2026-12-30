@@ -138,17 +138,21 @@ def audit_command(
     staleness_days: int | None = typer.Option(
         None,
         "--staleness-days",
+        min=1,
         help="Days threshold for staleness detection. [default: 365 or config value]",
     ),
     similarity_threshold: float | None = typer.Option(
         None,
         "--similarity-threshold",
+        min=0.0,
+        max=1.0,
         help="Similarity threshold for duplicate detection (0.0-1.0). "
         "[default: 0.92 or config value]",
     ),
     max_documents: int | None = typer.Option(
         None,
         "--max-documents",
+        min=1,
         help="Maximum documents to audit. [default: 1000 or config value]",
     ),
     llm_provider: str | None = typer.Option(

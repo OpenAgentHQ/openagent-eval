@@ -431,3 +431,19 @@ class TestAuditOutputFormatting:
         payload = json.loads(result.stdout)
         assert payload["status"] == "success"
         assert payload["health_score"] == pytest.approx(0.75)
+
+
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [
+        ("--staleness-days", "-10"),
+        ("--similarity-threshold", "2.5"),
+        ("--max-documents", "0"),
+    ],
+)
+def test_audit_rejects_out_of_range_options(tmp_path, option, value):
+    """Out-of-range tuning options exit with code 2."""
+    result = runner.invoke(app, ["audit", str(tmp_path), option, value])
+
+    assert result.exit_code == 2
+    assert option in strip_ansi(result.output)
