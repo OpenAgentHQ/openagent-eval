@@ -272,7 +272,7 @@ The optional `corpus` section configures knowledge base quality audits to detect
 | `checks` | `list[str]` | `["contradiction", "staleness", "duplicate", "coverage"]` | No | Corpus health checks to run. Allowed values: `"contradiction"`, `"staleness"`, `"duplicate"`, `"coverage"`. |
 | `llm_provider` | `str \| None` | `None` | No | LLM provider used for contradiction detection via LLM-as-a-Judge. Needs `model`; without an LLM the check is skipped. |
 | `model` | `str \| None` | `None` | No | LLM model identifier used for contradiction evaluation. |
-| `max_documents` | `int` | `1000` | No | Maximum number of corpus documents to audit (`>= 1`). |
+| `max_documents` | `int` | `1000` | No | Maximum number of corpus documents to audit (`>= 1`). If the corpus has more, the report has a warning. |
 | `similarity_threshold` | `float` | `0.92` | No | Cosine similarity threshold for flagging semantic duplicates (`0.0` to `1.0`). |
 | `staleness_days` | `int` | `365` | No | Document age threshold in days past which files are flagged as stale (`>= 1`). |
 | `embedding_model` | `str` | `"all-MiniLM-L6-v2"` | No | Embedding model name used for duplicate detection. |
