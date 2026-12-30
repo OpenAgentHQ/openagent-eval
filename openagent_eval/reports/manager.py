@@ -6,7 +6,7 @@ import json
 import math
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from stat import S_ISDIR, S_ISREG
 from typing import TYPE_CHECKING, Any, cast
 
@@ -65,7 +65,7 @@ class ReportManager:
 
         payload = {
             "report_id": report_id,
-            "created_at": datetime.now(UTC).isoformat(),
+            "created_at": _next_save_time().isoformat(),
             "config": report_config(report.config.model_dump()),
             "summary": report.summary,
             "metadata": report.metadata,
@@ -133,7 +133,8 @@ class ReportManager:
         reports: list[dict[str, str]] = []
 
         for path, data in self._stored_reports(output_dir, unorderable=unorderable):
-            created_at = data.get("created_at")
+            # Deleting by position still needs the report's own created_at.
+            created_at = data.get("created_at") if require_dated else _report_time(data)
             if require_dated:
                 payload_id = data.get("report_id")
                 if not isinstance(payload_id, str) or not payload_id.strip():
@@ -152,7 +153,11 @@ class ReportManager:
                 }
             )
 
-        reports.sort(key=lambda r: _created_sort_key(r["created_at"]), reverse=True)
+        # The report ID breaks ties, so equal times don't depend on disk order.
+        reports.sort(
+            key=lambda r: (_created_sort_key(r["created_at"]), r["report_id"]),
+            reverse=True,
+        )
         return reports
 
     def metric_history(self, metric: str, output_dir: Path) -> list[MetricHistoryPoint]:
@@ -167,10 +172,7 @@ class ReportManager:
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 continue
 
-            timestamp = data.get("created_at")
-            if timestamp is None and isinstance(data.get("metadata"), dict):
-                # The JSON report generator stores the timestamp in metadata.
-                timestamp = data["metadata"].get("timestamp")
+            timestamp = _report_time(data)
             if not isinstance(timestamp, str):
                 continue
             try:
@@ -233,7 +235,10 @@ class ReportManager:
         # current newest report in memory, not the whole history.
         newest = max(
             self._stored_reports(output_dir),
-            key=lambda entry: _created_sort_key(entry[1].get("created_at")),
+            key=lambda entry: (
+                _created_sort_key(_report_time(entry[1])),
+                entry[0].stem,
+            ),
             default=None,
         )
         if newest is None:
@@ -308,6 +313,31 @@ class ReportManager:
             summary=data.get("summary", {}),
             metadata=data.get("metadata", {}),
         )
+
+
+_last_save_time = datetime.min.replace(tzinfo=UTC)
+
+
+def _next_save_time() -> datetime:
+    """The current time, always later than the previous save.
+
+    The system clock can return the same value twice in a row, which would
+    lose the order in which reports were saved.
+    """
+    global _last_save_time
+    _last_save_time = max(
+        datetime.now(UTC), _last_save_time + timedelta(microseconds=1)
+    )
+    return _last_save_time
+
+
+def _report_time(data: dict[str, Any]) -> object:
+    """When a report was made, or None if it doesn't say."""
+    created_at = data.get("created_at")
+    if created_at is None and isinstance(data.get("metadata"), dict):
+        # The JSON report generator stores the timestamp in metadata.
+        return data["metadata"].get("timestamp")
+    return created_at
 
 
 def parse_report_created_at(created_at: object) -> datetime | None:
