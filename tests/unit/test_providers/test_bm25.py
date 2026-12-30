@@ -46,3 +46,50 @@ class TestBM25Retrieve:
         docs = await retriever.retrieve("retrieval generation RAG", k=3)
         scores = [d.score for d in docs]
         assert scores == sorted(scores, reverse=True)
+
+
+class TestBM25Tokenizers:
+    def test_word_tokenizer_matches_punctuation_variants(self):
+        r = BM25Retriever(documents=[], tokenizer="word")
+        assert "mvp" in r._tokenize("Who was the Super Bowl 50 MVP?")
+        assert "mvp" in r._tokenize("named Super Bowl MVP, recording")
+
+    def test_word_tokenizer_preserves_contractions_decimals_and_unicode(self):
+        r = BM25Retriever(documents=[], tokenizer="word")
+        assert r._tokenize("Don't lose 3.5 points at the end.") == [
+            "don't",
+            "lose",
+            "3.5",
+            "points",
+            "at",
+            "the",
+            "end",
+        ]
+        assert r._tokenize("Café, résumé! 'quoted' مرحبا، 日本語؟") == [
+            "café",
+            "résumé",
+            "quoted",
+            "مرحبا",
+            "日本語",
+        ]
+
+    def test_whitespace_and_simple_unchanged(self):
+        r_ws = BM25Retriever(documents=[], tokenizer="whitespace")
+        r_simple = BM25Retriever(documents=[], tokenizer="simple")
+        assert r_ws._tokenize("Super Bowl MVP?") == ["Super", "Bowl", "MVP?"]
+        assert r_simple._tokenize("Super Bowl MVP?") == ["super", "bowl", "mvp?"]
+
+    def test_unknown_tokenizer_raises_value_error(self):
+        with pytest.raises(ValueError, match="whitespace, simple, word"):
+            BM25Retriever(documents=[], tokenizer="invalid")
+
+    async def test_word_tokenizer_retrieves_mvp_across_punctuation(self):
+        docs = [
+            {"content": "Von Miller was named Super Bowl MVP, recording sacks.", "id": "mvp"},
+            {"content": "Python is a high-level programming language.", "id": "py"},
+        ]
+        result = await BM25Retriever(documents=docs, tokenizer="word").retrieve(
+            "Who was the Super Bowl 50 MVP?", k=1
+        )
+        assert len(result) == 1
+        assert result[0].id == "mvp"
