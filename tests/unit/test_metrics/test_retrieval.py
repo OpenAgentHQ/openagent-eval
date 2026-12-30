@@ -433,3 +433,37 @@ class TestRetrievalNormalization:
             ground_truth_contexts=["hello world"],
         )
         assert result.score == 0.5
+
+
+@pytest.mark.parametrize(
+    ("metric", "expected"),
+    [
+        (ContextPrecision(), 0.5),
+        (ContextRecall(), 1.0),
+        (PrecisionAtK(), 0.5),
+        (RecallAtK(), 1.0),
+        (HitRate(), 1.0),
+        (MRR(), 0.5),
+        (NDCG(), 0.6309297535714575),
+    ],
+)
+def test_blank_references_never_match_or_change_rank(metric, expected):
+    blank = metric.evaluate(
+        retrieved_contexts=["\t"], ground_truth_contexts=["", "  ", "\u00a0"]
+    )
+    assert blank.score == 0.0
+
+    mixed = metric.evaluate(
+        retrieved_contexts=["\t", "Real  passage"],
+        ground_truth_contexts=["  ", "real passage"],
+    )
+    assert mixed.score == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("metric", [ContextRecall(), RecallAtK(), NDCG()])
+def test_blank_references_do_not_inflate_relevant_count(metric):
+    result = metric.evaluate(
+        retrieved_contexts=["source", "other"],
+        ground_truth_contexts=["source", "\n"],
+    )
+    assert result.score == 1.0

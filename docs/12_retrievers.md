@@ -17,7 +17,7 @@ archive = "my_package.search:ArchiveRetriever"
 
 Install the package in the same Python environment as OpenAgent Eval, then
 select it with `retriever.provider: archive`. The factory passes configured
-settings and any configured embedder to the constructor. A subclass can
+settings and any configured embedder the constructor accepts. A subclass can
 declare `SETTINGS_KEYS` to warn about and drop unrecognized settings.
 A subclass of a built-in retriever inherits its `SETTINGS_KEYS`. If the subclass
 has its own `__init__`, the inherited keys are ignored and it gets every setting,
@@ -112,7 +112,7 @@ internally.
 ## Score normalization
 
 Different backends report relevance in incompatible scales (cosine distance,
-L2, inner product, raw BM25/Elasticsearch `_score`). All retrievers funnel raw
+L2, inner product, raw BM25/Elasticsearch/OpenSearch `_score`). All retrievers funnel raw
 scores through the shared helpers in `providers/retrievers/_scoring.py`
 (`normalize_distance`, `minmax_normalize`, `rank_based_normalize`) so every
 `Document.score` lands in `[0.0, 1.0]`.
@@ -276,6 +276,24 @@ retriever:
     provider: sentence_transformers
     model: all-MiniLM-L6-v2
 ```
+
+### `opensearch` — OpenSearch
+
+Install with `pip install "openagent-eval[opensearch]"`. The default lexical
+mode searches the `content` field without an embedder.
+
+```yaml
+retriever:
+  provider: opensearch
+  settings:
+    hosts: ["http://localhost:9200"]
+    index: my-index
+    mode: lexical
+```
+
+For vector search, set `mode: knn` and configure `retriever.embedder` with
+the model used to index the documents. See the
+[OpenSearch guide](providers/retrievers/opensearch.md) for both modes.
 
 ### `lancedb` — LanceDB
 - **Install:** `pip install openagent-eval[lancedb]`

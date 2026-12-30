@@ -52,7 +52,7 @@ def test_settings_match_the_retriever(name: str) -> None:
 
     assert set(retriever.settings) <= cls.SETTINGS_KEYS
     assert required <= set(retriever.settings)
-    needs_embedder = name in {"faiss", "memory", "pinecone", "qdrant"}
+    needs_embedder = name in {"faiss", "lancedb", "memory", "pinecone", "qdrant"}
     assert (retriever.embedder is not None) == needs_embedder
 
 
@@ -65,6 +65,28 @@ def test_local_retriever_loads_the_documents(tmp_path: Path, name: str) -> None:
         retriever.embedder.provider = "mock"
 
     assert get_retriever(retriever).document_count == 1
+
+
+def test_wizard_writes_a_valid_lancedb_config(tmp_path: Path) -> None:
+    dataset = tmp_path / "qa.json"
+    dataset.write_text('[{"question": "What is RAG?"}]', encoding="utf-8")
+    path = tmp_path / "config.yaml"
+    choice = str(_OFFERED.index("lancedb") + 1)
+    answers = [dataset.as_posix(), "1", "1", choice, "1", "1"]
+    runner = CliRunner()
+
+    result = runner.invoke(
+        app, ["init", "--config", str(path)], input="\n".join(answers) + "\n"
+    )
+
+    assert result.exit_code == 0, result.output
+    retriever = Config.model_validate(yaml.safe_load(path.read_text("utf-8"))).retriever
+    assert retriever.provider == "lancedb"
+    assert retriever.settings == {"uri": "./data/lancedb", "table": "docs"}
+    assert retriever.embedder is not None
+    assert retriever.embedder.provider == "sentence_transformers"
+    validation = runner.invoke(app, ["validate", str(path)])
+    assert validation.exit_code == 0, validation.output
 
 
 def test_wizard_asks_for_the_documents_file(tmp_path: Path) -> None:

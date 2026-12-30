@@ -27,6 +27,7 @@ from __future__ import annotations
 import asyncio
 import sys
 import time
+from contextlib import aclosing
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -240,21 +241,22 @@ class OAEvalPlugin:
         start_time = time.time()
 
         try:
-            # Create engine and run
-            engine = Engine(eval_config)
-
-            # Load dataset
             from openagent_eval.cli.utils.helpers import load_dataset_for_run
 
             dataset_items = load_dataset_for_run(eval_config)
 
-            # Apply the timeout inside the loop that owns the evaluation.
-            # Timing out Future.result() alone leaves the worker running
-            # and executor shutdown waits for it to finish.
-            def run_with_timeout() -> Any:
-                return asyncio.run(
-                    asyncio.wait_for(engine.run(dataset_items), timeout=timeout)
-                )
+            async def run_with_timeout(engine: Engine) -> Any:
+                # Cancel the evaluation on timeout, then finish cleanup on the
+                # same loop before asyncio.run closes it.
+                async with aclosing(engine):
+                    return await asyncio.wait_for(
+                        engine.run(dataset_items), timeout=timeout
+                    )
+
+            def evaluate() -> Any:
+                # Build the engine before the loop starts: a custom retriever,
+                # LLM or agent may call asyncio.run() in its constructor.
+                return asyncio.run(run_with_timeout(Engine(eval_config)))
 
             # Run async evaluation. Use get_running_loop() instead of
             # get_event_loop(): after any completed asyncio.run() in the
@@ -268,14 +270,14 @@ class OAEvalPlugin:
             try:
                 asyncio.get_running_loop()
             except RuntimeError:
-                result = run_with_timeout()
+                result = evaluate()
             else:
                 # We're already inside a live async context; offload to a
                 # thread and run it there, preserving the timeout.
                 import concurrent.futures
 
                 with concurrent.futures.ThreadPoolExecutor() as pool:
-                    result = pool.submit(run_with_timeout).result()
+                    result = pool.submit(evaluate).result()
 
             # Extract metrics from summary
             metrics = result.summary.get("metrics_summary", {})

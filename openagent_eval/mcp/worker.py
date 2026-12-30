@@ -16,13 +16,14 @@ import sys
 import tempfile
 import threading
 import traceback
+from contextlib import aclosing
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from typing import Any
 
 from openagent_eval.config.validator import uses_retriever
-from openagent_eval.exceptions import OpenAgentEvalError
 from openagent_eval.exceptions.mcp import RunRefusedError
+from openagent_eval.mcp.errors import describe_error
 from openagent_eval.mcp.limits import load_run_config, refusals, resolve_config_path
 from openagent_eval.mcp.models import RunRequest
 from openagent_eval.mcp.processes import end_this_tree, tie_children_to_this_process
@@ -103,17 +104,19 @@ async def _evaluate(request: RunRequest, run_dir: Path) -> None:
 
     # A run that can't be saved, or measured, shouldn't cost anything.
     _check_can_save(request.reports_dir)
-    engine = Engine(config)
-    if engine.retriever_error and uses_retriever(config):
-        raise RunRefusedError(
-            f"The retriever isn't available: {engine.retriever_error}"
-        )
+    async with aclosing(await Engine.create(config)) as engine:
+        if engine.retriever_error and uses_retriever(config):
+            raise RunRefusedError(
+                f"The retriever isn't available: {engine.retriever_error}"
+            )
 
-    _write_event(run_dir, done=0, total=len(items))
-    report = await engine.run(
-        items,
-        on_item_done=lambda done, total: _write_event(run_dir, done=done, total=total),
-    )
+        _write_event(run_dir, done=0, total=len(items))
+        report = await engine.run(
+            items,
+            on_item_done=lambda done, total: _write_event(
+                run_dir, done=done, total=total
+            ),
+        )
     ReportManager().save_report(report, request.reports_dir, request.run_id)
 
 
@@ -148,8 +151,8 @@ def main(run_dir: Path) -> int:
         asyncio.run(_evaluate(request, run_dir))
     except Exception as e:
         traceback.print_exc()
-        message = e.message if isinstance(e, OpenAgentEvalError) else str(e)
-        _write_event(run_dir, state="failed", error=f"{type(e).__name__}: {message}")
+        error = f"{type(e).__name__}: {describe_error(e)}"
+        _write_event(run_dir, state="failed", error=error)
         return 1
     _write_event(run_dir, state="finished")
     return 0

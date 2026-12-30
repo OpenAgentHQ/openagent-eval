@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import nullcontext
 from typing import TYPE_CHECKING
 
 from openagent_eval.exceptions.synthesis import SynthesisExecutionError
@@ -210,9 +211,7 @@ class AdversarialTestCaseGenerator:
                 details={"supported_types": [t.value for t in TestCaseType]},
             )
 
-        prompt = prompt_template.format(
-            count=count, context=context.strip().replace("{", "{{").replace("}", "}}")
-        )
+        prompt = prompt_template.format(count=count, context=context.strip())
 
         try:
             raw_response = await self._llm.generate(prompt)
@@ -242,10 +241,13 @@ class AdversarialTestCaseGenerator:
         source_document: str = "",
         chunk_index: int = 0,
         test_types: list[TestCaseType] | None = None,
+        *,
+        semaphore: asyncio.Semaphore | None = None,
     ) -> list[TestCase]:
         """Generate adversarial test cases for several types.
 
-        Runs the type generations in parallel using asyncio.gather.
+        Runs the type generations in parallel using asyncio.gather. Each type
+        has one LLM call; an optional shared semaphore bounds this fan-out.
 
         Args:
             context: The document chunk text.
@@ -254,6 +256,8 @@ class AdversarialTestCaseGenerator:
             chunk_index: Chunk index.
             test_types: Types to generate (None = all adversarial types).
                 STANDARD is ignored and duplicates run once.
+            semaphore: Shared limit on concurrent type generations (one LLM
+                call each). None keeps the standalone generator unrestricted.
 
         Returns:
             Combined list of test cases for the generated types.
@@ -263,16 +267,17 @@ class AdversarialTestCaseGenerator:
             t for t in dict.fromkeys(requested) if t != TestCaseType.STANDARD
         ]
 
-        tasks = [
-            self.generate(
-                context=context,
-                test_type=test_type,
-                count=count_per_type,
-                source_document=source_document,
-                chunk_index=chunk_index,
-            )
-            for test_type in adversarial_types
-        ]
+        async def _generate_one(test_type: TestCaseType) -> list[TestCase]:
+            async with semaphore if semaphore is not None else nullcontext():
+                return await self.generate(
+                    context=context,
+                    test_type=test_type,
+                    count=count_per_type,
+                    source_document=source_document,
+                    chunk_index=chunk_index,
+                )
+
+        tasks = [_generate_one(test_type) for test_type in adversarial_types]
 
         results = await asyncio.gather(*tasks, return_exceptions=True)
 

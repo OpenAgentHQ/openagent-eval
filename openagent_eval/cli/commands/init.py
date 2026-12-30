@@ -32,14 +32,16 @@ RETRIEVER_PROVIDERS = [
     ("weaviate", "Weaviate"),
     ("faiss", "FAISS (local)"),
     ("memory", "In-memory (testing)"),
+    ("lancedb", "LanceDB"),
 ]
 
 # Retrievers that search a document file you provide
 _LOCAL_RETRIEVERS = frozenset({"bm25", "faiss", "memory"})
 # Retrievers whose config must name an embedder
-_EMBEDDER_RETRIEVERS = frozenset({"faiss", "memory", "pinecone", "qdrant"})
+_EMBEDDER_RETRIEVERS = frozenset({"faiss", "lancedb", "memory", "pinecone", "qdrant"})
 _DEFAULT_DOCUMENTS_PATH = "data/corpus.json"
-_REMOTE_SETTINGS = {
+_RETRIEVER_SETTINGS = {
+    "lancedb": {"uri": "./data/lancedb", "table": "docs"},
     "pinecone": {"index_name": "my-index"},
     "qdrant": {"collection_name": "my_collection", "url": "http://localhost:6333"},
     "weaviate": {"collection": "MyCollection", "url": "http://localhost:8080"},
@@ -291,7 +293,9 @@ def _retriever_section(provider: str, documents_path: str | None) -> dict[str, o
     if provider in _LOCAL_RETRIEVERS:
         settings = {"documents_path": documents_path or _DEFAULT_DOCUMENTS_PATH}
     else:
-        settings = _REMOTE_SETTINGS.get(provider, {"collection_name": "my_collection"})
+        settings = _RETRIEVER_SETTINGS.get(
+            provider, {"collection_name": "my_collection"}
+        )
     section: dict[str, object] = {"provider": provider, "settings": dict(settings)}
     if provider in _EMBEDDER_RETRIEVERS:
         section["embedder"] = {

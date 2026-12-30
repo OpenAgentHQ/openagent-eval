@@ -14,6 +14,7 @@ from openagent_eval.synthesis.generator import (
     SyntheticDataGenerator,
     _chunk_text,
     _read_corpus,
+    _spread_questions,
 )
 from openagent_eval.synthesis.models import TestCaseType
 
@@ -35,7 +36,7 @@ async def test_cancelled_chunk_propagates_cancellation():
     generator._question_gen.generate = AsyncMock(side_effect=asyncio.CancelledError)
     with pytest.raises(asyncio.CancelledError):
         await generator._generate_standard_cases(
-            [("doc", 0, "text")], 1, 0, asyncio.Semaphore(1)
+            [("doc", 0, "text")], [1], asyncio.Semaphore(1)
         )
 
 
@@ -97,6 +98,27 @@ class TestChunkText:
         """Test that negative chunk_overlap raises ValueError."""
         with pytest.raises(ValueError, match="chunk_overlap"):
             _chunk_text("a" * 50, chunk_size=10, chunk_overlap=-1)
+
+
+class TestSpreadQuestions:
+    """Tests for the _spread_questions helper."""
+
+    @pytest.mark.parametrize(
+        ("count", "chunk_count"), [(5, 100), (1, 3), (3, 3), (10, 4), (0, 2)]
+    )
+    def test_adds_up_to_count(self, count: int, chunk_count: int) -> None:
+        """Every question is asked once, and no chunk gets two more than another."""
+        spread = _spread_questions(count, chunk_count)
+
+        assert len(spread) == chunk_count
+        assert sum(spread) == count
+        assert max(spread) - min(spread) <= 1
+
+    def test_few_questions_cover_the_whole_corpus(self) -> None:
+        """The chosen chunks are not all at the start."""
+        spread = _spread_questions(3, 9)
+
+        assert [i for i, n in enumerate(spread) if n] == [2, 5, 8]
 
 
 class TestReadCorpus:
@@ -459,7 +481,7 @@ class TestSharedGenerationHelpers:
         ]
         semaphore = asyncio.Semaphore(gen._max_concurrent)
 
-        result = await gen._generate_standard_cases(chunks, 1, 0, semaphore)
+        result = await gen._generate_standard_cases(chunks, [1, 1], semaphore)
 
         assert len(result) == 2
         assert all(tc.test_type == TestCaseType.STANDARD for tc in result)
@@ -467,8 +489,8 @@ class TestSharedGenerationHelpers:
         assert {tc.chunk_index for tc in result} == {0, 1}
 
     @pytest.mark.asyncio
-    async def test_generate_standard_cases_distributes_remaining(self) -> None:
-        """Test that the `remaining` budget adds an extra question to early chunks."""
+    async def test_generate_standard_cases_uses_count_per_chunk(self) -> None:
+        """Test that each chunk is asked for its own number of questions."""
 
         # Mock honors the requested count so we can assert distribution.
         async def mock_generate(prompt: str) -> str:
@@ -483,13 +505,12 @@ class TestSharedGenerationHelpers:
         mock_llm.generate = mock_generate
         gen = SyntheticDataGenerator(mock_llm)
 
-        # 3 chunks, questions_per_chunk=1, remaining=1 -> 2 + 1 + 1 distribution
         chunks = [("doc.txt", i, f"Content {i}.") for i in range(3)]
         semaphore = asyncio.Semaphore(gen._max_concurrent)
 
-        result = await gen._generate_standard_cases(chunks, 1, 1, semaphore)
+        result = await gen._generate_standard_cases(chunks, [2, 0, 1], semaphore)
 
-        assert len(result) == 4
+        assert [tc.chunk_index for tc in result] == [0, 0, 2]
 
     @pytest.mark.asyncio
     async def test_generate_standard_cases_handles_errors(self) -> None:
@@ -510,7 +531,7 @@ class TestSharedGenerationHelpers:
         chunks = [("doc.txt", 0, "Fail here."), ("doc.txt", 1, "Succeed here.")]
         semaphore = asyncio.Semaphore(gen._max_concurrent)
 
-        result = await gen._generate_standard_cases(chunks, 1, 0, semaphore)
+        result = await gen._generate_standard_cases(chunks, [1, 1], semaphore)
 
         # One chunk failed, the other succeeded
         assert len(result) == 1
@@ -564,3 +585,34 @@ class TestSharedGenerationHelpers:
         # Both paths use the same helper; results should be equivalent in shape
         assert from_text.total_count == from_corpus.total_count == 1
         assert all(tc.test_type == TestCaseType.STANDARD for tc in from_text.test_cases)
+
+    @pytest.mark.asyncio
+    async def test_count_limits_generate(self, tmp_path: Path) -> None:
+        """A corpus with more chunks than questions doesn't raise the count."""
+        for i in range(20):
+            (tmp_path / f"doc{i:02}.txt").write_text(f"Fact {i}.", encoding="utf-8")
+        mock_llm = _make_mock_llm(_standard_response(1))
+
+        dataset = await SyntheticDataGenerator(mock_llm).generate(tmp_path, count=5)
+
+        assert dataset.total_count == 5
+        assert mock_llm.generate.await_count == 5
+        assert [tc.source_document for tc in dataset.test_cases] == [
+            "doc03.txt",
+            "doc07.txt",
+            "doc11.txt",
+            "doc15.txt",
+            "doc19.txt",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_count_limits_generate_from_text(self) -> None:
+        """The same limit applies to a text with more chunks than questions."""
+        mock_llm = _make_mock_llm(_standard_response(1))
+        gen = SyntheticDataGenerator(mock_llm, chunk_size=10, chunk_overlap=0)
+
+        dataset = await gen.generate_from_text("0123456789" * 20, count=5)
+
+        assert dataset.metadata["chunk_count"] == 20
+        assert dataset.total_count == 5
+        assert mock_llm.generate.await_count == 5

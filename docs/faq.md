@@ -17,7 +17,7 @@ Frequently asked questions about OpenAgent Eval.
     add your own.
 
 ??? question "Which retrievers are supported?"
-    Chroma, Memory, BM25, FAISS, Qdrant, Pinecone, Weaviate, Elasticsearch, PGVector, LanceDB,
+    Chroma, Memory, BM25, FAISS, Qdrant, Pinecone, Weaviate, Elasticsearch, OpenSearch, PGVector, LanceDB,
     HTTP, and a
     `mock` provider. Implement `Retriever` to add one.
 

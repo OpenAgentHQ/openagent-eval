@@ -52,8 +52,9 @@ RETRIEVERS: dict[str, RetrieverNeeds] = {
     "weaviate": RetrieverNeeds(("weaviate",), ("collection",)),
     "faiss": RetrieverNeeds(("numpy", "faiss"), embedder=True, documents=True),
     "pgvector": RetrieverNeeds(("psycopg",), ("table",), embedder=True),
-    # Only its knn mode needs an embedder.
+    # These two need an embedder only in knn mode.
     "elasticsearch": RetrieverNeeds(("elasticsearch",), ("index",)),
+    "opensearch": RetrieverNeeds(("opensearchpy",), ("index",)),
     "lancedb": RetrieverNeeds(("lancedb",), ("uri", "table"), embedder=True),
     "mock": RetrieverNeeds(),
 }
@@ -122,7 +123,7 @@ def _retriever_problems(config: RetrieverConfig) -> list[str]:
         for setting in needs.settings
         if setting not in settings
     ]
-    knn = name == "elasticsearch" and settings.get("mode") == "knn"
+    knn = name in {"elasticsearch", "opensearch"} and settings.get("mode") == "knn"
     if (needs.embedder or knn) and config.embedder is None:
         problems.append(f"Retriever '{name}' needs retriever.embedder")
     if needs.documents and not settings.get("documents"):
