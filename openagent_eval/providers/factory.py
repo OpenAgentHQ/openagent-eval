@@ -208,7 +208,8 @@ def get_retriever(config: RetrieverConfig) -> Retriever:
 
     If the retriever configuration declares an ``embedder`` and the retriever's
     constructor accepts one, it is built and injected so vector retrievers can
-    embed queries/documents locally.
+    embed queries/documents locally. Otherwise the configured embedder is
+    ignored with a warning.
 
     Args:
         config: The retriever configuration.
@@ -224,11 +225,15 @@ def get_retriever(config: RetrieverConfig) -> Retriever:
     retriever_cls = _retriever_class(key)
     settings = _known_settings(key, retriever_cls, dict(config.settings or {}))
 
-    embedder = None
-    if config.embedder is not None and _constructor_accepts_embedder(retriever_cls):
-        embedder = get_embedder(config.embedder)
-    if embedder is not None:
-        settings.setdefault("embedder", embedder)
+    if config.embedder is not None:
+        if _constructor_accepts_embedder(retriever_cls):
+            settings.setdefault("embedder", get_embedder(config.embedder))
+        else:
+            logger.warning(
+                "Configured embedder was not passed to the constructor of "
+                "retriever '%s', which doesn't seem to take one; it is ignored.",
+                key,
+            )
 
     retriever = retriever_cls(**settings)
     _require_documents(key, retriever)
@@ -279,15 +284,20 @@ def _declared_settings_keys(retriever_cls: type[Retriever]) -> Any:
 
 
 def _constructor_accepts_parameter(
-    retriever_cls: type[Retriever], name: str, *, default: bool
+    retriever_cls: type[Retriever],
+    name: str,
+    *,
+    default: bool,
+    accept_kwargs: bool = False,
 ) -> bool:
     """Whether *name* can be passed to the class's constructor.
 
     A constructor with ``**kwargs`` usually forwards them, so its parents are
-    checked too. Returns False when a constructor rejects extra keywords, and
-    *default* when the walk ends without a constructor naming *name*. Reads the
-    code objects because ``inspect.signature`` also evaluates annotations, which
-    can fail for names imported for typing only.
+    checked too, unless *accept_kwargs* is true: then any constructor with
+    ``**kwargs`` accepts *name*. Returns False when a constructor rejects extra
+    keywords, and *default* when the walk ends without a constructor naming
+    *name*. Reads the code objects because ``inspect.signature`` also evaluates
+    annotations, which can fail for names imported for typing only.
     """
     for cls in retriever_cls.__mro__:
         init = vars(cls).get("__init__")
@@ -301,6 +311,8 @@ def _constructor_accepts_parameter(
             return True
         if not code.co_flags & inspect.CO_VARKEYWORDS:
             return False
+        if accept_kwargs:
+            return True
     return default
 
 
@@ -311,10 +323,12 @@ def _constructor_accepts_k(retriever_cls: type[Retriever]) -> bool:
 
 def _constructor_accepts_embedder(retriever_cls: type[Retriever]) -> bool:
     """Whether ``embedder`` can be passed to the class's constructor."""
-    declared = _declared_settings_keys(retriever_cls) or ()
-    if "embedder" in declared:
-        return True
-    return _constructor_accepts_parameter(retriever_cls, "embedder", default=False)
+    declared = _declared_settings_keys(retriever_cls)
+    if declared is not None:
+        return "embedder" in declared
+    return _constructor_accepts_parameter(
+        retriever_cls, "embedder", default=False, accept_kwargs=True
+    )
 
 
 def _require_documents(key: str, retriever: Retriever) -> None:

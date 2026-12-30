@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import pytest
 
 from openagent_eval.config.models import EmbedderConfig, RetrieverConfig
@@ -64,6 +66,7 @@ class TestEmbedderInjection:
             ("elasticsearch", True),
             ("faiss", True),
             ("http", False),
+            ("lancedb", True),
             ("memory", True),
             ("mock", False),
             ("pgvector", True),
@@ -78,7 +81,7 @@ class TestEmbedderInjection:
         retriever_cls = factory._resolve(factory._RETRIEVER_PROVIDERS[provider])
         assert factory._constructor_accepts_embedder(retriever_cls) is expected
 
-    def test_chroma_with_configured_embedder_succeeds(self, monkeypatch):
+    def test_chroma_with_configured_embedder_succeeds(self, monkeypatch, caplog):
         pytest.importorskip("chromadb")
         from openagent_eval.providers.retrievers.chroma import ChromaRetriever
 
@@ -86,14 +89,18 @@ class TestEmbedderInjection:
             raise AssertionError("unused embedder was constructed")
 
         monkeypatch.setattr(factory, "get_embedder", fail)
-        retriever = get_retriever(
-            RetrieverConfig(
-                provider="chroma",
-                settings={"collection_name": "embedder_ignored"},
-                embedder=EmbedderConfig(provider="mock", model="mock"),
+        with caplog.at_level(logging.WARNING):
+            retriever = get_retriever(
+                RetrieverConfig(
+                    provider="chroma",
+                    settings={"collection_name": "embedder_ignored"},
+                    embedder=EmbedderConfig(provider="mock", model="mock"),
+                )
             )
-        )
         assert isinstance(retriever, ChromaRetriever)
+        assert "embedder" in caplog.text
+        assert "chroma" in caplog.text
+        assert "ignored" in caplog.text
 
     @pytest.mark.parametrize(
         ("provider", "settings"),
@@ -104,20 +111,24 @@ class TestEmbedderInjection:
         ],
     )
     def test_non_embedder_builtin_skips_configured_embedder(
-        self, monkeypatch, provider, settings
+        self, monkeypatch, provider, settings, caplog
     ):
         def fail(_config):
             raise AssertionError("unused embedder was constructed")
 
         monkeypatch.setattr(factory, "get_embedder", fail)
-        retriever = get_retriever(
-            RetrieverConfig(
-                provider=provider,
-                settings=settings,
-                embedder=EmbedderConfig(provider="mock", model="mock"),
+        with caplog.at_level(logging.WARNING):
+            retriever = get_retriever(
+                RetrieverConfig(
+                    provider=provider,
+                    settings=settings,
+                    embedder=EmbedderConfig(provider="mock", model="mock"),
+                )
             )
-        )
         assert retriever.name == provider
+        assert provider in caplog.text
+        assert "embedder" in caplog.text
+        assert "ignored" in caplog.text
 
     def test_plugin_forwarding_kwargs_to_base_embedder_gets_it(self, monkeypatch):
         class Base(Retriever):
@@ -168,6 +179,53 @@ class TestEmbedderInjection:
         assert isinstance(retriever, Declared)
         assert retriever.embedder.name == "mock"
 
+    def test_plugin_reading_kwargs_gets_embedder(self, monkeypatch):
+        class MyRetriever(Retriever):
+            name = "my_retriever"
+            description = "reads embedder from kwargs"
+
+            def __init__(self, **kwargs):
+                self.embedder = kwargs.get("embedder")
+
+            async def retrieve(self, query, k=5, **kwargs):
+                return []
+
+        monkeypatch.setattr(factory, "_retriever_class", lambda key: MyRetriever)
+        retriever = get_retriever(
+            RetrieverConfig(
+                provider="plugin",
+                embedder=EmbedderConfig(provider="mock", model="mock"),
+            )
+        )
+
+        assert isinstance(retriever, MyRetriever)
+        assert retriever.embedder.name == "mock"
+
+    def test_plugin_without_embedder_setting_skips_it(self, monkeypatch, caplog):
+        class NoEmbedder(Retriever):
+            name = "no_embedder"
+            description = "lists settings without embedder"
+            SETTINGS_KEYS = frozenset({"collection_name"})
+
+            def __init__(self, **kwargs):
+                self.kwargs = kwargs
+
+            async def retrieve(self, query, k=5, **kwargs):
+                return []
+
+        monkeypatch.setattr(factory, "_retriever_class", lambda key: NoEmbedder)
+        with caplog.at_level(logging.WARNING):
+            retriever = get_retriever(
+                RetrieverConfig(
+                    provider="plugin",
+                    settings={"collection_name": "x"},
+                    embedder=EmbedderConfig(provider="mock", model="mock"),
+                )
+            )
+
+        assert "embedder" not in retriever.kwargs
+        assert "ignored" in caplog.text
+
     def test_constructor_parameter_kinds(self):
         class KeywordOnly:
             def __init__(self, *, embedder=None):
@@ -181,7 +239,14 @@ class TestEmbedderInjection:
             def __init__(self, **kwargs):
                 self.kwargs = kwargs
 
+        class NoInitializer:
+            pass
+
         accepts = factory._constructor_accepts_parameter
         assert accepts(KeywordOnly, "embedder", default=False) is True
         assert accepts(PositionalOnly, "embedder", default=False) is False
         assert accepts(SwallowsKeywords, "embedder", default=False) is False
+        assert factory._constructor_accepts_embedder(KeywordOnly) is True
+        assert factory._constructor_accepts_embedder(PositionalOnly) is False
+        assert factory._constructor_accepts_embedder(SwallowsKeywords) is True
+        assert factory._constructor_accepts_embedder(NoInitializer) is False
