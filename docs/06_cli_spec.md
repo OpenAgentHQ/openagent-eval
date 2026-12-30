@@ -29,7 +29,7 @@ These flags are available on all commands:
 | `--quiet` | `-q` | Suppress non-essential output |
 | `--json` | | Output machine-readable JSON |
 | `--no-color` | | Disable color output |
-| `--verbose` | `-v` | Enable verbose output |
+| `--verbose` | `-v` | Include debug and info logs from OpenAgent Eval on stderr |
 | `--version` | `-V` | Show version and exit |
 | `--help` | `-h` | Show help message |
 
@@ -96,9 +96,9 @@ Let's set up your evaluation configuration.
   Select retriever [1]:
 
 5. Metrics
-  1. Quick (3 metrics) - Fast, basic evaluation
-  2. Standard (5 metrics) - Balanced (recommended)
-  3. Comprehensive (9 metrics) - Thorough, slower
+  1. Quick (5 metrics) - Fast, basic evaluation
+  2. Standard (7 metrics) - Balanced (recommended)
+  3. Comprehensive (11 metrics) - Thorough, slower
   Select metric preset [2]:
 
 6. Output Format
@@ -170,7 +170,7 @@ Config: config.yaml
   Retriever: chroma
 
 7. Checking metrics...
-  Configured: 5 metrics
+  Configured: 7 metrics
     Retrieval: context_precision, context_recall, mrr
     Generation: faithfulness, answer_relevancy
     Performance: latency
@@ -207,7 +207,7 @@ oaeval run [CONFIG_PATH] [OPTIONS]
 | `--output` | `-o` | Override output format (terminal, markdown, html, json) | None |
 | `--verbose` | `-v` | Enable verbose output | false |
 | `--dry-run` | | Validate config and show evaluation plan without running | false |
-| `--metrics` | `-m` | Comma-separated list of metrics to run (overrides config) | None |
+| `--metrics` | `-m` | Comma-separated list of metrics to run (overrides config). Unknown names are ignored with a warning; if none is known, the command exits with code 2 | None |
 
 **Example:**
 

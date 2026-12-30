@@ -113,6 +113,30 @@ class TestRetrievalError:
             "correctly and reachable."
         )
 
+    @pytest.mark.parametrize("limit", [1, 2, 5])
+    def test_missing_generation_warning_follows_retriever_advice(
+        self, limit: int
+    ) -> None:
+        """Keep the retrieval error first and use the next slot for the warning (#565)."""
+        analyzer = DiagnosisAnalyzer(max_recommendations=limit)
+        # The same retriever error with generation scores gives us the usual advice.
+        usual_advice = analyzer.analyze([_item()]).recommendations
+
+        report = analyzer.analyze([_item(metrics={})])
+
+        assert report.overall_health == 0.0
+        assert report.blame_summary == {"retrieval": 1}
+        assert report.failure_summary == {"retrieval_error": 1}
+        recommendations = report.recommendations
+        assert 1 <= len(recommendations) <= limit
+        assert recommendations[0] == usual_advice[0]
+
+        if limit > 1:
+            assert len(recommendations) >= 2
+            warning = recommendations[1].lower()
+            assert "generation" in warning
+            assert "limited" in warning
+
     @pytest.mark.parametrize("contexts", [[], ["Orders can be refunded."]])
     def test_traced_item_with_matching_calls(self, contexts: list[str]) -> None:
         report = DiagnosisAnalyzer().analyze([_traced([LOOKUP], contexts=contexts)])

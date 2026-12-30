@@ -1,6 +1,6 @@
 [project]
 name = "openagent-eval"
-version = "1.1.1"
+version = "2.0.0"
 description = "Open-source CLI framework for evaluating RAG systems and AI Agents"
 readme = "README.md"
 license = {text = "Apache-2.0"}
@@ -99,10 +99,13 @@ pgvector = ["psycopg[binary]>=3.1.0", "pgvector>=0.2.0"]
 # Client 9 can't query version 8 servers; client 8 works with both (#469).
 elasticsearch = ["elasticsearch[async]>=8.0.0,<9"]
 bm25 = ["rank-bm25>=0.2.0"]
+lancedb = ["lancedb>=0.29.0"]
 # --- Response cache backends ----------------------------------------------
 redis = ["redis>=5.0.0"]
+# --- MCP server ------------------------------------------------------------
+mcp = ["fastmcp>=4.2,<5"]
 all = [
-    "openagent-eval[dev,evaluation,corpus,nli,datasets,pdf,providers,qdrant,pinecone,weaviate,faiss,pgvector,elasticsearch,bm25,redis]",
+    "openagent-eval[dev,evaluation,corpus,nli,datasets,pdf,providers,qdrant,pinecone,weaviate,faiss,pgvector,elasticsearch,bm25,lancedb,redis,mcp]",
 ]
 
 [project.scripts]
@@ -183,6 +186,36 @@ exclude_lines = [
     "if __name__ == .__main__.",
     "raise NotImplementedError",
 ]
+
+# Changelog entries live in changelog.d/ until a release (see Release.md).
+[tool.towncrier]
+directory = "changelog.d"
+filename = "CHANGELOG.md"
+template = "changelog.d/_template.md"
+start_string = "<!-- towncrier release notes start -->\n"
+title_format = "## [{version}] - {project_date}"
+underlines = ["", "", ""]
+
+[[tool.towncrier.type]]
+name = "Breaking"
+
+[[tool.towncrier.type]]
+name = "Added"
+
+[[tool.towncrier.type]]
+name = "Changed"
+
+[[tool.towncrier.type]]
+name = "Deprecated"
+
+[[tool.towncrier.type]]
+name = "Removed"
+
+[[tool.towncrier.type]]
+name = "Fixed"
+
+[[tool.towncrier.type]]
+name = "Security"
 
 [dependency-groups]
 dev = [

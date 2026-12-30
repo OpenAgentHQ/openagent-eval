@@ -8,6 +8,9 @@ from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
+from rich.color import Color
+from rich.console import Console
+from rich.text import Text
 from typer.testing import CliRunner
 
 from openagent_eval.cli.context import reset_context
@@ -207,6 +210,156 @@ def test_diagnose_happy_path_terminal_output(
     assert "Check if the retriever is using the correct embedding model" in output
 
 
+def _rag_item(**metrics: float) -> dict[str, object]:
+    return {
+        "question": "What should I attach before rerunning the job?",
+        "answer": "Attach the original trace to the ticket.",
+        "contexts": ["Attach the original trace to the ticket before rerunning."],
+        "metrics": metrics,
+    }
+
+
+_PASS = _rag_item(hit_rate=1.0, hallucination=0.0)
+_FAIL = _rag_item(hit_rate=0.0, hallucination=0.0)
+_NO_GENERATION = _rag_item(hit_rate=1.0)
+
+
+@pytest.mark.parametrize(
+    ("items", "options", "label", "color", "limited"),
+    [
+        pytest.param(
+            [_PASS],
+            [],
+            "System Health: Healthy (100.0%)",
+            "green",
+            False,
+            id="complete",
+        ),
+        pytest.param(
+            [_PASS, _FAIL],
+            [],
+            "System Health: Degraded (50.0%)",
+            "yellow",
+            False,
+            id="complete-degraded",
+        ),
+        pytest.param(
+            [_FAIL],
+            [],
+            "System Health: Unhealthy (0.0%)",
+            "red",
+            False,
+            id="complete-unhealthy",
+        ),
+        pytest.param(
+            [_rag_item()], [], "Health Score: 100.0%", "yellow", True, id="no-metrics"
+        ),
+        pytest.param(
+            [_PASS] * 999 + [_NO_GENERATION],
+            [],
+            "Health Score: 100.0%",
+            "yellow",
+            True,
+            id="one-of-1000-missing-generation",
+        ),
+        pytest.param(
+            [_rag_item(faithfulness=0.95)],
+            ["--max-recs", "0"],
+            "Health Score: 100.0%",
+            "yellow",
+            True,
+            id="missing-retrieval-without-recommendations",
+        ),
+        pytest.param(
+            [_PASS] * 4 + [{**_rag_item(), "metadata": {"retrieval_error": "timeout"}}],
+            ["--max-recs", "1"],
+            "Health Score: 80.0%",
+            "yellow",
+            True,
+            id="retriever-advice-takes-only-slot",
+        ),
+        pytest.param(
+            [_PASS, _NO_GENERATION, _FAIL],
+            [],
+            "System Health: Degraded (66.7%)",
+            "yellow",
+            True,
+            id="limited-degraded",
+        ),
+        pytest.param(
+            [_NO_GENERATION, _FAIL, _FAIL],
+            [],
+            "System Health: Unhealthy (33.3%)",
+            "red",
+            True,
+            id="limited-unhealthy",
+        ),
+    ],
+)
+def test_diagnose_health_label_reflects_coverage(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    items: list[dict[str, object]],
+    options: list[str],
+    label: str,
+    color: str,
+    limited: bool,
+) -> None:
+    """Keep failures visible and flag incomplete checks even when advice is capped."""
+    report = tmp_path / "report.json"
+    _write_report(report, items)
+    console = Console(
+        width=100,
+        force_terminal=True,
+        color_system="standard",
+        no_color=False,
+        legacy_windows=False,
+    )
+    monkeypatch.setattr("openagent_eval.cli.commands.diagnose.console", console)
+
+    result = runner.invoke(app, ["diagnose", str(report), *options], color=True)
+
+    assert result.exit_code == 0, result.output
+    lines = [
+        line
+        for line in Text.from_ansi(result.output).split("\n")
+        if line.plain.startswith(("System Health:", "Health Score:"))
+    ]
+    assert len(lines) == 1, result.output
+    health = lines[0]
+    actual = health.plain
+    assert actual.startswith(label), actual
+    assert ("limited diagnostic coverage" in actual.lower()) is limited, actual
+    rendered = health.get_style_at_offset(console, 0).color
+    assert rendered is not None
+    assert rendered.number == Color.parse(color).number
+
+
+@pytest.mark.parametrize("limit", [0, 1, 5])
+def test_diagnose_json_coverage_is_independent_of_recommendation_limit(
+    tmp_path: Path, limit: int
+) -> None:
+    """A retriever timeout can take the only slot and hide a generation warning."""
+    report = tmp_path / "report.json"
+    timeout = {**_rag_item(), "metadata": {"retrieval_error": "timeout"}}
+    _write_report(report, [_PASS] * 4 + [timeout])
+
+    result = runner.invoke(
+        app, ["diagnose", str(report), "--max-recs", str(limit), "--output", "json"]
+    )
+
+    assert result.exit_code == 0, result.output
+    payload = json.loads(strip_ansi(result.output))
+    assert payload["overall_health"] == 0.8
+    assert len(payload["recommendations"]) <= limit
+    if limit == 1:
+        assert payload["recommendations"][0].startswith("[RETRIEVAL]")
+    assert payload["diagnostic_coverage"] == {
+        "retrieval": {"eligible_items": 4, "items_without_usable_scores": 0},
+        "generation": {"eligible_items": 5, "items_without_usable_scores": 1},
+    }
+
+
 def test_diagnose_json_output_format(
     tmp_path: Path,
     fake_analyzer: dict,
@@ -278,3 +431,15 @@ def test_diagnose_verbose_shows_detailed_failures(
     assert "Empty Retrieval" in output
     assert "No contexts were retrieved" in output
     assert "What is RAG?" in output
+
+
+def test_diagnose_labels_generation_errors(tmp_path: Path) -> None:
+    report = tmp_path / "report.json"
+    _write_report(report, [{"question": "Q1", "metadata": {"error": "HTTP 500"}}])
+
+    result = runner.invoke(app, ["diagnose", str(report), "--verbose"])
+
+    assert result.exit_code == 0, result.output
+    output = strip_ansi(result.output)
+    assert "Generation Error" in output
+    assert "generation_error" not in output

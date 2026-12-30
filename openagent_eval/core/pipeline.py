@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 from openagent_eval.core.cache import ResponseCache, build_response_cache
 from openagent_eval.core.executor import TokenBucketRateLimiter
 from openagent_eval.exceptions import CacheError, MetricExecutionError
+from openagent_eval.metrics.nli.judge import nli_item_cache
 from openagent_eval.providers.models import TokenUsage
 from openagent_eval.providers.pricing import get_model_pricing
 from openagent_eval.utils.metric_direction import worst_score
@@ -176,11 +177,17 @@ class Pipeline:
     # Public API                                                          #
     # ------------------------------------------------------------------ #
 
-    async def execute(self, dataset: list[dict[str, Any]]) -> PipelineResult:
+    async def execute(
+        self,
+        dataset: list[dict[str, Any]],
+        on_item_done: Callable[[int, int], None] | None = None,
+    ) -> PipelineResult:
         """Execute the evaluation pipeline over a dataset.
 
         Args:
             dataset: List of dataset items (dicts) to evaluate.
+            on_item_done: Called after each item with the number of items done
+                and the total. An exception it raises ends the run.
 
         Returns:
             PipelineResult with evaluation results and summary.
@@ -201,7 +208,9 @@ class Pipeline:
         items = list(dataset)
 
         try:
-            result.results = await self._evaluate_items(items, result, cache_stats)
+            result.results = await self._evaluate_items(
+                items, result, cache_stats, on_item_done
+            )
         except _ItemTimeoutError as e:
             raise MetricExecutionError(message=e.message, details=e.details) from None
 
@@ -219,6 +228,7 @@ class Pipeline:
         items: list[dict[str, Any]],
         result: PipelineResult,
         cache_stats: _CacheStats,
+        on_item_done: Callable[[int, int], None] | None = None,
     ) -> list[EvaluationResult]:
         """Evaluate every item, scoring them one at a time on a single thread.
 
@@ -228,21 +238,25 @@ class Pipeline:
         run ends early, the metrics that haven't started yet don't run.
         """
         scorer = _RunScorer()
+        done = 0
+
+        async def evaluate(item: dict[str, Any]) -> EvaluationResult:
+            nonlocal done
+            evaluated = await self._evaluate_item(item, result, cache_stats, scorer)
+            done += 1
+            if on_item_done is not None:
+                on_item_done(done, len(items))
+            return evaluated
+
         try:
             if self.config.parallel and self._executor is not None and len(items) > 1:
                 # Each item applies the timeout itself, so don't time it twice.
                 results: list[EvaluationResult] = await self._executor.gather(
-                    [
-                        self._evaluate_item(item, result, cache_stats, scorer)
-                        for item in items
-                    ],
+                    [evaluate(item) for item in items],
                     apply_timeout=False,
                 )
                 return results
-            return [
-                await self._evaluate_item(item, result, cache_stats, scorer)
-                for item in items
-            ]
+            return [await evaluate(item) for item in items]
         finally:
             scorer.close()
 
@@ -721,39 +735,40 @@ class Pipeline:
             if field in item
         }
 
-        for name, metric in self._metrics if metrics is None else metrics:
-            if stopped is not None and stopped.is_set():
-                raise _ScoringStoppedError(
-                    message="Scoring stopped because the run ended",
-                    metric_name=name,
-                )
-            try:
-                result = metric.evaluate(
-                    question=item.get("question", ""),
-                    answer=answer,
-                    ground_truth=item.get("ground_truth"),
-                    contexts=contexts,
-                    retrieved_contexts=contexts,
-                    ground_truth_contexts=item.get("ground_truth_contexts") or [],
-                    latency_ms=latency_ms,
-                    prompt_tokens=prompt_tokens,
-                    completion_tokens=completion_tokens,
-                    provider=provider_name,
-                    model=model_name,
-                    metadata=item.get("metadata", {}),
-                    cached=cached,
-                    **traces,
-                )
-                if result.metadata.get("skipped") is True:
-                    skipped[name] = result.reason or "not scored"
-                    continue
-                scores[name] = result.score
-                method = result.metadata.get("method")
-                if isinstance(method, str):
-                    methods[name] = method
-            except Exception as e:
-                scores[name] = worst_score(name, self._lower_is_better_metrics())
-                errors[name] = str(e)
+        with nli_item_cache():
+            for name, metric in self._metrics if metrics is None else metrics:
+                if stopped is not None and stopped.is_set():
+                    raise _ScoringStoppedError(
+                        message="Scoring stopped because the run ended",
+                        metric_name=name,
+                    )
+                try:
+                    result = metric.evaluate(
+                        question=item.get("question", ""),
+                        answer=answer,
+                        ground_truth=item.get("ground_truth"),
+                        contexts=contexts,
+                        retrieved_contexts=contexts,
+                        ground_truth_contexts=item.get("ground_truth_contexts") or [],
+                        latency_ms=latency_ms,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        provider=provider_name,
+                        model=model_name,
+                        metadata=item.get("metadata", {}),
+                        cached=cached,
+                        **traces,
+                    )
+                    if result.metadata.get("skipped") is True:
+                        skipped[name] = result.reason or "not scored"
+                        continue
+                    scores[name] = result.score
+                    method = result.metadata.get("method")
+                    if isinstance(method, str):
+                        methods[name] = method
+                except Exception as e:
+                    scores[name] = worst_score(name, self._lower_is_better_metrics())
+                    errors[name] = str(e)
 
         return scores, errors, methods, skipped
 

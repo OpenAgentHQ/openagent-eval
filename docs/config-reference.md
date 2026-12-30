@@ -145,13 +145,13 @@ The `retriever` section configures the document retrieval component. It supports
 
 | Field | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
-| `provider` | `str` | `"chroma"` | Yes | Retriever provider name (e.g., `chroma`, `memory`, `qdrant`, `pinecone`, `weaviate`, `faiss`, `pgvector`, `elasticsearch`, `bm25`, `http`, `mock`). |
+| `provider` | `str` | `"chroma"` | Yes | Retriever provider name (e.g., `chroma`, `memory`, `qdrant`, `pinecone`, `weaviate`, `faiss`, `pgvector`, `elasticsearch`, `lancedb`, `bm25`, `http`, `mock`). |
 | `settings` | `dict[str, Any]` | `{}` | No | Dictionary of provider-specific configuration settings. |
 | `embedder` | `EmbedderConfig \| None` | `None` | No | Local embedder configuration for retrievers requiring client-side embeddings. Ignored by server-side backends. |
 
 ### `retriever.embedder`
 
-Sub-configuration for local embedding generation used by retrievers such as `memory`, `faiss`, `qdrant`, `pinecone`, and `pgvector`.
+Sub-configuration for local embedding generation used by retrievers such as `memory`, `faiss`, `qdrant`, `pinecone`, `pgvector`, and `lancedb`.
 
 | Field | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -179,6 +179,8 @@ retriever:
 ## `metrics`
 
 The `metrics` section selects retrieval, generation, performance, cost, and agent metrics. Metric names must correspond to registered keys in `openagent_eval.metrics.METRIC_REGISTRY`.
+
+The defaults below apply only when `metrics` is omitted or is an empty mapping (`metrics: {}`). Once any group is explicitly named, omitted groups are disabled. Unknown group names are rejected. Use `[]` to disable an explicitly named group, but `oaeval validate` and `oaeval test` require at least one configured metric across all groups. If no metrics are selected after applying `--metrics`, `oaeval run` warns before execution and continues without scoring.
 
 | Field | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |

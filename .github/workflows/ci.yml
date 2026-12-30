@@ -1,6 +1,7 @@
 # CI Workflow for OpenAgent Eval
 # Runs on every push and pull request
-# Matrix strategy: Python 3.10, 3.11, 3.12
+# Lint, tests (Python 3.11 and 3.12) and the package build run in parallel.
+# The Python 3.11 tests also measure coverage and fail below 75%.
 
 name: CI
 
@@ -10,8 +11,10 @@ on:
   pull_request:
     branches: [main, develop]
 
+# A new push cancels the PR's older run. Pushes to a branch each get their own
+# group, so a merge never cancels the run of the one before it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -57,7 +60,6 @@ jobs:
   test:
     name: Test (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
-    needs: lint
     strategy:
       fail-fast: false
       matrix:
@@ -80,38 +82,12 @@ jobs:
       - name: Install dependencies
         run: uv sync --all-extras
 
-      - name: Run unit tests
-        run: uv run pytest tests/unit -v --tb=short
+      - name: Run tests
+        if: matrix.python-version != env.PYTHON_DEFAULT
+        run: uv run pytest
 
-      - name: Run integration tests
-        run: uv run pytest tests/integration -v --tb=short || true
-        continue-on-error: true
-
-  # ──────────────────────────────────────────────────────────────
-  # Coverage
-  # ──────────────────────────────────────────────────────────────
-  coverage:
-    name: Coverage
-    runs-on: ubuntu-latest
-    needs: test
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_DEFAULT }}
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v4
-        with:
-          enable-cache: true
-
-      - name: Install dependencies
-        run: uv sync --all-extras
-
-      - name: Generate coverage report
+      - name: Run tests with coverage
+        if: matrix.python-version == env.PYTHON_DEFAULT
         run: |
           uv run pytest --cov=openagent_eval \
             --cov-report=xml \
@@ -119,7 +95,12 @@ jobs:
             --cov-report=html \
             --cov-fail-under=75
 
+      - name: Add coverage to the job summary
+        if: matrix.python-version == env.PYTHON_DEFAULT
+        run: uv run coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload coverage artifact
+        if: matrix.python-version == env.PYTHON_DEFAULT
         uses: actions/upload-artifact@v4
         with:
           name: coverage-report
@@ -129,6 +110,7 @@ jobs:
           retention-days: 30
 
       - name: Upload to Codecov
+        if: matrix.python-version == env.PYTHON_DEFAULT
         uses: codecov/codecov-action@v4
         with:
           file: coverage.xml
@@ -144,7 +126,6 @@ jobs:
   build:
     name: Build Package
     runs-on: ubuntu-latest
-    needs: test
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

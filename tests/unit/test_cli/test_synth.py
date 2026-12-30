@@ -7,7 +7,7 @@ import json
 import re
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from typer.testing import CliRunner
@@ -48,8 +48,6 @@ def test_mock_provider_never_instantiates_openai() -> None:
     required API keys and could incur real API costs.  This test verifies
     that the OpenAI constructor is never called when provider='mock'.
     """
-    from unittest.mock import patch
-
     openai_init = patch(
         "openagent_eval.providers.llm.openai.AsyncOpenAI", autospec=True
     )
@@ -178,6 +176,25 @@ def test_synth_default_count_is_ten(fake_generator: dict) -> None:
     assert kwargs["count"] == 10
 
 
+def test_synth_types_require_adversarial(fake_generator: dict) -> None:
+    """Reject a type selection that would otherwise be silently ignored."""
+    result = runner.invoke(
+        app,
+        [
+            "synth",
+            "--llm-provider",
+            "mock",
+            "--corpus",
+            "kb/",
+            "--types",
+            "unanswerable",
+        ],
+    )
+    assert result.exit_code == 2, result.output
+    assert "--types requires --adversarial" in result.output
+    assert not fake_generator["instances"]
+
+
 def test_synth_adversarial_types_are_parsed_and_passed(fake_generator: dict) -> None:
     """--adversarial + --types must reach generate as parsed TestCaseType enums."""
     result = runner.invoke(
@@ -219,6 +236,32 @@ def test_synth_invalid_adversarial_type_exits_two(fake_generator: dict) -> None:
     )
     assert result.exit_code == 2
     assert "Invalid adversarial type" in strip_ansi(result.output)
+    assert fake_generator["instances"] == []
+
+
+@pytest.mark.parametrize("chunk_overlap", [100, 150])
+def test_synth_rejects_overlap_at_least_chunk_size(
+    fake_generator: dict, chunk_overlap: int
+) -> None:
+    """--chunk-overlap >= --chunk-size exits with code 2 and never creates a generator."""
+    result = runner.invoke(
+        app,
+        [
+            "synth",
+            "--llm-provider",
+            "mock",
+            "--corpus",
+            "kb/",
+            "--chunk-size",
+            "100",
+            "--chunk-overlap",
+            str(chunk_overlap),
+        ],
+    )
+    assert result.exit_code == 2
+    output = strip_ansi(result.output)
+    assert "--chunk-overlap" in output
+    assert "smaller than" in output
     assert fake_generator["instances"] == []
 
 
@@ -275,6 +318,25 @@ def test_synth_synthesis_error_exits_one(fake_generator: dict) -> None:
     result = runner.invoke(app, ["synth", "--llm-provider", "mock", "--corpus", "kb/"])
     assert result.exit_code == 1
     assert "corpus was empty" in strip_ansi(result.output)
+
+
+def test_synth_rejects_unknown_format_before_creating_provider(
+    fake_generator: dict, tmp_path: Path
+) -> None:
+    path = tmp_path / "dataset.json"
+    with patch("openagent_eval.cli.commands.synth._create_provider") as provider:
+        result = runner.invoke(
+            app,
+            ["synth", "--text", "hi", "--format", "bogus", "--output", str(path)],
+        )
+
+    assert result.exit_code == 2
+    error = strip_ansi(result.output)
+    assert "--format" in error
+    for choice in ("huggingface", "json", "jsonl"):
+        assert re.search(rf"\b{choice}\b", error)
+    provider.assert_not_called()
+    assert not path.exists()
 
 
 def test_synth_output_writes_dataset_file(fake_generator: dict, tmp_path: Path) -> None:
