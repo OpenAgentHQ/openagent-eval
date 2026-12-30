@@ -9,7 +9,7 @@ Usage:
     from openagent_eval.providers.llm.gemini import Gemini
 
     gemini = Gemini(api_key="your-api-key", model="gemini-2.5-flash")
-    response = await gemini.generate("What is RAG?")
+    response = await gemini.generate_with_usage("What is RAG?")
     print(response.content)
     print(response.usage.total_tokens)
     ```
@@ -75,7 +75,7 @@ class Gemini(LLMProvider):
             temperature=0.3,
             max_tokens=1024,
         )
-        response = await gemini.generate("Explain RAG evaluation")
+        response = await gemini.generate_with_usage("Explain RAG evaluation")
         print(response.content)
         print(f"Tokens used: {response.usage.total_tokens}")
 
@@ -230,7 +230,9 @@ class Gemini(LLMProvider):
         if response.usage_metadata is not None:
             metadata = response.usage_metadata
             prompt_tokens = metadata.prompt_token_count or 0
-            completion_tokens = metadata.candidates_token_count or 0
+            # Gemini bills thinking tokens as output but reports them separately.
+            thoughts = getattr(metadata, "thoughts_token_count", None) or 0
+            completion_tokens = (metadata.candidates_token_count or 0) + thoughts
             usage = TokenUsage(
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,

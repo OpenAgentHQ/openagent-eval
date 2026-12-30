@@ -33,6 +33,28 @@ DEFAULT_CHUNK_SIZE = 2000  # characters
 DEFAULT_CHUNK_OVERLAP = 200  # characters
 
 
+def _validate_chunk_params(chunk_size: int, chunk_overlap: int) -> None:
+    """Validate chunking parameters so chunking always makes forward progress.
+
+    Args:
+        chunk_size: Maximum chunk size in characters.
+        chunk_overlap: Overlap between consecutive chunks.
+
+    Raises:
+        ValueError: If chunk_size is not positive, chunk_overlap is negative,
+            or chunk_overlap is greater than or equal to chunk_size.
+    """
+    if chunk_size <= 0:
+        raise ValueError(f"chunk_size must be positive, got {chunk_size}")
+    if chunk_overlap < 0:
+        raise ValueError(f"chunk_overlap must be non-negative, got {chunk_overlap}")
+    if chunk_overlap >= chunk_size:
+        raise ValueError(
+            f"chunk_overlap ({chunk_overlap}) must be smaller than "
+            f"chunk_size ({chunk_size})"
+        )
+
+
 def _chunk_text(
     text: str,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
@@ -47,7 +69,12 @@ def _chunk_text(
 
     Returns:
         List of text chunks.
+
+    Raises:
+        ValueError: If chunk_size is not positive, chunk_overlap is negative,
+            or chunk_overlap is greater than or equal to chunk_size.
     """
+    _validate_chunk_params(chunk_size, chunk_overlap)
     if not text.strip():
         return []
 
@@ -162,7 +189,12 @@ class SyntheticDataGenerator:
             chunk_size: Maximum chunk size in characters.
             chunk_overlap: Overlap between consecutive chunks.
             max_concurrent: Maximum concurrent LLM calls.
+
+        Raises:
+            ValueError: If chunk_size is not positive, chunk_overlap is negative,
+                or chunk_overlap is greater than or equal to chunk_size.
         """
+        _validate_chunk_params(chunk_size, chunk_overlap)
         self._llm = llm_provider
         self._chunk_size = chunk_size
         self._chunk_overlap = chunk_overlap
