@@ -41,8 +41,7 @@ retriever:
   provider: memory
   embedder:
     provider: sentence_transformers
-    settings:
-      model_name: all-MiniLM-L6-v2
+    model: all-MiniLM-L6-v2
   settings:
     documents_path: documents.json
     # k: 5  # default results to return
@@ -67,12 +66,12 @@ from openagent_eval.core.engine import Engine
 
 config = Config(
     dataset={"path": "data/questions.json"},
-    llm={"provider": "mock"},
+    llm={"provider": "mock", "model": "mock"},
     retriever=RetrieverConfig(
         provider="memory",
         embedder=EmbedderConfig(
             provider="sentence_transformers",
-            settings={"model_name": "all-MiniLM-L6-v2"},
+            model="all-MiniLM-L6-v2",
         ),
         settings={"documents_path": "documents.json"},
     ),

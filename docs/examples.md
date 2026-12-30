@@ -39,11 +39,11 @@ config = Config(
 
 
 async def main() -> None:
-    engine = Engine(config)
+    engine = await Engine.create(config)
     try:
         report = await engine.run(dataset)
     finally:
-        engine.shutdown()
+        await engine.aclose()
     print(report.summary)
 
 
@@ -101,9 +101,16 @@ def test_faithfulness():
         retriever={"provider": "chroma", "settings": {"collection_name": "my_collection"}},
         metrics={"generation": ["faithfulness"], "retrieval": ["context_precision"]},
     )
-    engine = Engine(config)
     dataset = load_dataset(config.dataset)
-    report = asyncio.run(engine.run(dataset))
+
+    async def evaluate():
+        engine = await Engine.create(config)
+        try:
+            return await engine.run(dataset)
+        finally:
+            await engine.aclose()
+
+    report = asyncio.run(evaluate())
 
     assert report.summary["metrics_summary"]["faithfulness"] >= 0.8
     assert report.summary["failed_evaluations"] == 0
@@ -156,11 +163,11 @@ from openagent_eval.datasets.factory import load_dataset
 
 
 async def score_model(config: Config, dataset: list) -> dict:
-    engine = Engine(config)
+    engine = await Engine.create(config)
     try:
         report = await engine.run(dataset)
     finally:
-        engine.shutdown()
+        await engine.aclose()
     return report.summary["metrics_summary"]
 
 
@@ -208,6 +215,7 @@ Use the built-in `mock` providers for CI or local experimentation:
 ```yaml title="config.yaml"
 llm:
   provider: mock
+  model: mock
 retriever:
   provider: mock
 ```
@@ -291,11 +299,11 @@ from openagent_eval.datasets.factory import load_dataset
 
 
 async def evaluate(config_path: str, dataset: list) -> dict:
-    engine = Engine(load_config(config_path))
+    engine = await Engine.create(load_config(config_path))
     try:
         report = await engine.run(dataset)
     finally:
-        engine.shutdown()
+        await engine.aclose()
     return report.summary["metrics_summary"]
 
 

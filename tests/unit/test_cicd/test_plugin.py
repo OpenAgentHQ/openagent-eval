@@ -8,6 +8,7 @@ from openagent_eval.cicd.models import (
     ThresholdConfig,
 )
 from openagent_eval.cicd.plugin import OAEvalPlugin
+from openagent_eval.config.models import MetricsConfig
 
 
 class TestOAEvalPlugin:
@@ -114,22 +115,29 @@ def test_run_evaluation_cancels_on_timeout(tmp_path, monkeypatch, running_loop):
     config_file.write_text("")
 
     cancelled = False
+    events = []
 
     class SlowEngine:
-        def __init__(self, _config):
-            pass
+        @classmethod
+        async def create(cls, _config):
+            return cls()
 
         async def run(self, _items):
             nonlocal cancelled
+            events.append(asyncio.get_running_loop())
             try:
                 await asyncio.sleep(3)
             except asyncio.CancelledError:
                 cancelled = True
                 raise
 
+        async def aclose(self):
+            await asyncio.sleep(0)
+            events.append(asyncio.get_running_loop())
+
     monkeypatch.setattr(
         "openagent_eval.config.loader.load_config",
-        lambda _path: SimpleNamespace(),
+        lambda _path: SimpleNamespace(metrics=MetricsConfig()),
     )
     monkeypatch.setattr("openagent_eval.core.engine.Engine", SlowEngine)
     monkeypatch.setattr(
@@ -145,8 +153,30 @@ def test_run_evaluation_cancels_on_timeout(tmp_path, monkeypatch, running_loop):
         result = OAEvalPlugin.run_evaluation(config_path=config_file, timeout=1)
 
     assert cancelled
+    assert len(events) == 2 and events[0] is events[1]
     assert result.passed is False
     assert result.summary["error"] == "Evaluation timed out after 1s"
+
+
+def test_run_evaluation_closes_retriever(tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from openagent_eval.providers.retrievers.mock import MockRetriever
+
+    config = tmp_path / "config.yaml"
+    data = tmp_path / "data.json"
+    data.write_text('[{"question":"q","ground_truth":"a"}]')
+    config.write_text(
+        f"dataset: {{path: '{data.as_posix()}'}}\n"
+        "llm: {provider: mock, model: mock}\n"
+        "retriever: {provider: mock}\n"
+        "metrics: {generation: [exact_match], retrieval: []}\n"
+    )
+    close = AsyncMock()
+    monkeypatch.setattr(MockRetriever, "close", close, raising=False)
+    result = OAEvalPlugin.run_evaluation(config_path=config)
+    assert result.passed, result.summary
+    close.assert_awaited_once_with()
 
 
 @pytest.fixture
@@ -157,15 +187,20 @@ def evaluation_config(tmp_path, monkeypatch):
     config_file.write_text("")
 
     class StubEngine:
-        def __init__(self, _config):
-            pass
+        @classmethod
+        async def create(cls, _config):
+            return cls()
 
         async def run(self, _items):
             return SimpleNamespace(summary=summary)
 
+        async def aclose(self):
+            pass
+
     summary = {"metrics_summary": {"faithfulness": 0.4}}
     monkeypatch.setattr(
-        "openagent_eval.config.loader.load_config", lambda _path: object()
+        "openagent_eval.config.loader.load_config",
+        lambda _path: SimpleNamespace(metrics=MetricsConfig()),
     )
     monkeypatch.setattr("openagent_eval.core.engine.Engine", StubEngine)
     monkeypatch.setattr(

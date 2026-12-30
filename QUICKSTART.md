@@ -17,7 +17,7 @@
 ## First Commands
 
 ```bash
-uv sync --group dev          # Install deps
+uv sync --group dev --extra corpus --extra bm25  # Install deps
 pytest                        # Run tests
 ruff check .                  # Lint
 ```

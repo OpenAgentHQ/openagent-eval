@@ -17,12 +17,13 @@ Frequently asked questions about OpenAgent Eval.
     add your own.
 
 ??? question "Which retrievers are supported?"
-    Chroma, Memory, BM25, FAISS, Qdrant, Pinecone, Weaviate, Elasticsearch, PGVector, HTTP, and a
+    Chroma, Memory, BM25, FAISS, Qdrant, Pinecone, Weaviate, Elasticsearch, OpenSearch, PGVector, LanceDB,
+    HTTP, and a
     `mock` provider. Implement `Retriever` to add one.
 
 ??? question "Which embedders are supported?"
     Sentence-Transformers and a `mock` embedder. Local vector retrievers (Memory, FAISS, Qdrant,
-    Pinecone, PGVector) use an embedder; server-side backends (Chroma, Weaviate) embed remotely.
+    Pinecone, PGVector, LanceDB) use an embedder; server-side backends (Chroma, Weaviate) embed remotely.
 
 ??? question "Can I use OpenAgent Eval inside pytest?"
     Yes. Construct an `Engine` and call its `async` `run()` method with `asyncio.run`. See

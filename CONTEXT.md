@@ -30,7 +30,7 @@ CLI framework for evaluating RAG systems and AI Agents. No cloud, no dashboards.
 |--------|------|---------|
 | CLI | `cli/` | Typer commands |
 | Core | `core/` | Engine, pipeline, executor, registry |
-| Providers | `providers/` | 6 LLMs, 11 retrievers, 2 embedders |
+| Providers | `providers/` | 6 LLMs, 13 retrievers, 2 embedders |
 | Metrics | `metrics/` | Retrieval, generation, NLI, cost, latency |
 | Datasets | `datasets/` | JSON, JSONL, CSV, HuggingFace, PDF |
 | Reports | `reports/` | Terminal, Markdown, HTML, JSON |
@@ -74,7 +74,7 @@ CLI framework for evaluating RAG systems and AI Agents. No cloud, no dashboards.
 ## Quick Ref
 
 ```bash
-uv sync --group dev          # Setup
+uv sync --group dev --extra corpus --extra bm25  # Setup
 pytest                        # Test
 ruff check .                  # Lint
 oaeval run config.yaml        # Run eval

@@ -9,7 +9,7 @@ retrieval quality (context precision, recall, MRR, …). Every retriever returns
 - **Just learning / no infra?** Use [`mock`](mock.md) — zero setup, offline.
 - **Local, no external service?** Use [`memory`](memory.md) with the
   `sentence_transformers` embedder — pure NumPy, no server.
-- **Already have a vector DB?** Use its adapter (chroma, qdrant, pinecone, weaviate, faiss, pgvector).
+- **Already have a vector DB?** Use its adapter (chroma, qdrant, pinecone, weaviate, faiss, pgvector, lancedb, opensearch).
 - **Want a keyword baseline?** Use [`bm25`](bm25.md) — no embeddings needed.
 - **Have a custom search API?** Use [`http`](http.md) to point at any REST endpoint.
 
@@ -24,6 +24,8 @@ retrieval quality (context precision, recall, MRR, …). Every retriever returns
 | [FAISS](faiss.md) | `openagent-eval[faiss]` | ✅ | ❌ | ❌ |
 | [PGVector](pgvector.md) | `openagent-eval[pgvector]` | ✅ | ❌ | optional |
 | [Elasticsearch](elasticsearch.md) | `openagent-eval[elasticsearch]` | knn mode only | ❌ | optional |
+| [OpenSearch](opensearch.md) | `openagent-eval[opensearch]` | knn mode only | ❌ | optional |
+| [LanceDB](lancedb.md) | `openagent-eval[lancedb]` | ✅ | ❌ | ❌ |
 | [BM25](bm25.md) | `openagent-eval[bm25]` | ❌ | ❌ | ❌ |
 | [Memory](memory.md) | *(none — NumPy)* | ✅ | ❌ | ❌ |
 | [HTTP](http.md) | *(none — httpx)* | ❌ | ❌ | ❌ |
@@ -46,8 +48,8 @@ retriever:
 ```
 
 !!! warning "Embedder requirement"
-    `memory`, `faiss`, `qdrant`, `pinecone`, and `pgvector` **require** an
-    `embedder`. `elasticsearch` requires one only in `mode: knn`. `weaviate`
+    `memory`, `faiss`, `qdrant`, `pinecone`, `pgvector`, and `lancedb` **require**
+    an `embedder`. `elasticsearch` and `opensearch` require one only in `mode: knn`. `weaviate`
     makes it optional (it can embed server-side). `chroma`, `bm25`, `http`, and
     `mock` do **not** need an embedder.
 

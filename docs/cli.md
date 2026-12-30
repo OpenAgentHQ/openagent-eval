@@ -11,13 +11,14 @@ OpenAgent Eval ships a [Typer](https://typer.tiangolo.com)-based command line in
 | `--quiet`, `-q` | Suppress non-essential output |
 | `--json` | Output machine-readable JSON |
 | `--no-color` | Disable color output |
-| `--verbose`, `-v` | Enable verbose output |
+| `--verbose`, `-v` | Include debug and info logs from OpenAgent Eval on stderr |
 
 ```bash
 oaeval --version
 oaeval --help
 oaeval --quiet run config.yaml
 oaeval --json run config.yaml
+oaeval --json audit ./docs --checks staleness > audit.json
 ```
 
 ## `oaeval init`
@@ -168,6 +169,8 @@ oaeval benchmark submit latest --task general_qa    # confirm, then open the iss
 
 Attribute each failed item in a saved report to the component that caused it: retrieval, generation or chunking for RAG items. For items with tool-call traces (`expected_tool_calls` and `actual_tool_calls`, or the trajectory saved by `pipeline: agent`), it compares the calls step by step and names the first step that went wrong: a wrong tool, wrong arguments, a missing or extra call, a tool error, or the step limit. Those failures are blamed on `tool_call`.
 
+If the model call failed, diagnosis reports a `generation_error` with the saved error message or, for an exception without a message, its type. It skips checks on the placeholder scores and contexts, even when the run did not measure answer relevancy.
+
 If the retriever failed on an item, it gets a `retrieval_error` failure and retrieval is the primary blame. The contexts in that item come from the dataset, so the other retrieval checks and the chunking checks are skipped. The answer is still checked. The report shows the reason of the first `retrieval_error`; `--verbose` shows it for each failure. A wrong tool call stays the primary blame.
 
 ```bash
@@ -184,7 +187,7 @@ oaeval diagnose reports/<report-id>.json --threshold 0.5
 
 ## `oaeval audit`
 
-Run `oaeval audit ./docs --checks staleness` to see the report in the terminal. Add `--output json` to get a JSON report. Any other value for `--output` exits with code 2 before the audit starts.
+Run `oaeval audit ./docs --checks staleness` to see the report in the terminal. Add `--output json` to get a JSON report. Any other value for `--output` exits with code 2 before the audit starts. Invalid corpus input (including unsupported single files and empty corpora) also exits with code 2 and a diagnostic on stderr; JSON mode leaves stdout empty on error. Redirected terminal reports omit animated progress; on non-Unicode output streams, characters that cannot be encoded are shown as readable escapes.
 
 ## `oaeval synth`
 
@@ -224,17 +227,25 @@ Delete evaluation reports.
 
 ```bash
 oaeval delete exp-001
+oaeval delete latest
+oaeval delete "latest^"
 oaeval delete all --force
 ```
 
 | Argument | Description |
 | --- | --- |
-| `report_id` | Report ID to delete, or `all` to delete all reports |
+| `report_id` | Report ID, `latest` for the newest saved report, `latest^` for the previous report, or `all` |
 
 | Option | Description |
 | --- | --- |
 | `--output-dir`, `-d` | Reports directory (default `./reports`) |
 | `--force`, `-f` | Skip confirmation prompt |
+
+Positional deletion ignores unrelated JSON objects and only selects saved reports with
+a nonempty report ID and a valid creation timestamp. If a report cannot be read or
+dated, or multiple candidates have the selected creation time, the command refuses
+to delete rather than guessing. Inspect the files and specify the report ID explicitly
+if needed. An explicit ID can remove a damaged regular report file after the usual confirmation; its creation time is shown as `unknown` if it cannot be read or dated. `--force` skips confirmation but does not bypass the selection checks.
 
 ## `oaeval doctor`
 
@@ -285,6 +296,16 @@ oaeval completion zsh >> ~/.zshrc
 # Fish
 oaeval completion fish > ~/.config/fish/completions/oaeval.fish
 ```
+
+## `oaeval mcp`
+
+Start a local MCP server so AI assistants can run and explain evaluations. Needs the `mcp` extra.
+
+```bash
+oaeval mcp --project-dir ./my-rag-app --max-items 20
+```
+
+See [MCP server](mcp.md) for client setup, tools and limits.
 
 ## Exit Codes
 

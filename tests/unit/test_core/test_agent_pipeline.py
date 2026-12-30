@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
-import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -227,26 +226,29 @@ class TestAgentPipelineRun:
     async def test_sync_tools_run_off_the_event_loop(self) -> None:
         loop_thread = threading.get_ident()
         tool_threads: list[int] = []
+        # Released only when all four calls overlap concurrently; fails if run sequentially.
+        barrier = threading.Barrier(4, timeout=5.0)
 
         def slow() -> str:
             tool_threads.append(threading.get_ident())
-            time.sleep(0.3)
+            barrier.wait()
             return "done"
 
         items = [{"question": f"q{i}", "ground_truth": "ok"} for i in range(4)]
-        start = time.perf_counter()
-        report = await _run(
-            ScriptedAgent([_call("slow"), AgentStep(answer="ok")]),
-            items,
-            tools={"slow": slow},
-            config={"parallel": True, "max_workers": 4},
-        )
-        elapsed = time.perf_counter() - start
+        try:
+            report = await _run(
+                ScriptedAgent([_call("slow"), AgentStep(answer="ok")]),
+                items,
+                tools={"slow": slow},
+                config={"parallel": True, "max_workers": 4},
+            )
+            assert not barrier.broken
+        finally:
+            barrier.abort()
 
         assert report.summary["metrics_summary"]["exact_match"] == 1.0
+        assert len(tool_threads) == 4
         assert loop_thread not in tool_threads
-        # Four 0.3s tools in parallel take about one sleep, not four.
-        assert elapsed < 0.9
 
     async def test_timeout_covers_sync_tools(self) -> None:
         release = threading.Event()
@@ -288,7 +290,15 @@ class TestAgentPipelineRun:
             agent,
             [WEATHER_ITEM],
             tools={"weather": lambda city: "sun"},
-            config={"metrics": MetricsConfig(agent=["tool_call_correctness"])},
+            config={
+                "metrics": MetricsConfig(
+                    retrieval=["context_precision", "context_recall", "mrr"],
+                    generation=["faithfulness", "answer_relevancy"],
+                    performance=["latency"],
+                    cost=["token_count"],
+                    agent=["tool_call_correctness"],
+                )
+            },
         )
         item = report.result.results[0]
         context_metrics = {
@@ -306,6 +316,35 @@ class TestAgentPipelineRun:
         assert item.metrics["tool_call_correctness"] == 1.0
         assert {"answer_relevancy", "latency", "token_count"} <= set(item.metrics)
         assert context_metrics.isdisjoint(report.summary["metrics_summary"])
+
+    @pytest.mark.parametrize(
+        ("agent", "expected_score"),
+        [
+            (
+                ScriptedAgent(
+                    [_call("weather", city="Paris"), AgentStep(answer="Sunny")]
+                ),
+                1.0,
+            ),
+            (CrashingAgent(), 0.0),
+        ],
+    )
+    async def test_agent_only_does_not_enable_omitted_metric_groups(
+        self, agent: Agent, expected_score: float
+    ) -> None:
+        report = await _run(
+            agent,
+            [WEATHER_ITEM],
+            tools={"weather": lambda city: "sun"},
+            config={"metrics": MetricsConfig(agent=["tool_call_correctness"])},
+        )
+        item = report.result.results[0]
+
+        assert item.metrics == {"tool_call_correctness": expected_score}
+        assert item.metadata["metric_skipped"] == {}
+        assert report.summary["metrics_summary"] == {
+            "tool_call_correctness": expected_score
+        }
 
     async def test_non_json_tool_output_is_kept_as_text(self) -> None:
         agent = ScriptedAgent([_call("now"), AgentStep(answer="done")])
@@ -363,7 +402,14 @@ class TestAgentPipelineRun:
             FailsLater(),
             [WEATHER_ITEM],
             tools={"weather": lambda city: f"sun in {city}"},
-            config={"metrics": MetricsConfig(generation=["exact_match"])},
+            config={
+                "metrics": MetricsConfig(
+                    retrieval=["context_precision", "context_recall", "mrr"],
+                    generation=["exact_match"],
+                    performance=["latency"],
+                    cost=["token_count"],
+                )
+            },
         )
         item = report.result.results[0]
 

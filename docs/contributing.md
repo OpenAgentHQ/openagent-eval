@@ -16,7 +16,7 @@ git clone https://github.com/<your-username>/openagent-eval.git
 cd openagent-eval
 
 # Install dependencies with uv
-uv sync
+uv sync --extra corpus --extra bm25
 
 # Create a feature branch
 git checkout -b feat/my-change
@@ -101,5 +101,6 @@ a pull request.
 
 ## Next steps
 
+- Meet the [contributors and maintainers](contributors.md).
 - See what's planned in the [Roadmap](roadmap.md).
 - Check the [FAQ](faq.md) for common questions.

@@ -17,6 +17,7 @@ from openagent_eval.exceptions.provider import (
     ProviderConnectionError,
     ProviderExecutionError,
 )
+from openagent_eval.providers._api_keys import clean_api_key
 from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document
 from openagent_eval.providers.retrievers._scoring import rank_based_normalize
@@ -57,7 +58,9 @@ class WeaviateRetriever(Retriever):
             api_key: Weaviate API key (omit to read ``WEAVIATE_API_KEY`` env).
         """
         url = url or os.environ.get("WEAVIATE_URL")
-        api_key = api_key or os.environ.get("WEAVIATE_API_KEY")
+        api_key = clean_api_key(
+            api_key or os.environ.get("WEAVIATE_API_KEY"), self.name
+        )
         self._collection = collection
         self._embedder = embedder
 

@@ -13,13 +13,26 @@ from typing import TYPE_CHECKING, Any
 
 from openagent_eval.exceptions.provider import (
     ProviderConnectionError,
+    ProviderError,
     ProviderExecutionError,
 )
+from openagent_eval.providers._api_keys import clean_api_key
 from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document
+from openagent_eval.providers.retrievers._scoring import normalize_distance
 
 if TYPE_CHECKING:
     from openagent_eval.providers.embedders.base import Embedder
+
+
+# Euclid and Manhattan return unbounded distances. Cosine and Dot already
+# return higher-is-better similarities.
+_SCORE_SPACES = {
+    "cosine": "similarity",
+    "dot": "similarity",
+    "euclid": "l2",
+    "manhattan": "l2",
+}
 
 
 class QdrantRetriever(Retriever):
@@ -32,7 +45,15 @@ class QdrantRetriever(Retriever):
     #: factory to catch typos/unknown keys early. Note the constructor swallows
     #: unknown kwargs via ``**_``, so without this a typo would pass silently.
     SETTINGS_KEYS: frozenset[str] = frozenset(
-        {"collection_name", "embedder", "url", "api_key", "prefer_grpc", "distance"}
+        {
+            "collection_name",
+            "embedder",
+            "url",
+            "api_key",
+            "prefer_grpc",
+            "distance",
+            "timeout",
+        }
     )
 
     def __init__(
@@ -42,7 +63,8 @@ class QdrantRetriever(Retriever):
         url: str | None = None,
         api_key: str | None = None,
         prefer_grpc: bool = False,
-        distance: str = "Cosine",
+        distance: str | None = "Cosine",
+        timeout: int = 5,
         **_: Any,
     ) -> None:
         """Initialize the Qdrant retriever.
@@ -53,16 +75,37 @@ class QdrantRetriever(Retriever):
             url: Qdrant URL (omit to connect to ``http://localhost:6333``).
             api_key: API key for Qdrant Cloud.
             prefer_grpc: Use gRPC transport.
-            distance: Distance metric for collection creation (Cosine/Euclid/Dot).
+            distance: Metric of the existing collection, case-insensitive.
+                Defaults to Cosine when omitted or None.
+            timeout: Qdrant client request timeout in seconds. Defaults to 5.
+
+        Raises:
+            ProviderError: If the distance metric or timeout is invalid.
         """
         if embedder is None:
             raise ProviderConnectionError(
                 message="QdrantRetriever requires an embedder (set retriever.embedder)",
                 provider_name=self.name,
             )
+        if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout <= 0:
+            raise ProviderError(
+                message="Qdrant timeout must be a positive integer number of seconds",
+                provider_name=self.name,
+            )
+
+        api_key = clean_api_key(api_key, self.name)
         self._collection = collection_name
         self._embedder = embedder
-        self._distance = distance
+        metric = "cosine" if distance is None else str(distance).lower()
+        if metric not in _SCORE_SPACES:
+            raise ProviderError(
+                message=(
+                    f"Unknown Qdrant distance {distance!r}. "
+                    "Choose Cosine, Dot, Euclid or Manhattan."
+                ),
+                provider_name=self.name,
+            )
+        self._score_space = _SCORE_SPACES[metric]
 
         try:
             from qdrant_client import QdrantClient
@@ -74,7 +117,10 @@ class QdrantRetriever(Retriever):
 
         try:
             self._client = QdrantClient(
-                url=url, api_key=api_key, prefer_grpc=prefer_grpc
+                url=url,
+                api_key=api_key,
+                prefer_grpc=prefer_grpc,
+                timeout=timeout,
             )
         except Exception as exc:
             raise ProviderConnectionError(
@@ -118,7 +164,7 @@ class QdrantRetriever(Retriever):
                 Document(
                     content=str(payload.get("content", "")),
                     metadata={k: v for k, v in payload.items() if k != "content"},
-                    score=max(0.0, min(1.0, float(hit.score))),
+                    score=normalize_distance(float(hit.score), space=self._score_space),
                     id=str(hit.id),
                 )
             )

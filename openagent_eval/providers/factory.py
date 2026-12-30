@@ -164,6 +164,8 @@ _RETRIEVER_PROVIDERS: dict[str, str] = {
     "faiss": "openagent_eval.providers.retrievers.faiss:FAISSRetriever",
     "pgvector": "openagent_eval.providers.retrievers.pgvector:PGVectorRetriever",
     "elasticsearch": "openagent_eval.providers.retrievers.elasticsearch:ElasticsearchRetriever",
+    "opensearch": "openagent_eval.providers.retrievers.opensearch:OpenSearchRetriever",
+    "lancedb": "openagent_eval.providers.retrievers.lancedb:LanceDBRetriever",
     "mock": "openagent_eval.providers.retrievers.mock:MockRetriever",
 }
 
@@ -205,8 +207,10 @@ def _retriever_class(key: str) -> type[Retriever]:
 def get_retriever(config: RetrieverConfig) -> Retriever:
     """Construct a retriever from configuration.
 
-    If the retriever configuration declares an ``embedder``, it is built and
-    injected so vector retrievers can embed queries/documents locally.
+    If the retriever configuration declares an ``embedder`` and the retriever's
+    constructor accepts one, it is built and injected so vector retrievers can
+    embed queries/documents locally. Otherwise the configured embedder is
+    ignored with a warning.
 
     Args:
         config: The retriever configuration.
@@ -222,11 +226,15 @@ def get_retriever(config: RetrieverConfig) -> Retriever:
     retriever_cls = _retriever_class(key)
     settings = _known_settings(key, retriever_cls, dict(config.settings or {}))
 
-    embedder = None
     if config.embedder is not None:
-        embedder = get_embedder(config.embedder)
-    if embedder is not None:
-        settings.setdefault("embedder", embedder)
+        if _constructor_accepts_embedder(retriever_cls):
+            settings.setdefault("embedder", get_embedder(config.embedder))
+        else:
+            logger.warning(
+                "Configured embedder was not passed to the constructor of "
+                "retriever '%s', which doesn't seem to take one; it is ignored.",
+                key,
+            )
 
     retriever = retriever_cls(**settings)
     _require_documents(key, retriever)
@@ -276,23 +284,55 @@ def _declared_settings_keys(retriever_cls: type[Retriever]) -> Any:
     return None
 
 
-def _constructor_accepts_k(retriever_cls: type[Retriever]) -> bool:
-    """Whether ``k`` can be passed to the class's constructor.
+def _constructor_accepts_parameter(
+    retriever_cls: type[Retriever],
+    name: str,
+    *,
+    default: bool,
+    accept_kwargs: bool = False,
+) -> bool:
+    """Whether *name* can be passed to the class's constructor.
 
     A constructor with ``**kwargs`` usually forwards them, so its parents are
-    checked too. Reads the code objects because ``inspect.signature`` also
-    evaluates annotations, which can fail for names imported for typing only.
+    checked too, unless *accept_kwargs* is true: then any constructor with
+    ``**kwargs`` accepts *name*. Returns False when a constructor rejects extra
+    keywords, and *default* when the walk ends without a constructor naming
+    *name*. Reads the code objects because ``inspect.signature`` also evaluates
+    annotations, which can fail for names imported for typing only.
     """
     for cls in retriever_cls.__mro__:
         init = vars(cls).get("__init__")
         code = getattr(inspect.unwrap(init), "__code__", None) if init else None
         if code is None:
             continue
-        if "k" in code.co_varnames[: code.co_argcount + code.co_kwonlyargcount]:
+        keyword_names = code.co_varnames[
+            code.co_posonlyargcount : code.co_argcount + code.co_kwonlyargcount
+        ]
+        if name in keyword_names:
             return True
         if not code.co_flags & inspect.CO_VARKEYWORDS:
             return False
-    return True
+        if accept_kwargs:
+            return True
+    return default
+
+
+def _constructor_accepts_k(retriever_cls: type[Retriever]) -> bool:
+    """Whether ``k`` can be passed to the class's constructor."""
+    return _constructor_accepts_parameter(retriever_cls, "k", default=True)
+
+
+def _constructor_accepts_embedder(retriever_cls: type[Retriever]) -> bool:
+    """Whether ``embedder`` can be passed to the class's constructor."""
+    declared = _declared_settings_keys(retriever_cls)
+    if declared is not None and "embedder" in declared:
+        return True
+    return _constructor_accepts_parameter(
+        retriever_cls,
+        "embedder",
+        default=False,
+        accept_kwargs=declared is None,
+    )
 
 
 def _require_documents(key: str, retriever: Retriever) -> None:
@@ -355,6 +395,18 @@ def get_embedder(config: EmbedderConfig) -> Embedder:
         )
     embedder_cls = _resolve(_EMBEDDER_PROVIDERS[key])
     settings = dict(config.settings or {})
+    allowed_keys = getattr(embedder_cls, "SETTINGS_KEYS", None)
+    if allowed_keys is not None:
+        for bad_key in settings.keys() - allowed_keys:
+            logger.warning(
+                "Unknown setting '%s' for embedder '%s'; it will be ignored. "
+                "Known settings: %s. The model is set with 'model', not "
+                "'settings'.",
+                bad_key,
+                key,
+                ", ".join(sorted(allowed_keys)),
+            )
+            settings.pop(bad_key)
     embedder: Embedder = embedder_cls(model=config.model, **settings)
     return embedder
 

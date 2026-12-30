@@ -198,7 +198,7 @@ assert report.summary["metrics_summary"]["faithfulness"] >= 0.8
 | `llm.provider` | `str` | `openai`, `gemini`, `anthropic`, `groq`, `openrouter`, `ollama`, `mock` |
 | `llm.model` | `str` | Model identifier (e.g. `gpt-4o-mini`) |
 | `llm.temperature` | `float` | Sampling temperature (default `0.0`) |
-| `retriever.provider` | `str` | Chroma, Memory, BM25, FAISS, Qdrant, Pinecone, Weaviate, Elasticsearch, PGVector, HTTP, Mock |
+| `retriever.provider` | `str` | Chroma, Memory, BM25, FAISS, Qdrant, Pinecone, Weaviate, Elasticsearch, OpenSearch, PGVector, LanceDB, HTTP, Mock |
 | `retriever.settings` | `dict` | Provider-specific options (e.g. `collection_name`) |
 | `retriever.embedder` | `dict` \| `null` | Embedder config for local vector retrievers |
 | `metrics.retrieval` | `list[str]` | Retrieval metric names |

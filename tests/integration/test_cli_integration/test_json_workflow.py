@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from rich.text import Text
 
 from openagent_eval.cli.main import app
 
@@ -70,7 +71,7 @@ def test_report_reads_prior_json_exports(runner, config):
     result = runner.invoke(app, ["--json", "report", "prior.json"])
     assert result.exit_code == 0, result.exception
     payload = json.loads(result.stdout)
-    assert payload["config"]["llm"]["provider"] == "mock"
+    assert payload["configuration"]["llm"]["provider"] == "mock"
     assert payload["created_at"] == export["metadata"]["timestamp"]
 
 
@@ -128,3 +129,64 @@ def test_sort_uses_stored_summary(runner, config, sort):
             json.dumps({"summary": summary})
         )
     assert _sort_reports(rows, sort, False, reports, ReportManager()) == rows[::-1]
+
+
+@pytest.mark.parametrize("flags", [[], ["--quiet"], ["--json"]])
+@pytest.mark.parametrize("override", [False, True])
+def test_run_warns_only_if_no_metrics_after_override(runner, config, flags, override):
+    """An answer-only run still saves results; selecting a metric avoids the warning."""
+    path = Path(config)
+    data = json.loads(path.read_text())
+    data["metrics"] = {"generation": []}
+    path.write_text(json.dumps(data))
+
+    command = [*flags, "run", config]
+    if override:
+        command.extend(["--metrics", "exact_match"])
+    result = runner.invoke(app, command)
+    assert result.exit_code == 0, result.output
+
+    warning = "No metrics are selected"
+    assert warning not in result.stdout
+    assert result.stderr.count(warning) == (0 if override else 1)
+    if "--json" in flags:
+        assert json.loads(result.stdout)["status"] == "success"
+
+    (stored,) = Path("reports").glob("*.json")
+    summary = json.loads(stored.read_text())["summary"]
+    assert summary["successful_evaluations"] == 2
+    assert summary["metrics_summary"] == ({"exact_match": 1.0} if override else {})
+
+
+def test_empty_metrics_dry_run_does_not_warn_or_execute(runner, config):
+    path = Path(config)
+    data = json.loads(path.read_text())
+    data["metrics"] = {"generation": []}
+    path.write_text(json.dumps(data))
+
+    result = runner.invoke(app, ["run", config, "--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert "Metrics (0)" in Text.from_ansi(result.stdout).plain
+    assert "No metrics are selected" not in Text.from_ansi(result.stderr).plain
+    assert not Path("reports").exists()
+
+
+def test_empty_metrics_variant_run_warns_once(runner, config):
+    path = Path(config)
+    data = json.loads(path.read_text())
+    data["metrics"] = {"generation": []}
+    data["variants"] = [
+        {"name": "first", "llm": {"model": "mock"}},
+        {"name": "second", "llm": {"model": "mock"}},
+    ]
+    path.write_text(json.dumps(data))
+
+    result = runner.invoke(app, ["--json", "run", config])
+    assert result.exit_code == 0, result.output
+    assert result.stderr.count("No metrics are selected") == 1
+    payload = json.loads(result.stdout)
+    assert len(payload["ranking"]) == 2
+    for entry in payload["ranking"]:
+        saved = json.loads(Path(entry["report_path"]).read_text())
+        assert saved["summary"]["successful_evaluations"] == 2
+        assert saved["summary"]["metrics_summary"] == {}

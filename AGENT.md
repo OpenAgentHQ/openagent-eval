@@ -31,12 +31,13 @@
 | `cli/` | Parse commands, delegate to core, display output |
 | `core/` | Orchestration: engine, pipeline, executor, registry |
 | `metrics/` | BaseMetric ABC + retrieval/generation/NLI/cost/latency |
-| `providers/` | LLMProvider + Retriever ABCs + 6 LLMs, 11 retrievers, 2 embedders |
+| `providers/` | LLMProvider + Retriever ABCs + 6 LLMs, 13 retrievers, 2 embedders |
 | `datasets/` | BaseDatasetLoader ABC + JSON, JSONL, CSV, HuggingFace, PDF |
 | `reports/` | ReportGenerator ABC + terminal, markdown, HTML, JSON |
 | `corpus/` | Pre-RAG health audit (contradiction, staleness, duplicates, coverage) |
 | `diagnosis/` | Blame attribution (retrieval vs generation vs chunking) |
 | `synthesis/` | Synthetic test data generation from knowledge base |
+| `mcp/` | Local MCP server: tools, limits, one process per evaluation |
 | `plugins/` | Entry-point discovery + dynamic loading |
 | `benchmarks/` | Opt-in community benchmark payloads (allowlist, preview, submission form) |
 | `exceptions/` | `OpenAgentEvalError` hierarchy |
@@ -47,6 +48,7 @@
 
 - `cli/` → everything; nothing → `cli/`
 - `core/` → `datasets/`, `metrics/`, `providers/`, `reports/`
+- `mcp/` → `config/`, `core/`, `datasets/`, `diagnosis/`, `reports/`; only `cli/` → `mcp/`
 - `metrics/`, `providers/`, `reports/` → `utils/`, `types/` only
 - `exceptions/`, `types/` → nothing (leaf modules)
 - **No circular dependencies**
@@ -55,7 +57,7 @@
 
 ## Coding Standards
 
-- Python 3.10+, type hints on all public functions
+- Python 3.11+, type hints on all public functions
 - Pydantic v2 for all data models
 - `snake_case` functions, `PascalCase` classes, `UPPER_SNAKE_CASE` constants
 - Functions under 50 lines, single responsibility per module
