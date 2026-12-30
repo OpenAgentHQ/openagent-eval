@@ -295,20 +295,24 @@ def audit_command(
                 raise typer.Exit(code=2)
 
     # Create auditor
-    auditor = CorpusAuditor(
-        llm_provider=(
-            _build_audit_llm(corpus_cfg, llm_provider, llm_model)
-            if check_list is None or "contradiction" in check_list
-            else None
-        ),
-        embedding_model=(
-            corpus_cfg.embedding_model if corpus_cfg else _DEFAULT_EMBEDDING_MODEL
-        ),
-        checks=check_list,
-        staleness_days=staleness_days,
-        similarity_threshold=similarity_threshold,
-        max_documents=max_documents,
-    )
+    try:
+        auditor = CorpusAuditor(
+            llm_provider=(
+                _build_audit_llm(corpus_cfg, llm_provider, llm_model)
+                if check_list is None or "contradiction" in check_list
+                else None
+            ),
+            embedding_model=(
+                corpus_cfg.embedding_model if corpus_cfg else _DEFAULT_EMBEDDING_MODEL
+            ),
+            checks=check_list,
+            staleness_days=staleness_days,
+            similarity_threshold=similarity_threshold,
+            max_documents=max_documents,
+        )
+    except CorpusValidationError as e:
+        err_console.print(f"[red]Error:[/red] {_display_text(e.message, err_console)}")
+        raise typer.Exit(code=2) from e
 
     # Run audit with progress
     start_time = time.time()

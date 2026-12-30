@@ -485,3 +485,13 @@ def test_audit_rejects_out_of_range_options(tmp_path, option, value):
 
     assert result.exit_code == 2
     assert option in strip_ansi(result.output)
+
+
+def test_audit_rejects_nan_similarity_threshold(tmp_path):
+    """NaN passes Typer's range check, so the auditor's own error must exit 2."""
+    result = runner.invoke(
+        app, ["audit", str(tmp_path), "--similarity-threshold", "nan"]
+    )
+
+    assert result.exit_code == 2
+    assert "similarity_threshold" in strip_ansi(result.output)
