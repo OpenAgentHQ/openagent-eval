@@ -8,6 +8,7 @@
 - To run without API keys or network calls, set both `llm.provider` and `retriever.provider` to `mock`.
 - Since 2.0.0, naming any group under `metrics` turns off the groups you leave out.
 - Metric scores range from 0 to 1. Higher is better for every built-in metric except `hallucination`.
+- `oaeval run` exits 0 even when retrieval failed on every item. Before reporting a score, check `retrieval_failures`, `metric_errors`, `failed_evaluations` and `skipped_metrics` in the report's `summary`. `oaeval test` exits 1 on the first three, but not on skipped metrics.
 - It works with any RAG pipeline and does not depend on LangChain.
 
 The links below open each page's Markdown source. The website is https://openagenthq.github.io/openagent-eval/.
@@ -31,6 +32,7 @@ The links below open each page's Markdown source. The website is https://openage
 ## Guides
 
 - [CI/CD integration](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/13_cicd_integration.md): Threshold gates with `oaeval test`, the pytest plugin and GitHub Actions
+- [Coding agent plugin](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/coding-agents.md): Skills that teach a coding agent to set up, run and explain evaluations
 - [MCP server](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/mcp.md): Let a coding assistant run evaluations and explain failures with `oaeval mcp`
 - [Plugin development](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/plugin-development.md): Write and register a custom plugin
 - [Architecture](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/architecture.md): Design and component responsibilities

@@ -195,6 +195,7 @@ nav:
       - Configuration Reference: config-reference.md
       - Report Output Formats: reports-output-formats.md
       - Environment Variables: environment-variables.md
+      - Coding Agent Plugin: coding-agents.md
       - MCP Server: mcp.md
       - Plugin Development: plugin-development.md
       - Community Benchmarks: benchmarks.md
