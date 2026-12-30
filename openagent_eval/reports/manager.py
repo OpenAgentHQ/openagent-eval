@@ -127,13 +127,15 @@ class ReportManager:
 
         Returns:
             A list of dicts with ``report_id`` and ``created_at`` keys,
-            ordered by creation time (newest first).
+            newest first. Files without a valid ``created_at``, such as
+            exports, come last.
         """
         output_dir = self._ensure_dir(output_dir)
-        reports: list[dict[str, str]] = []
+        entries: list[tuple[tuple[bool, datetime, str], dict[str, str]]] = []
 
         for path, data in self._stored_reports(output_dir, unorderable=unorderable):
-            created_at = data.get("created_at")
+            # Deleting by position still needs the report's own created_at.
+            created_at = data.get("created_at") if require_dated else _report_time(data)
             if require_dated:
                 payload_id = data.get("report_id")
                 if not isinstance(payload_id, str) or not payload_id.strip():
@@ -144,16 +146,15 @@ class ReportManager:
                     if unorderable is not None:
                         unorderable.append(path)
                     continue
-            reports.append(
-                {
-                    # load_report opens reports by file name, so list that.
-                    "report_id": path.stem,
-                    "created_at": created_at if isinstance(created_at, str) else "",
-                }
-            )
+            report = {
+                # load_report opens reports by file name, so list that.
+                "report_id": path.stem,
+                "created_at": created_at if isinstance(created_at, str) else "",
+            }
+            entries.append((_report_sort_key(path, data), report))
 
-        reports.sort(key=lambda r: created_sort_key(r["created_at"]), reverse=True)
-        return reports
+        entries.sort(key=lambda entry: entry[0], reverse=True)
+        return [report for _, report in entries]
 
     def metric_history(self, metric: str, output_dir: Path) -> list[MetricHistoryPoint]:
         """Read a metric from saved summaries in chronological order."""
@@ -167,10 +168,7 @@ class ReportManager:
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 continue
 
-            timestamp = data.get("created_at")
-            if timestamp is None and isinstance(data.get("metadata"), dict):
-                # The JSON report generator stores the timestamp in metadata.
-                timestamp = data["metadata"].get("timestamp")
+            timestamp = _report_time(data)
             if not isinstance(timestamp, str):
                 continue
             try:
@@ -233,7 +231,7 @@ class ReportManager:
         # current newest report in memory, not the whole history.
         newest = max(
             self._stored_reports(output_dir),
-            key=lambda entry: created_sort_key(entry[1].get("created_at")),
+            key=lambda entry: _report_sort_key(*entry),
             default=None,
         )
         if newest is None:
@@ -310,6 +308,15 @@ class ReportManager:
         )
 
 
+def _report_time(data: dict[str, Any]) -> object:
+    """When a report was made, or None if it doesn't say."""
+    created_at = data.get("created_at")
+    if created_at is None and isinstance(data.get("metadata"), dict):
+        # The JSON report generator stores the timestamp in metadata.
+        return data["metadata"].get("timestamp")
+    return created_at
+
+
 def parse_report_created_at(created_at: object) -> datetime | None:
     """Read a report's creation time in UTC, or return None if invalid.
 
@@ -331,3 +338,13 @@ def parse_report_created_at(created_at: object) -> datetime | None:
 def created_sort_key(created_at: object) -> datetime:
     """Order reports by creation time, treating invalid timestamps as oldest."""
     return parse_report_created_at(created_at) or datetime.min.replace(tzinfo=UTC)
+
+
+def _report_sort_key(path: Path, data: dict[str, Any]) -> tuple[bool, datetime, str]:
+    """Order by having a creation time, then by time, then by report ID.
+
+    Exports have no ``created_at`` and can't be deleted by position. Ranking
+    them below dated reports keeps an export from becoming ``latest``.
+    """
+    has_created_at = parse_report_created_at(data.get("created_at")) is not None
+    return has_created_at, created_sort_key(_report_time(data)), path.stem

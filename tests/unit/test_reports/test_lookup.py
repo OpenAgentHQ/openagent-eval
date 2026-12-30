@@ -57,3 +57,53 @@ def test_position_uses_inspected_listing_without_reading_again(
     assert resolve_saved_id("latest^", tmp_path, manager, reports=reports) == "old"
     with pytest.raises(ReportNotFoundError, match="No reports found"):
         resolve_saved_id("latest", tmp_path, manager, reports=[])
+
+
+def save_export(folder: Path, name: str, month: int) -> None:
+    """Write a report that keeps its time where the export format does."""
+    data = {"metadata": {"timestamp": f"2025-{month:02}-01T00:00:00+00:00"}}
+    (folder / f"{name}.json").write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_uses_metadata_timestamp_without_created_at(tmp_path: Path) -> None:
+    save_export(tmp_path, "january", 1)
+    save_export(tmp_path, "june", 6)
+    save_export(tmp_path, "march", 3)
+    manager = ReportManager()
+
+    listed = [r["report_id"] for r in manager.list_reports(tmp_path)]
+
+    assert listed == ["june", "march", "january"]
+    assert resolve_saved_id("latest^", tmp_path, manager) == "march"
+    assert manager.get_latest_report(tmp_path)["metadata"]["timestamp"].startswith(
+        "2025-06"
+    )
+
+
+def test_saved_reports_rank_ahead_of_newer_exports(tmp_path: Path) -> None:
+    """`latest` must open the report that `oaeval delete latest` removes."""
+    for name, day in (("run-A", 1), ("run-B", 2)):
+        data = {"report_id": name, "created_at": f"2024-12-{day:02}T00:00:00+00:00"}
+        (tmp_path / f"{name}.json").write_text(json.dumps(data), encoding="utf-8")
+    save_export(tmp_path, "rag_eval_report", 6)
+    manager = ReportManager()
+
+    listed = [r["report_id"] for r in manager.list_reports(tmp_path)]
+    deletable = manager.list_reports(tmp_path, require_dated=True)
+
+    assert listed == ["run-B", "run-A", "rag_eval_report"]
+    assert [r["report_id"] for r in deletable] == ["run-B", "run-A"]
+    assert resolve_saved_id("latest", tmp_path, manager) == "run-B"
+    assert resolve_saved_id("latest^", tmp_path, manager) == "run-A"
+    assert manager.get_latest_report(tmp_path)["report_id"] == "run-B"
+
+
+def test_report_id_breaks_ties_between_equal_times(tmp_path: Path) -> None:
+    for name in ("m", "z", "a"):
+        save(tmp_path, name, 1)
+    manager = ReportManager()
+
+    listed = [r["report_id"] for r in manager.list_reports(tmp_path)]
+
+    assert listed == ["z", "m", "a"]
+    assert resolve_saved_id("latest", tmp_path, manager) == "z"

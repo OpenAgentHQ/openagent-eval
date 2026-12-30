@@ -67,3 +67,14 @@ def test_dates_sort_by_the_moment_like_the_report_manager(tmp_path: Path) -> Non
     assert _ids(tmp_path, "--reverse", sort="date") == ids[::-1]
     # --limit is applied after sorting, so an unreadable date can't push out a new report
     assert _ids(tmp_path, "--limit", "2", sort="date") == ids[:2]
+
+
+def test_dates_list_exports_after_saved_reports(tmp_path: Path) -> None:
+    """The first report listed must be the one that ``latest`` opens."""
+    saved = {"report_id": "saved", "created_at": "2026-03-01T00:00:00+00:00"}
+    export = {"metadata": {"timestamp": "2026-03-02T00:00:00+00:00"}}
+    for name, report in (("saved", saved), ("export", export)):
+        (tmp_path / f"{name}.json").write_text(json.dumps(report), encoding="utf-8")
+
+    assert _ids(tmp_path, sort="date") == ["saved", "export"]
+    assert _ids(tmp_path, "--reverse", sort="date") == ["export", "saved"]
