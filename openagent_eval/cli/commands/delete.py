@@ -24,7 +24,9 @@ console = Console()
 
 def delete_command(
     report_id: str = typer.Argument(
-        help="Report ID, 'latest' for the newest report, 'latest^' for the previous report, or 'all'.",
+        help="Report ID, 'latest' for the newest report, 'latest^' for the previous "
+        "report, or 'all'. In Windows cmd.exe, type \"latest^\" with double quotes: "
+        "without them it means 'latest'.",
     ),
     output_dir: str | None = typer.Option(
         None,
