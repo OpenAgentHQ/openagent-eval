@@ -111,13 +111,13 @@ class BM25Retriever(Retriever):
     async def retrieve(
         self,
         query: str,
-        k: int = 5,
+        k: int | None = None,
         *,
         ground_truth_contexts: list[str] | None = None,
     ) -> list[Document]:
         """Retrieve the ``k`` highest BM25-scoring documents."""
+        k = self._k if k is None else k
         self.validate_inputs(query=query, k=k)
-        k = k or self._k
         await self._ensure_index()
 
         if self._bm25 is None or not self._docs:
