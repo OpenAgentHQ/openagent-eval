@@ -750,6 +750,7 @@ class Pipeline:
                         contexts=contexts,
                         retrieved_contexts=contexts,
                         ground_truth_contexts=item.get("ground_truth_contexts") or [],
+                        k=self._k,
                         latency_ms=latency_ms,
                         prompt_tokens=prompt_tokens,
                         completion_tokens=completion_tokens,
