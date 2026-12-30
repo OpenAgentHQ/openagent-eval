@@ -22,6 +22,7 @@ from openagent_eval.exceptions import OpenAgentEvalError
 from openagent_eval.exceptions.mcp import MCPRequestError, RunRefusedError
 from openagent_eval.mcp import results
 from openagent_eval.mcp._fastmcp import FastMCP, ToolError
+from openagent_eval.mcp.errors import describe_error
 from openagent_eval.mcp.limits import (
     folder_problem,
     load_run_config,
@@ -222,8 +223,7 @@ class EvalTools:
             try:
                 items = len(load_dataset(config.dataset))
             except (OpenAgentEvalError, OSError) as e:
-                message = e.message if isinstance(e, OpenAgentEvalError) else str(e)
-                problems.append(f"Dataset can't be loaded: {message}")
+                problems.append(f"Dataset can't be loaded: {describe_error(e)}")
         problems += refusals(config, items, self._settings)
         problems += find_problems(config)
         if folder_error := self._folder_problem():

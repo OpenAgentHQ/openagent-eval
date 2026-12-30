@@ -21,8 +21,8 @@ from pathlib import Path
 from typing import Any
 
 from openagent_eval.config.validator import uses_retriever
-from openagent_eval.exceptions import OpenAgentEvalError
 from openagent_eval.exceptions.mcp import RunRefusedError
+from openagent_eval.mcp.errors import describe_error
 from openagent_eval.mcp.limits import load_run_config, refusals, resolve_config_path
 from openagent_eval.mcp.models import RunRequest
 from openagent_eval.mcp.processes import end_this_tree, tie_children_to_this_process
@@ -148,8 +148,8 @@ def main(run_dir: Path) -> int:
         asyncio.run(_evaluate(request, run_dir))
     except Exception as e:
         traceback.print_exc()
-        message = e.message if isinstance(e, OpenAgentEvalError) else str(e)
-        _write_event(run_dir, state="failed", error=f"{type(e).__name__}: {message}")
+        error = f"{type(e).__name__}: {describe_error(e)}"
+        _write_event(run_dir, state="failed", error=error)
         return 1
     _write_event(run_dir, state="finished")
     return 0
