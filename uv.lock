@@ -1027,6 +1027,18 @@ wheels = [
 ]
 
 [[package]]
+name = "deprecation"
+version = "2.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "packaging" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/5a/d3/8ae2869247df154b64c1884d7346d412fed0c49df84db635aab2d1c40e62/deprecation-2.1.0.tar.gz", hash = "sha256:72b3bde64e5d778694b0cf68178aed03d15e15477116add3fb773e581f9518ff", size = 173788, upload-time = "2020-04-20T14:23:38.738Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/02/c3/253a89ee03fc9b9682f1541728eb66db7db22148cd94f89ab22528cd1e1b/deprecation-2.1.0-py2.py3-none-any.whl", hash = "sha256:a10811591210e1fb0e768a8c25517cabeabcba6f0bf96564f8ff45189f90b14a", size = 11178, upload-time = "2020-04-20T14:23:36.581Z" },
+]
+
+[[package]]
 name = "dill"
 version = "0.4.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1951,6 +1963,56 @@ wheels = [
 ]
 
 [[package]]
+name = "lance-namespace"
+version = "0.13.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "lance-namespace-urllib3-client" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c0/e7/d5d46594678ee479c0eda830c47b2f5c46133bd100e84e9aa6e01306eca7/lance_namespace-0.13.0.tar.gz", hash = "sha256:24554a0997bdb39595c6e4cb3ac6722069f6cd3bd1a74e7acbba7bfaf774a40d", size = 11636, upload-time = "2026-09-14T02:47:03.871Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e7/47/cfa33cca1ba7c749fd2918cfc5c8ded788f378cc6424d23e4fead5a14125/lance_namespace-0.13.0-py3-none-any.whl", hash = "sha256:438c7b17aef421c21c138196e715f2510d62f07e865372047f87c1e75e618c7a", size = 13507, upload-time = "2026-09-14T02:47:01.765Z" },
+]
+
+[[package]]
+name = "lance-namespace-urllib3-client"
+version = "0.13.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "python-dateutil" },
+    { name = "typing-extensions" },
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/69/25/9aaa4a5e8999693fb0f227c2c0c4b97bd8f0539066408cdff0b89d41b2d5/lance_namespace_urllib3_client-0.13.0.tar.gz", hash = "sha256:1e8a79c6e4e6277033597fd76aa0e2f33d909ca1436c935936e9e569221f43ef", size = 238348, upload-time = "2026-09-14T02:47:04.521Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/60/4c/7b8f0712a7fe1b8655b711342bc4989696635a79e7027ee56ba3cae23e99/lance_namespace_urllib3_client-0.13.0-py3-none-any.whl", hash = "sha256:fb361eb4f6c7f2d1f9e92809609657b73e38241393e9c4516e12d6b6ee643a0a", size = 406848, upload-time = "2026-09-14T02:47:02.715Z" },
+]
+
+[[package]]
+name = "lancedb"
+version = "0.42.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "deprecation" },
+    { name = "lance-namespace" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "overrides", marker = "python_full_version < '3.12'" },
+    { name = "packaging" },
+    { name = "pyarrow" },
+    { name = "pydantic" },
+    { name = "tqdm" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e0/af/562ff74f88aed9b4b825310be5d51d35aaa42955a42a87577fa2a72f9c43/lancedb-0.42.1.tar.gz", hash = "sha256:7526ca03f54a612a7f46207c82e9e23dcf7c9b6030cd77157c4f81208140dc7b", size = 2738407, upload-time = "2026-11-30T22:31:39.157Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b8/b8/313d16d860d91ad0cc2e2498e163c45bdb4f15ebc7388829f9021e660ec8/lancedb-0.42.1-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:b91331fc9ee97e9528a1f0b165c9a5486e7e5163aaf159c18413afb4e6cb7b2a", size = 80658423, upload-time = "2026-11-30T22:31:19.968Z" },
+    { url = "https://files.pythonhosted.org/packages/d4/9f/60d61507cca0995add7f781587b700fe5bcbfd3f533533a40af008372d89/lancedb-0.42.1-cp311-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:bc259c083e3a81b37cfee0aca542acfaac2db0ae64f6d5b8ecbda3e6c4931305", size = 85100386, upload-time = "2026-11-30T22:31:24.814Z" },
+    { url = "https://files.pythonhosted.org/packages/50/f2/3a85bd140382c946fd37843f5890cd3b7f5db4d2ea49a5bf5fc81e1e01ea/lancedb-0.42.1-cp311-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:1657a7c0e65983a5c81a94a9354c2d10387264dd2815b1fd2c7872a2bcc38d1f", size = 89861726, upload-time = "2026-11-30T22:31:28.894Z" },
+    { url = "https://files.pythonhosted.org/packages/47/2e/fb2e3ed285380547756dd061dd3cc4b247886bdcecef731d98ad8129e7be/lancedb-0.42.1-cp311-abi3-win_amd64.whl", hash = "sha256:f6ca49dc640e1b7077daf6efecdfa5e2292eabee01ae4e721bb385414b6a418d", size = 100081105, upload-time = "2026-11-30T22:31:32.574Z" },
+]
+
+[[package]]
 name = "librt"
 version = "0.13.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2838,7 +2900,7 @@ wheels = [
 
 [[package]]
 name = "openagent-eval"
-version = "1.1.1"
+version = "2.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
@@ -2862,6 +2924,7 @@ all = [
     { name = "fastmcp" },
     { name = "google-genai" },
     { name = "groq" },
+    { name = "lancedb" },
     { name = "mypy" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -2920,6 +2983,9 @@ evaluation = [
 ]
 faiss = [
     { name = "faiss-cpu" },
+]
+lancedb = [
+    { name = "lancedb" },
 ]
 mcp = [
     { name = "fastmcp" },
@@ -2983,10 +3049,11 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.27.0" },
     { name = "jinja2", specifier = ">=3.1.0" },
     { name = "jsonschema", specifier = ">=4.26.0" },
+    { name = "lancedb", marker = "extra == 'lancedb'", specifier = ">=0.29.0" },
     { name = "loguru", specifier = ">=0.7.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10.0" },
     { name = "numpy", marker = "extra == 'corpus'", specifier = ">=1.24.0" },
-    { name = "openagent-eval", extras = ["dev", "evaluation", "corpus", "nli", "datasets", "pdf", "providers", "qdrant", "pinecone", "weaviate", "faiss", "pgvector", "elasticsearch", "bm25", "redis", "mcp"], marker = "extra == 'all'" },
+    { name = "openagent-eval", extras = ["dev", "evaluation", "corpus", "nli", "datasets", "pdf", "providers", "qdrant", "pinecone", "weaviate", "faiss", "pgvector", "elasticsearch", "bm25", "lancedb", "redis", "mcp"], marker = "extra == 'all'" },
     { name = "openai", marker = "extra == 'dev'", specifier = ">=1.0.0" },
     { name = "openai", marker = "extra == 'providers'", specifier = ">=1.0.0" },
     { name = "pgvector", marker = "extra == 'pgvector'", specifier = ">=0.2.0" },
@@ -3018,7 +3085,7 @@ requires-dist = [
     { name = "typer", specifier = ">=0.19.2" },
     { name = "weaviate-client", marker = "extra == 'weaviate'", specifier = ">=4.5.0" },
 ]
-provides-extras = ["dev", "evaluation", "corpus", "nli", "datasets", "pdf", "providers", "qdrant", "pinecone", "weaviate", "faiss", "pgvector", "elasticsearch", "bm25", "redis", "mcp", "all"]
+provides-extras = ["dev", "evaluation", "corpus", "nli", "datasets", "pdf", "providers", "qdrant", "pinecone", "weaviate", "faiss", "pgvector", "elasticsearch", "bm25", "lancedb", "redis", "mcp", "all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -3075,6 +3142,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/ce/34/4c10355ecd42186c1b6585ec1bb8515e7ea2b62aa271664feb60f723e9e1/opentelemetry_api-1.46.2.tar.gz", hash = "sha256:8d740299afccbd592fce4e3b37cb48f5f4719ed1ace5415b6e5db9654725ad16", size = 86882, upload-time = "2026-12-17T10:11:16.518Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/df/7a/5fb1f2575720f2eede57a24fa0b30a44b12e38d3ca1ca1268a4df2b6475b/opentelemetry_api-1.46.2-py3-none-any.whl", hash = "sha256:fabde235081afc2c5a5203d5df75e15297720295c423a6258ac729b60d6ac15e", size = 66146, upload-time = "2026-12-17T10:10:55.957Z" },
+]
+
+[[package]]
+name = "overrides"
+version = "7.7.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/36/86/b585f53236dec60aba864e050778b25045f857e17f6e5ea0ae95fe80edd2/overrides-7.7.0.tar.gz", hash = "sha256:55158fa3d93b98cc75299b1e67078ad9003ca27945c76162c1c0766d6f91820a", size = 22812, upload-time = "2024-01-27T21:01:33.423Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2c/ab/fc8290c6a4c722e5514d80f62b2dc4c4df1a68a41d1364e625c35990fcf3/overrides-7.7.0-py3-none-any.whl", hash = "sha256:c7ed9d062f78b8e4c1a7b70bd8796b35ead4d9f510227ef9c5dc7626c60d7e49", size = 17832, upload-time = "2024-01-27T21:01:31.393Z" },
 ]
 
 [[package]]

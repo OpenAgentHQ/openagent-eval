@@ -76,6 +76,10 @@ plugins:
   - tags:
       enabled: true
 
+# Copies llms.txt from the repository root to the site root
+hooks:
+  - scripts/mkdocs_hooks.py
+
 # -----------------------------------------------------------------------------
 # Markdown extensions
 # -----------------------------------------------------------------------------
@@ -122,7 +126,7 @@ markdown_extensions:
 # Extra assets / metadata
 # -----------------------------------------------------------------------------
 extra:
-  version: 1.1.1
+  version: 2.0.0
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/OpenAgentHQ/openagent-eval
@@ -146,10 +150,13 @@ extra_javascript:
 # -----------------------------------------------------------------------------
 nav:
   - Home: index.md
-  - Getting Started:
+  - Quickstart:
+      - quickstart.md
       - Installation: installation.md
-      - Quickstart: quickstart.md
       - Testing Offline: testing-offline.md
+  - CLI: cli.md
+  - SDK: api.md
+  - Metrics: metrics.md
   - Providers:
       - providers/index.md
       - LLM:
@@ -172,6 +179,7 @@ nav:
           - FAISS: providers/retrievers/faiss.md
           - PGVector: providers/retrievers/pgvector.md
           - Elasticsearch: providers/retrievers/elasticsearch.md
+          - LanceDB: providers/retrievers/lancedb.md
           - BM25: providers/retrievers/bm25.md
           - Memory: providers/retrievers/memory.md
           - HTTP: providers/retrievers/http.md
@@ -180,23 +188,24 @@ nav:
           - providers/embedders/index.md
           - Sentence Transformers: providers/embedders/sentence_transformers.md
           - Mock: providers/embedders/mock.md
+  - CI/CD: 13_cicd_integration.md
   - Guide:
       - Architecture: architecture.md
-      - CLI Reference: cli.md
-      - MCP Server: mcp.md
       - Configuration Reference: config-reference.md
-      - Plugin Development: plugin-development.md
-      - Environment Variables: environment-variables.md
-      - API Reference: api.md
       - Report Output Formats: reports-output-formats.md
+      - Environment Variables: environment-variables.md
+      - MCP Server: mcp.md
+      - Plugin Development: plugin-development.md
       - Community Benchmarks: benchmarks.md
   - Examples:
       - examples/index.md
       - Colab Quickstart: examples/colab.md
       - RAG Evaluation: examples/rag.md
       - Corpus Health Auditor: examples/corpus.md
+      - LanceDB Retriever: examples/lancedb.md
   - Community:
       - Contributing: contributing.md
+      - Contributors & Maintainers: contributors.md
       - Roadmap: roadmap.md
       - FAQ: faq.md
       - RFCs:

@@ -208,11 +208,12 @@ class StalenessDetector(BaseCorpusAnalyzer):
                 if parsed:
                     return parsed
 
-            if isinstance(value, (int, float)):
+            # bool is a subclass of int, but True/False are not timestamps
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
                 # Assume Unix timestamp
                 try:
                     return datetime.fromtimestamp(value, tz=UTC)
-                except (OSError, ValueError):
+                except (OverflowError, OSError, ValueError):
                     continue
 
         return None

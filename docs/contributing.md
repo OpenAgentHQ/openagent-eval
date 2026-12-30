@@ -101,5 +101,6 @@ a pull request.
 
 ## Next steps
 
+- Meet the [contributors and maintainers](contributors.md).
 - See what's planned in the [Roadmap](roadmap.md).
 - Check the [FAQ](faq.md) for common questions.

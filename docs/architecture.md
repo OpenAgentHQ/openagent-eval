@@ -60,7 +60,7 @@ Format is auto-detected from the file extension, or set explicitly via `dataset.
 Adapters behind stable base classes (`LLMProvider`, `Retriever`, `Embedder`), constructed by a factory:
 
 - **LLM** — OpenAI, Google Gemini, Anthropic, Groq, OpenRouter, Ollama, Mock
-- **Retrievers** — Chroma, Memory, BM25, FAISS, Qdrant, Pinecone, Weaviate, Elasticsearch, PGVector, HTTP, Mock
+- **Retrievers** — Chroma, Memory, BM25, FAISS, Qdrant, Pinecone, Weaviate, Elasticsearch, PGVector, LanceDB, HTTP, Mock
 - **Embedders** — Sentence-Transformers, Mock
 
 ### Metrics (`openagent_eval.metrics`)

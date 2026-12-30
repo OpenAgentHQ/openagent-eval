@@ -87,6 +87,53 @@ class TestStalenessDetector:
         assert report.issues[0].metadata["last_updated"].endswith("+00:00")
 
     @pytest.mark.asyncio
+    async def test_out_of_range_numeric_timestamp_is_ignored(self, detector):
+        """Test that an out-of-range numeric timestamp does not abort the audit."""
+        bad_doc = CorpusDocument(
+            doc_id="bad.txt",
+            content="x",
+            metadata={"updated_at": 1e20},
+        )
+        stale = CorpusDocument(
+            doc_id="stale.txt",
+            content="Old content.",
+            metadata={"last_modified": datetime(2020, 1, 15)},
+        )
+
+        report = await detector.analyze([bad_doc, stale])
+
+        assert len(report.issues) == 1
+        assert report.issues[0].document_ids == ["stale.txt"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("value", [True, False])
+    async def test_boolean_timestamp_is_ignored(self, detector, value):
+        """Test that a boolean metadata timestamp is not read as a Unix timestamp."""
+        doc = CorpusDocument(
+            doc_id="b.txt",
+            content="hi",
+            metadata={"updated_at": value},
+        )
+
+        report = await detector.analyze([doc])
+
+        assert report.issues == []
+
+    @pytest.mark.asyncio
+    async def test_numeric_timestamp_is_still_used(self, detector):
+        """Test that a valid numeric Unix timestamp still marks an old document stale."""
+        doc = CorpusDocument(
+            doc_id="old.txt",
+            content="x",
+            metadata={"updated_at": 1579046400},  # 2020-01-15
+        )
+
+        report = await detector.analyze([doc])
+
+        assert len(report.issues) == 1
+        assert report.issues[0].document_ids == ["old.txt"]
+
+    @pytest.mark.asyncio
     async def test_health_score_decreases_with_staleness(
         self, detector, recent_doc, stale_doc
     ):

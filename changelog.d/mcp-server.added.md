@@ -1,1 +1,0 @@
-`oaeval mcp` starts a local MCP server, so AI assistants can run evaluations, find out why items failed and compare runs. Install it with `openagent-eval[mcp]`. Runs are limited to 50 items by default, unless everything they call is local, and agent evaluations need `--allow-agent-code`. (@himanshu231204)
