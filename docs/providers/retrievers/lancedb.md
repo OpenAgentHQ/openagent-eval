@@ -171,9 +171,6 @@ row, which gives correct results but is slower on a large table.
   columns that the message lists.
 - **`LanceDB search failed`** with a dimension mismatch — the embedder isn't the
   model that embedded the documents.
-- **The run crashes on an Apple Silicon Mac** — the `sentence_transformers`
-  embedder can crash when questions run in parallel. Add `parallel: false` at the
-  top level of `config.yaml` to run them one at a time.
 - **`ImportError: lancedb`** — run `pip install "openagent-eval[lancedb]"`.
 
 ## Related
