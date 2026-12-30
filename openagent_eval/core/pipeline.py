@@ -26,6 +26,7 @@ from openagent_eval.core.cache import ResponseCache, build_response_cache
 from openagent_eval.core.executor import TokenBucketRateLimiter
 from openagent_eval.exceptions import CacheError, MetricExecutionError
 from openagent_eval.metrics.nli.judge import nli_item_cache
+from openagent_eval.metrics.retrieval import NDCG, PrecisionAtK, RecallAtK
 from openagent_eval.providers.models import TokenUsage
 from openagent_eval.providers.pricing import get_model_pricing
 from openagent_eval.utils.metric_direction import worst_score
@@ -743,6 +744,13 @@ class Pipeline:
                         metric_name=name,
                     )
                 try:
+                    # A retriever can return fewer than requested. Keep the
+                    # original cutoff only for metrics that score the top k.
+                    cutoff = {}
+                    if self._retriever is not None and isinstance(
+                        metric, (PrecisionAtK, RecallAtK, NDCG)
+                    ):
+                        cutoff["k"] = self._k
                     result = metric.evaluate(
                         question=item.get("question", ""),
                         answer=answer,
@@ -758,6 +766,7 @@ class Pipeline:
                         metadata=item.get("metadata", {}),
                         cached=cached,
                         **traces,
+                        **cutoff,
                     )
                     if result.metadata.get("skipped") is True:
                         skipped[name] = result.reason or "not scored"

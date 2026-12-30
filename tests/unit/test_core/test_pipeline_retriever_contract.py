@@ -128,3 +128,60 @@ async def test_pipeline_keeps_legacy_retriever_working() -> None:
     )
 
     assert result.results[0].contexts == ["legacy doc for What is RAG?"]
+
+
+@pytest.mark.parametrize("k", [1, 5])
+async def test_short_result_keeps_requested_cutoff(k: int) -> None:
+    from openagent_eval.metrics.retrieval import (
+        NDCG,
+        ContextPrecision,
+        PrecisionAtK,
+        RecallAtK,
+    )
+    from openagent_eval.providers.llm.mock import MockLLMProvider
+
+    config = Config(
+        dataset=DatasetConfig(path="unused.json"),
+        llm=LLMConfig(provider="mock", model="mock-model"),
+        retriever=RetrieverConfig(provider="test", settings={"k": k}),
+        cache=False,
+        parallel=False,
+    )
+    metrics = [PrecisionAtK(), RecallAtK(), NDCG(), ContextPrecision()]
+    pipeline = Pipeline(
+        config,
+        retriever=_NonMockRetriever(),
+        llm=MockLLMProvider(),
+        metrics=[(m.name, m) for m in metrics],
+    )
+    item = {
+        "question": "What is RAG?",
+        "ground_truth_contexts": ["retrieved context", "missing context"],
+    }
+
+    result = await pipeline.execute([item])
+
+    assert result.results[0].contexts == ["retrieved context"]
+    scores = result.results[0].metrics
+    assert scores["precision_at_k"] == 1 / k
+    assert scores["recall_at_k"] == 0.5
+    assert scores["ndcg"] == pytest.approx(1.0 if k == 1 else 0.6131471927654584)
+    assert scores["context_precision"] == 1.0
+
+
+async def test_dataset_context_without_retriever_has_no_requested_cutoff() -> None:
+    from openagent_eval.metrics.retrieval import PrecisionAtK
+    from openagent_eval.providers.llm.mock import MockLLMProvider
+
+    config = Config(
+        dataset=DatasetConfig(path="unused.json"),
+        llm=LLMConfig(provider="mock", model="mock-model"),
+        cache=False,
+        parallel=False,
+    )
+    pipeline = Pipeline(
+        config, llm=MockLLMProvider(), metrics=[("precision_at_k", PrecisionAtK())]
+    )
+    item = {"question": "Q?", "context": "source", "ground_truth_contexts": ["source"]}
+    result = await pipeline.execute([item])
+    assert result.results[0].metrics["precision_at_k"] == 1.0
