@@ -105,6 +105,16 @@ class TestF1Score:
         result = self.metric.evaluate(answer="", ground_truth="")
         assert result.score == 1.0
 
+    @pytest.mark.parametrize(
+        "kwargs", [{"ground_truth": None}, {}], ids=["none", "omitted"]
+    )
+    def test_empty_answer_without_reference(self, kwargs):
+        """A missing reference cannot match an empty answer."""
+        result = self.metric.evaluate(answer="", **kwargs)
+        assert result.score == 0.0
+        assert result.reason == "No ground truth provided"
+        assert result.metadata == {"precision": 0.0, "recall": 0.0}
+
     # --- L19 regression: F1 uses Counter (multiset) not set ---
     def test_repeated_words_counted(self):
         """L19: Repeated words are counted, not deduplicated."""
@@ -443,6 +453,33 @@ class TestSchemaConformance:
         assert result.score == 0.0
         assert result.metadata["valid"] is False
         assert result.metadata["json_parseable"] is False
+
+    @pytest.mark.parametrize("token", ["NaN", "Infinity", "-Infinity"])
+    def test_non_json_constants_are_invalid(self, token):
+        result = self.metric.evaluate(
+            answer=f'{{"readings": [0, {token}]}}',
+            metadata={
+                "json_schema": {
+                    "type": "object",
+                    "properties": {
+                        "readings": {"type": "array", "items": {"type": "number"}}
+                    },
+                }
+            },
+        )
+
+        assert result.score == 0.0
+        assert result.reason == "Answer is not valid JSON"
+        assert result.metadata == {"valid": False, "json_parseable": False}
+
+    def test_quoted_constants_are_valid_strings(self):
+        result = self.metric.evaluate(
+            answer='["NaN", "Infinity", "-Infinity"]',
+            metadata={"json_schema": {"type": "array", "items": {"type": "string"}}},
+        )
+
+        assert result.score == 1.0
+        assert result.metadata == {"valid": True, "json_parseable": True}
 
     def test_partial_schema_violation(self):
         """Valid JSON with one invalid field receives a partial score."""

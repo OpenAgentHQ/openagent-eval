@@ -37,3 +37,23 @@ def test_too_few_reports(tmp_path: Path) -> None:
     save(tmp_path, "only", 1)
     with pytest.raises(ReportNotFoundError, match="No previous report found"):
         resolve_saved_id("latest^", tmp_path, ReportManager())
+
+
+def test_position_uses_inspected_listing_without_reading_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = ReportManager()
+
+    def unexpected_scan(*args: object, **kwargs: object) -> list[dict[str, str]]:
+        pytest.fail("Selecting from a supplied listing must not rescan the directory")
+
+    monkeypatch.setattr(manager, "list_reports", unexpected_scan)
+    reports = [
+        {"report_id": "new", "created_at": "2026-12-02"},
+        {"report_id": "old", "created_at": "2026-12-01"},
+    ]
+
+    assert resolve_saved_id("latest", tmp_path, manager, reports=reports) == "new"
+    assert resolve_saved_id("latest^", tmp_path, manager, reports=reports) == "old"
+    with pytest.raises(ReportNotFoundError, match="No reports found"):
+        resolve_saved_id("latest", tmp_path, manager, reports=[])

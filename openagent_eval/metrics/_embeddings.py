@@ -5,6 +5,8 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Any
 
+from openagent_eval.utils.mps import encode_guard
+
 _MODEL_NAME = "all-MiniLM-L6-v2"
 
 
@@ -25,5 +27,7 @@ def cosine(text_a: str, text_b: str) -> float:
     Raises:
         ImportError: If sentence-transformers is not installed.
     """
-    first, second = _model().encode([text_a, text_b], normalize_embeddings=True)
+    model = _model()
+    with encode_guard(model):
+        first, second = model.encode([text_a, text_b], normalize_embeddings=True)
     return max(0.0, min(1.0, float(first @ second)))

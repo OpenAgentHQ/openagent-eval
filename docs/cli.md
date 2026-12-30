@@ -187,7 +187,9 @@ oaeval diagnose reports/<report-id>.json --threshold 0.5
 
 ## `oaeval audit`
 
-Run `oaeval audit ./docs --checks staleness` to see the report in the terminal. Add `--output json` to get a JSON report. Any other value for `--output` exits with code 2 before the audit starts.
+Run `oaeval audit ./docs --checks staleness` to see the report in the terminal. Add `--output json` to get a JSON report. Any other value for `--output` exits with code 2 before the audit starts. Invalid corpus input (including unsupported single files and empty corpora) also exits with code 2 and a diagnostic on stderr; JSON mode leaves stdout empty on error. Redirected terminal reports omit animated progress; on non-Unicode output streams, characters that cannot be encoded are shown as readable escapes.
+
+A check that can't run is skipped, and the report gives the reason. For example, `coverage` needs at least 4 documents. If none of the selected checks can run, there is no score to report: the command exits with code 3, and JSON mode leaves stdout empty. In the SDK, `CorpusAuditor.audit()` raises `CorpusAuditError`.
 
 ## `oaeval synth`
 
@@ -227,17 +229,27 @@ Delete evaluation reports.
 
 ```bash
 oaeval delete exp-001
+oaeval delete latest
+oaeval delete "latest^"
 oaeval delete all --force
 ```
 
 | Argument | Description |
 | --- | --- |
-| `report_id` | Report ID to delete, or `all` to delete all reports |
+| `report_id` | Report ID, `latest` for the newest saved report, `latest^` for the previous report, or `all` |
 
 | Option | Description |
 | --- | --- |
 | `--output-dir`, `-d` | Reports directory (default `./reports`) |
 | `--force`, `-f` | Skip confirmation prompt |
+
+In Windows `cmd.exe`, always type `"latest^"` with the double quotes. Without them, `cmd.exe` removes the `^` and the command deletes the newest report instead.
+
+Positional deletion ignores unrelated JSON objects and only selects saved reports with
+a nonempty report ID and a valid creation timestamp. If a report cannot be read or
+dated, or multiple candidates have the selected creation time, the command refuses
+to delete rather than guessing. Inspect the files and specify the report ID explicitly
+if needed. An explicit ID can remove a damaged regular report file after the usual confirmation; its creation time is shown as `unknown` if it cannot be read or dated. `--force` skips confirmation but does not bypass the selection checks.
 
 ## `oaeval doctor`
 

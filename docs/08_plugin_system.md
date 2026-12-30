@@ -224,6 +224,7 @@ OpenAgent Eval includes the following built-in plugins:
 - `pgvector` - PostgreSQL + pgvector
 - `lancedb` - LanceDB
 - `elasticsearch` - Elasticsearch (lexical or kNN)
+- `opensearch` - OpenSearch (lexical or kNN)
 - `mock` - Offline deterministic retriever
 
 See `docs/12_retrievers.md` for configuration details and the embedder

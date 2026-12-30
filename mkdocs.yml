@@ -179,6 +179,7 @@ nav:
           - FAISS: providers/retrievers/faiss.md
           - PGVector: providers/retrievers/pgvector.md
           - Elasticsearch: providers/retrievers/elasticsearch.md
+          - OpenSearch: providers/retrievers/opensearch.md
           - LanceDB: providers/retrievers/lancedb.md
           - BM25: providers/retrievers/bm25.md
           - Memory: providers/retrievers/memory.md
@@ -200,6 +201,7 @@ nav:
   - Examples:
       - examples/index.md
       - Colab Quickstart: examples/colab.md
+      - Local RAG lab: examples/rag-lab.md
       - RAG Evaluation: examples/rag.md
       - Corpus Health Auditor: examples/corpus.md
       - LanceDB Retriever: examples/lancedb.md
