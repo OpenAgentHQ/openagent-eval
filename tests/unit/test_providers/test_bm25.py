@@ -7,6 +7,7 @@ import pytest
 # Check rank-bm25 before provider imports so SDK-free installs skip at collection.
 rank_bm25 = pytest.importorskip("rank_bm25", reason="rank-bm25 not installed")
 
+from openagent_eval.exceptions.provider import ProviderError  # noqa: E402
 from openagent_eval.providers.models import Document  # noqa: E402
 from openagent_eval.providers.retrievers.bm25 import BM25Retriever  # noqa: E402
 
@@ -79,9 +80,14 @@ class TestBM25Tokenizers:
         assert r_ws._tokenize("Super Bowl MVP?") == ["Super", "Bowl", "MVP?"]
         assert r_simple._tokenize("Super Bowl MVP?") == ["super", "bowl", "mvp?"]
 
-    def test_unknown_tokenizer_raises_value_error(self):
-        with pytest.raises(ValueError, match="whitespace, simple, word"):
+    def test_unknown_tokenizer_raises_provider_error(self):
+        with pytest.raises(ProviderError, match="whitespace, simple, word") as exc:
             BM25Retriever(documents=[], tokenizer="invalid")
+        assert exc.value.provider_name == "bm25"
+
+    async def test_punctuation_only_corpus_returns_empty_without_zero_division(self):
+        r = BM25Retriever(documents=[{"content": "???"}, {"content": "!!!"}], tokenizer="word")
+        assert await r.retrieve("anything") == []
 
     async def test_word_tokenizer_retrieves_mvp_across_punctuation(self):
         docs = [
