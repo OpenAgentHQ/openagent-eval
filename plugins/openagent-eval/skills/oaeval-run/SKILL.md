@@ -9,7 +9,9 @@ A score only counts if the run really measured it. Check that before reporting a
 
 ## 1. Run it
 
-If the config uses a paid model, say so and ask first. Each question makes at least one call, and some metrics make more.
+If the run will use a paid model, say so and ask first. Each question makes at least one call, and some metrics make more.
+
+The config alone doesn't show this. With `pipeline: agent`, read the code that `agent.target` points to: it can call a paid model even when `llm.provider` is `mock`.
 
 ```bash
 oaeval run config.yaml
@@ -24,9 +26,9 @@ Read `summary` in the report JSON:
 | Field | If it isn't 0 or empty |
 |---|---|
 | `retrieval_failures`, `retrieval_error` | The retriever broke. Retrieval metrics have no score for those questions, and answers used the dataset's own `context` instead |
-| `metric_errors` | That metric crashed. Its 0.0 is a placeholder, not a score. For `hallucination`, 0.0 would look perfect |
+| `metric_errors` | That metric crashed on those questions. They got its worst score, 0.0 or 1.0 for `hallucination`, which isn't a real result |
 | `failed_evaluations` | Those questions failed completely |
-| `skipped_metrics` | The metric scored only some questions, or none |
+| `skipped_metrics` | The metric scored only some questions, or none. Its average covers only the scored ones |
 
 Also look at a few entries in `results`:
 
@@ -86,6 +88,12 @@ To compare two saved runs, use their report IDs from `oaeval list`:
 oaeval compare REPORT_ID_A REPORT_ID_B
 ```
 
-Read the metric values, not only the winner line, because a tie can still name a winner. Only compare runs that used the same dataset, metrics and scoring methods.
+Read the metric values, not only the winner line, which averages all metrics together. Only compare runs that used the same dataset, metrics and scoring methods.
 
-`oaeval report latest --output html` makes a version to share. It contains questions and answers, so check with the user before sending it anywhere.
+To make a version to share, save the HTML report to a file. Without the redirect it is only printed:
+
+```bash
+oaeval report latest --output html > report.html
+```
+
+It contains questions and answers, so check with the user before sending it anywhere.

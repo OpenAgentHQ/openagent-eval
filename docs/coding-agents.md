@@ -6,7 +6,7 @@ It contains four skills, written in the open [Agent Skills](https://agentskills.
 
 ## Install
 
-Install the tool in your project's Python environment first:
+Install the tool, version 2.0.0 or later, in your project's Python environment first:
 
 ```bash
 pip install openagent-eval
@@ -42,9 +42,10 @@ pip install openagent-eval
 
 Your agent picks the right skill from what you ask. In Claude Code you can also run one directly, for example `/openagent-eval:oaeval-setup`.
 
-## llms.txt
+## Other ways to connect an agent
 
-For agents that read documentation from the web, [`llms.txt`](llms.txt) lists the main pages with a short example and the rules for reading scores correctly.
+- The [MCP server](mcp.md) gives your assistant tools to run evaluations and read reports. The plugin gives it instructions, and you can use both.
+- For agents that read documentation from the web, [`llms.txt`](https://openagenthq.github.io/openagent-eval/llms.txt) lists the main pages.
 
 ## Cost and privacy
 

@@ -8,7 +8,8 @@ import pytest
 import typer.main
 import yaml
 
-from openagent_eval.cicd.models import ThresholdConfig, ThresholdOperator
+from openagent_eval import __version__
+from openagent_eval.cicd.plugin import parse_threshold_gate
 from openagent_eval.cli.main import app
 from openagent_eval.config.models import Config
 from openagent_eval.metrics import METRIC_REGISTRY
@@ -16,11 +17,9 @@ from openagent_eval.metrics import METRIC_REGISTRY
 ROOT = Path(__file__).parents[2]
 PLUGIN = ROOT / "plugins" / "openagent-eval"
 SKILLS = sorted((PLUGIN / "skills").glob("*/SKILL.md"))
-LLMS_TXT = ROOT / "docs" / "llms.txt"
 DOCS = [
     *sorted(PLUGIN.rglob("*.md")),
     ROOT / "docs" / "coding-agents.md",
-    LLMS_TXT,
 ]
 
 
@@ -46,6 +45,13 @@ def _commands(text: str) -> list[list[str]]:
     lines = "\n".join(code).replace("\\\n", " ").splitlines()
     found = [re.match(r"\s*(?:[A-Z_]+=\S+ )*(oaeval .*)", line) for line in lines]
     return [match[1].split("#")[0].split() for match in found if match]
+
+
+def _thresholds(text: str) -> list[str]:
+    """Every threshold: command arguments, and inline code with two colons."""
+    arguments = re.findall(r"(?:\s-t|--threshold|--oaeval-threshold)[ =](\S+)", text)
+    inline = re.findall(r"`([a-z_\d]+:[^`\s:]+:[^`\s:]+)`", text)
+    return arguments + [item for item in inline if item != "metric:operator:value"]
 
 
 def _workflow_runs(block: str) -> list[str]:
@@ -108,22 +114,6 @@ class TestSkills:
         assert not re.search(r"claude|codex|cursor", _read(path), re.IGNORECASE)
 
 
-class TestLlmsTxt:
-    def test_follows_the_format(self):
-        lines = _read(LLMS_TXT).splitlines()
-
-        assert lines[0] == "# OpenAgent Eval"
-        assert lines[2].startswith("> ")
-        assert sum(line.startswith("# ") for line in lines) == 1
-
-    def test_every_repository_link_exists(self):
-        raw = "https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/"
-        paths = re.findall(rf"\]\({re.escape(raw)}([^)]+)\)", _read(LLMS_TXT))
-
-        assert len(paths) > 10
-        assert [path for path in paths if not (ROOT / path).is_file()] == []
-
-
 class TestMatchesThePackage:
     @pytest.mark.parametrize("path", DOCS, ids=lambda p: f"{p.parent.name}/{p.name}")
     def test_commands_and_options_exist(self, path):
@@ -151,10 +141,22 @@ class TestMatchesThePackage:
 
     @pytest.mark.parametrize("path", DOCS, ids=lambda p: f"{p.parent.name}/{p.name}")
     def test_thresholds_are_real(self, path):
-        for metric, operator, value in re.findall(
-            r"\b([a-z_]+):(gte?|lte?|n?eq):([\d.]+)", _read(path)
-        ):
-            assert metric in METRIC_REGISTRY
-            ThresholdConfig(
-                metric=metric, operator=ThresholdOperator(operator), value=float(value)
-            )
+        for argument in _thresholds(_read(path)):
+            (threshold,) = parse_threshold_gate(argument).thresholds
+            assert threshold.metric in METRIC_REGISTRY
+
+    @pytest.mark.parametrize("bad", ["hit_rate:ge:0.8", "hit_rate:gte:high"])
+    def test_wrong_thresholds_are_noticed(self, bad):
+        text = f"```bash\noaeval test config.yaml -t mrr:gte:0.5 -t {bad}\n```"
+
+        assert _thresholds(text) == ["mrr:gte:0.5", bad]
+        with pytest.raises(ValueError):
+            parse_threshold_gate(bad)
+
+    def test_pinned_version_is_current(self):
+        """A new major version can change what the skills describe."""
+        text = "\n".join(_read(path) for path in DOCS)
+        pinned = re.findall(r"openagent-eval(?:\[\w+\])?==(\d+)\.", text)
+
+        assert pinned
+        assert set(pinned) == {__version__.split(".")[0]}

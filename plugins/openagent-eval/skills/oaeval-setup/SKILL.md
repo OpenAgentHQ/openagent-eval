@@ -13,7 +13,7 @@ Produce a small dataset and a `config.yaml` that measure the user's real system,
 oaeval --version
 ```
 
-These steps need 1.0.0 or later. If the command is missing, ask before installing `openagent-eval` into the project's Python environment.
+These steps need 2.0.0 or later. If the command is missing, ask before installing `openagent-eval` into the project's Python environment.
 
 `oaeval doctor` shows which API keys are set without printing them. Never read, print or write a key into a file. Providers read keys from environment variables such as `OPENAI_API_KEY`.
 
@@ -96,14 +96,15 @@ agent:
 dataset:
   path: eval/questions.jsonl
 llm:
-  provider: mock
-  model: mock-model
+  provider: openai
+  model: gpt-4o-mini
 metrics:
-  retrieval: []
   generation: [f1_score]
 ```
 
-`llm` is still required for an agent run, but only prices the tokens the agent reports. The wrapper for an app that returns a finished answer is one step:
+An agent run doesn't call the model in `llm`. It uses `llm` only to price the tokens the agent reports, so set the provider and model that the app really uses. With `mock`, a paid app is reported as costing $0. If the app doesn't report tokens, the cost is unknown, so tell the user that.
+
+The wrapper for an app that returns a finished answer is one step:
 
 ```python
 from openagent_eval.providers.base.agent import Agent
@@ -120,20 +121,43 @@ class MyApp(Agent):
         return AgentStep(answer=answer_question(task.question))
 ```
 
+If the app gives its token usage, pass it to `AgentStep` as `prompt_tokens` and `completion_tokens`.
+
 `oaeval` doesn't put the project folder on Python's import path. If the app isn't installed as a package, run from the project root with `PYTHONPATH` set:
 
 ```bash
 PYTHONPATH=. oaeval run config.yaml
 ```
 
-For an agent that calls tools, return one `AgentStep(tool_call=...)` per call and set `metrics.agent` to `[tool_call_correctness]`.
+For an agent that calls tools, return one `AgentStep(tool_call=...)` per call, then a step with the answer. Set `metrics.agent` to `[tool_call_correctness]`. Then choose who runs the tools:
+
+- **OpenAgent Eval runs them.** Set `agent.tools` to a dict of tool name to function. Without it, every call fails with `Unknown tool`, and `tool_call_correctness` can still be 1.0 because it only checks the names and arguments.
+
+    ```yaml
+    pipeline: agent
+    agent:
+      target: eval/my_app.py:MyApp
+      tools: eval/my_app.py:TOOLS
+    dataset:
+      path: eval/questions.jsonl
+    llm:
+      provider: openai
+      model: gpt-4o-mini
+    metrics:
+      agent: [tool_call_correctness]
+    ```
+
+- **The app already ran them.** Put the result in the same step, as `AgentStep(tool_call=..., tool_output=...)`, or `tool_error=...` if it failed. Otherwise the tool would run a second time.
+
+Check these for every config:
 
 - `provider: mock` returns each question's `ground_truth` as the answer. It is fine for testing search, but its generation scores mean nothing.
 - `chroma` needs `persist_directory` as well as `collection_name`. Without it, it opens a new, empty index.
 - Always set `llm.model` yourself. Check that the provider still offers it, because models are retired.
 - Other LLM providers: `anthropic`, `gemini`, `groq`, `openrouter`, `ollama`.
-- Other retrievers: `chroma`, `qdrant`, `pinecone`, `weaviate`, `pgvector`, `elasticsearch`, `faiss`, `memory`. Their settings are at <https://openagenthq.github.io/openagent-eval/providers/retrievers/>.
-- Copy setting names exactly. A misspelled retriever setting can be ignored without a warning.
+- Other retrievers: `chroma`, `qdrant`, `pinecone`, `weaviate`, `pgvector`, `elasticsearch`, `faiss`, `memory`. Their settings are at <https://openagenthq.github.io/openagent-eval/providers/retrievers/>. That page can list retrievers newer than the installed version.
+- Copy setting names exactly. A misspelled retriever setting is ignored, with only a warning in the log.
+- Name every metric group you want. Naming one group under `metrics` turns off the groups you leave out.
 
 ## 5. Prove it works
 
@@ -142,6 +166,12 @@ oaeval validate config.yaml
 oaeval run config.yaml --dry-run
 ```
 
-`oaeval validate` doesn't open the dataset fully, so also do a real run. Set `dataset.limit: 3` first when a paid model is involved, and tell the user it will make paid calls. Then follow the `oaeval-run` skill to check the result.
+These check the config and the dataset, but not the retriever or the app, so also do a short real run:
+
+1. If the run will use a paid model, including one that the app calls itself, tell the user and wait for their approval.
+2. Set `dataset.limit: 3` in the config.
+3. Run it and check the result with the `oaeval-run` skill. Three questions only show that the setup works, so don't report them as the system's score.
+4. Put `dataset.limit` back as it was, or remove it if you added it. Otherwise every later run covers only three questions.
+5. Ask again before a paid run on the full dataset.
 
 Add `reports/` to `.gitignore`, because reports contain the questions and answers.

@@ -17,8 +17,8 @@ A threshold is `metric:operator:value`, with `gt`, `gte`, `lt`, `lte`, `eq` or `
 oaeval test config.yaml -t hit_rate:gte:0.8 -t mrr:gte:0.5
 ```
 
-- Set each value a little below the current score, so normal variation passes and a real drop fails. Show the user the current score beside it.
-- `hallucination` is better when lower, as in `hallucination:lt:0.05`.
+- Set each value a little worse than the current score, so normal variation passes and a real change for the worse fails. Show the user the current score beside it.
+- For most metrics, that means a little below the current score. `hallucination` is better when lower, so set it a little above: with a current score of 0.03, use `hallucination:lt:0.05`.
 - `latency` is a score from 0 to 1, not milliseconds. 0.5 means 1000 ms. `latency:gte:0.5` is a real gate, while a millisecond value would always pass or always fail.
 - Every metric you gate on must be listed in the config's `metrics`.
 
@@ -27,6 +27,8 @@ oaeval test config.yaml -t hit_rate:gte:0.8 -t mrr:gte:0.5
 | 0 | Every threshold passed |
 | 1 | A threshold failed, or the run couldn't measure everything because an item, the retriever or a metric failed |
 | 2 | The configuration is wrong |
+
+A skipped metric doesn't fail the run. If a metric scored only some questions, the threshold covers only those, so check `summary.skipped_metrics` in the report.
 
 Don't add `--no-fail-on-error` to turn a build green. It ignores broken retrievers and crashed metrics.
 
@@ -55,7 +57,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install "openagent-eval[bm25]==1.0.0"
+      - run: pip install "openagent-eval[bm25]==2.0.0"
       - run: oaeval test config.yaml -t hit_rate:gte:0.8
 ```
 

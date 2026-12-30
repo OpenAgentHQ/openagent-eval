@@ -23,7 +23,7 @@ For other coding agents, see the [install guide](https://openagenthq.github.io/o
 
 ## Before you start
 
-Install OpenAgent Eval 1.0.0 or later in your project's Python environment (Python 3.11+):
+Install OpenAgent Eval 2.0.0 or later in your project's Python environment (Python 3.11+):
 
 ```bash
 pip install openagent-eval

@@ -7,7 +7,7 @@ description: Find out why a RAG system or AI agent scores badly, using OpenAgent
 
 ## 1. Rule out a broken run
 
-Open the report JSON in `reports/` and check `summary.retrieval_failures`, `summary.metric_errors` and `summary.failed_evaluations`. If any isn't 0 or empty, fix that first. `oaeval diagnose` can call a system healthy when its retriever never worked.
+Open the report JSON in `reports/` and check `summary.retrieval_failures`, `summary.metric_errors` and `summary.failed_evaluations`. If any isn't 0 or empty, fix that first, because the scores don't show how good the system is.
 
 ## 2. Let the tool assign blame
 
@@ -44,4 +44,4 @@ oaeval audit PATH_TO_DOCUMENTS --checks staleness,duplicate,coverage
 
 ## 5. Prove the fix
 
-Change one thing, rerun the same dataset, and compare the two reports with `oaeval compare`. Report what improved and what got worse. If a fix only helps the questions you looked at, say so.
+Change one thing, rerun the same dataset, and compare the two reports with `oaeval compare`. Its improved and regressed counts already treat a lower `hallucination` as better, but the delta column is the plain difference. Report what improved and what got worse. If a fix only helps the questions you looked at, say so.
