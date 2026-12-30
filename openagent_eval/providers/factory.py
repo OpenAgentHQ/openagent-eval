@@ -324,10 +324,13 @@ def _constructor_accepts_k(retriever_cls: type[Retriever]) -> bool:
 def _constructor_accepts_embedder(retriever_cls: type[Retriever]) -> bool:
     """Whether ``embedder`` can be passed to the class's constructor."""
     declared = _declared_settings_keys(retriever_cls)
-    if declared is not None:
-        return "embedder" in declared
+    if declared is not None and "embedder" in declared:
+        return True
     return _constructor_accepts_parameter(
-        retriever_cls, "embedder", default=False, accept_kwargs=True
+        retriever_cls,
+        "embedder",
+        default=False,
+        accept_kwargs=declared is None,
     )
 
 
