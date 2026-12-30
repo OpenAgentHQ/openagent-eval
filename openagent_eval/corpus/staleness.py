@@ -170,8 +170,8 @@ class StalenessDetector(BaseCorpusAnalyzer):
     ) -> datetime | None:
         """Extract timestamp from document metadata.
 
-        Looks for common metadata keys: 'updated_at', 'modified_date',
-        'last_modified', 'date', 'timestamp', 'created_at'.
+        Prefer the first valid update or modification timestamp. Fall back to
+        generic, creation, or publication dates when no update timestamp parses.
 
         Args:
             metadata: Document metadata dictionary.
@@ -183,14 +183,14 @@ class StalenessDetector(BaseCorpusAnalyzer):
             "updated_at",
             "modified_date",
             "last_modified",
-            "date",
-            "timestamp",
-            "created_at",
-            "publish_date",
             "modified",
             "updated",
             "date_modified",
             "date_updated",
+            "date",
+            "timestamp",
+            "created_at",
+            "publish_date",
         ]
 
         for key in date_keys:

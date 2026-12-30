@@ -134,6 +134,54 @@ class TestStalenessDetector:
         assert report.issues[0].document_ids == ["old.txt"]
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("generic_key", "update_key"),
+        [
+            ("date", "modified"),
+            ("created_at", "updated"),
+            ("timestamp", "date_modified"),
+            ("publish_date", "date_updated"),
+        ],
+    )
+    async def test_update_metadata_precedes_generic_dates(
+        self, detector, frozen_clock, generic_key, update_key
+    ):
+        """The update field wins even when the generic date is more recent."""
+        old, recent = "2020-01-15", "2026-12-20"
+        docs = [
+            CorpusDocument(
+                doc_id="fresh.txt",
+                content="Body.",
+                metadata={generic_key: old, update_key: recent},
+            ),
+            CorpusDocument(
+                doc_id="stale.txt",
+                content="Body.",
+                metadata={generic_key: recent, update_key: old},
+            ),
+        ]
+
+        report = await detector.analyze(docs)
+
+        assert [issue.document_ids for issue in report.issues] == [["stale.txt"]]
+
+    @pytest.mark.asyncio
+    async def test_invalid_update_falls_back_to_generic_date(
+        self, detector, frozen_clock
+    ):
+        """An unreadable modification date must not hide a valid creation date."""
+        doc = CorpusDocument(
+            doc_id="old.txt",
+            content="Body.",
+            metadata={"modified": "not-a-date", "created_at": "2020-01-15"},
+        )
+
+        report = await detector.analyze([doc])
+
+        assert len(report.issues) == 1
+        assert report.issues[0].metadata["last_updated"].startswith("2020-01-15")
+
+    @pytest.mark.asyncio
     async def test_health_score_decreases_with_staleness(
         self, detector, recent_doc, stale_doc
     ):
