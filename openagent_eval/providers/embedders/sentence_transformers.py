@@ -25,6 +25,9 @@ class SentenceTransformerEmbedder(Embedder):
 
     name: str = "sentence_transformers"
     description: str = "sentence-transformers dense embedding model"
+    #: Settings accepted from ``settings:``. The model is set with ``model``.
+    #: Declared so unknown keys (which ``**_`` would swallow) are reported.
+    SETTINGS_KEYS: frozenset[str] = frozenset({"device"})
 
     def __init__(
         self,

@@ -394,6 +394,18 @@ def get_embedder(config: EmbedderConfig) -> Embedder:
         )
     embedder_cls = _resolve(_EMBEDDER_PROVIDERS[key])
     settings = dict(config.settings or {})
+    allowed_keys = getattr(embedder_cls, "SETTINGS_KEYS", None)
+    if allowed_keys is not None:
+        for bad_key in settings.keys() - allowed_keys:
+            logger.warning(
+                "Unknown setting '%s' for embedder '%s'; it will be ignored. "
+                "Known settings: %s. The model is set with 'model', not "
+                "'settings'.",
+                bad_key,
+                key,
+                ", ".join(sorted(allowed_keys)),
+            )
+            settings.pop(bad_key)
     embedder: Embedder = embedder_cls(model=config.model, **settings)
     return embedder
 
