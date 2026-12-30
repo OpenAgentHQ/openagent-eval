@@ -20,6 +20,7 @@ Example:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import chromadb
@@ -149,11 +150,12 @@ class ChromaRetriever(Retriever):
 
         # ChromaDB raises if n_results exceeds the number of documents in the
         # collection, which is common for small eval fixtures. Clamp it.
-        collection_count = self._collection.count()
+        collection_count = await asyncio.to_thread(self._collection.count)
         safe_k = min(k, collection_count) if collection_count > 0 else k
 
         try:
-            results = self._collection.query(
+            results = await asyncio.to_thread(
+                self._collection.query,
                 query_texts=[query],
                 n_results=safe_k,
                 include=["documents", "metadatas", "distances"],

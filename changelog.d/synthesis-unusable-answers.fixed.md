@@ -1,0 +1,1 @@
+`oaeval synth` drops only the affected question when an answer is `None`, `true` or `false`, instead of losing every question from that chunk. It also keeps backslashes, as in `C:\temp`, when a question contains quoted code such as `config['path']`. (@himanshu231204)

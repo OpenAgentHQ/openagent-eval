@@ -202,12 +202,8 @@ def _sort_reports(
         Sorted list of reports.
     """
     if sort_by == "date":
-        # Sort by created_at (default behavior)
-        return sorted(
-            reports,
-            key=lambda r: r.get("created_at", ""),
-            reverse=not reverse,
-        )
+        # ReportManager.list_reports() already returns the newest first
+        return reports[::-1] if reverse else reports
 
     # For score and cost, we need to load report data
     def _get_sort_key(report: dict[str, str]) -> float:

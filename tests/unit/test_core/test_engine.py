@@ -297,3 +297,26 @@ def test_cli_closes_retriever_on_evaluation_loop(sample_config, monkeypatch, fai
     assert len(loops) == 2
     assert loops[0] is loops[1]
     retriever.close.assert_awaited_once_with()
+
+
+def test_cli_builds_the_engine_outside_the_event_loop(sample_config, monkeypatch):
+    """A custom retriever may call asyncio.run() in its constructor."""
+
+    def build(_config):
+        asyncio.run(asyncio.sleep(0))
+        return AsyncMock()
+
+    monkeypatch.setattr("openagent_eval.core.engine.get_retriever", build)
+    monkeypatch.setattr(
+        Engine, "run", AsyncMock(side_effect=lambda _items: "report"), raising=True
+    )
+    created = []
+    original = Engine.__init__
+
+    def record(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        created.append(self)
+
+    monkeypatch.setattr(Engine, "__init__", record)
+    assert execute_evaluation(sample_config, []) == "report"
+    assert created[0].retriever_error is None

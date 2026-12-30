@@ -335,7 +335,7 @@ def parse_report_created_at(created_at: object) -> datetime | None:
     return None
 
 
-def _created_sort_key(created_at: object) -> datetime:
+def created_sort_key(created_at: object) -> datetime:
     """Order reports by creation time, treating invalid timestamps as oldest."""
     return parse_report_created_at(created_at) or datetime.min.replace(tzinfo=UTC)
 
@@ -347,4 +347,4 @@ def _report_sort_key(path: Path, data: dict[str, Any]) -> tuple[bool, datetime, 
     them below dated reports keeps an export from becoming ``latest``.
     """
     has_created_at = parse_report_created_at(data.get("created_at")) is not None
-    return has_created_at, _created_sort_key(_report_time(data)), path.stem
+    return has_created_at, created_sort_key(_report_time(data)), path.stem

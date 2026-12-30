@@ -68,7 +68,7 @@ Building RAG systems is easy. Knowing whether they actually works is hard.
 
 ## Supported Providers
 
-**LLMs**: OpenAI, Anthropic, Gemini, Groq, Ollama, OpenRouter
+**LLMs**: OpenAI, Anthropic, [Amazon Bedrock](docs/providers/llm/bedrock.md), Gemini, Groq, Ollama, OpenRouter, Mock
 
 **Retrievers**: ChromaDB, Qdrant, Pinecone, Weaviate, FAISS, pgvector, Elasticsearch, LanceDB, BM25, HTTP, Memory, Mock
 
