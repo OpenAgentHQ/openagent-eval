@@ -17,7 +17,7 @@ archive = "my_package.search:ArchiveRetriever"
 
 Install the package in the same Python environment as OpenAgent Eval, then
 select it with `retriever.provider: archive`. The factory passes configured
-settings and any configured embedder to the constructor. A subclass can
+settings and any configured embedder the constructor accepts. A subclass can
 declare `SETTINGS_KEYS` to warn about and drop unrecognized settings.
 A subclass of a built-in retriever inherits its `SETTINGS_KEYS`. If the subclass
 has its own `__init__`, the inherited keys are ignored and it gets every setting,
