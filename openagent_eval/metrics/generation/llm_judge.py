@@ -296,35 +296,38 @@ class LLMJudgeMetric(BaseMetric):
         except json.JSONDecodeError:
             pass
 
+        payload: Any = None
         fence = _JSON_FENCE_RE.search(text)
         if fence:
             try:
                 payload = json.loads(fence.group(1))
-                return payload, text[: fence.start()] + " " + text[fence.end() :]
+                text = text[: fence.start()] + " " + text[fence.end() :]
             except json.JSONDecodeError:
                 pass
 
-        # Decode the outer object even when surrounded by explanatory prose.
-        start = text.find("{")
-        if start >= 0:
-            decoder = json.JSONDecoder()
-            # Keep enclosing arrays intact, but skip unrelated brackets like [1].
-            for match in re.finditer(r"\[", text[:start]):
-                bracket = match.start()
-                try:
-                    array, end = decoder.raw_decode(text, bracket)
-                except json.JSONDecodeError:
-                    continue
-                if end > start:
-                    return array, text[:bracket] + " " + text[end:]
-
+        # Skip literal delimiters in prose. Consume each complete container
+        # once so nested scores and example labels never become verdicts.
+        decoder = json.JSONDecoder()
+        prose: list[str] = []
+        end = 0
+        object_start = re.compile(r'\{\s*"')
+        for match in re.finditer(r"[\[{]", text):
+            start = match.start()
+            if start < end:
+                continue
             try:
-                payload, end = decoder.raw_decode(text, start)
+                value, stop = decoder.raw_decode(text, start)
             except json.JSONDecodeError:
-                pass
-            else:
-                return payload, text[:start] + " " + text[end:]
-        return None, text
+                # Don't promote a nested object from a malformed JSON object.
+                if object_start.match(text, start):
+                    break
+                continue
+            if payload is None and isinstance(value, dict):
+                payload = value
+            prose.append(text[end:start])
+            end = stop
+        prose.append(text[end:])
+        return payload, " ".join(prose)
 
     @staticmethod
     def _clamp_normalized_score(score: float) -> float:

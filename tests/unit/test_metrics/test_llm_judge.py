@@ -436,6 +436,8 @@ def test_reply_without_a_score_is_an_error(reply: str) -> None:
         '{"score": 0.0, "example": {"score": 1.0}}',
         '{"example": {"score": 1.0}, "Score": 0.0}',
         '```json\n{"score": 0.0, "example": {"score": 1.0}}\n```',
+        'The answer omits the opening `{`. Verdict: {"score": 0.0, "reason": "Example score: 1.0"}',
+        'Using {context}, verdict: {"score": 0.0}',
         'Verdict: {"score": 0.0, "example": {"score": 1.0}}.',
     ],
 )
@@ -449,6 +451,8 @@ async def test_judge_uses_outer_score(reply: str) -> None:
 @pytest.mark.parametrize(
     "reply",
     [
+        'Examples: ["Score: 1.0"]',
+        '{"example": {"score": 1.0},}',
         'Verdict: [{"score": 1.0}]',
         'See [1]. Verdict: [[{"score": 1.0}]]',
         '[{"score": 1.0}]',
@@ -481,6 +485,9 @@ def test_judge_falls_back_only_to_labels_outside_json() -> None:
         ('[{"score": 1.0}]\nScore: 0.4', 0.4),
         ('Verdict: [{"reason": "Score: 1.0"}] Score: 0.4', 0.4),
         ('Citation [1]: {"score": 0.8}', 0.8),
+        ('Examples: ["Score: 1.0"]\nFinal score: 0.25', 0.25),
+        ('See [1] and ["Score: 1.0"] before ["score: 0.9"]. Score: 0.3', 0.3),
+        ('Examples: ["Score: 1.0"]\n```json\n[]\n```\nScore: 0.25', 0.25),
         ('[note] Verdict: {"score": 0.8}', 0.8),
     ],
 )
