@@ -29,6 +29,21 @@ if TYPE_CHECKING:
 DEFAULT_QUESTION_TEMPLATE = "Answer the user's question using the provided context."
 
 
+def _read_failure_reason(error: Exception) -> str:
+    """Say why ``pypdf`` couldn't read a PDF."""
+    from pypdf.errors import DependencyError, FileNotDecryptedError
+
+    if isinstance(error, FileNotDecryptedError):
+        return "the PDF is password-protected. Save a copy without a password"
+    # Other filters raise DependencyError too, so check which one it was.
+    if isinstance(error, DependencyError) and "cryptography" in str(error):
+        return (
+            "the PDF is encrypted. Save a copy without a password, "
+            "or install `cryptography` if it opens without one"
+        )
+    return str(error)
+
+
 class PDFDatasetLoader(BaseDatasetLoader):
     """Loader for PDF documents.
 
@@ -95,9 +110,11 @@ class PDFDatasetLoader(BaseDatasetLoader):
 
         try:
             reader = PdfReader(str(path))
+            # pypdf reads pages lazily, so a PDF it can't decrypt fails here.
+            len(reader.pages)
         except Exception as e:
             raise InvalidDatasetError(
-                message=f"Failed to read PDF: {e}",
+                message=f"Failed to read PDF: {_read_failure_reason(e)}",
                 dataset_path=str(path),
                 data_format="pdf",
             ) from e

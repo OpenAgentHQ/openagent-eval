@@ -1,0 +1,1 @@
+Engines close retrievers they create and leave injected retrievers open. Use `await Engine.create(config)` for setup in an event loop and `await engine.aclose()` to finish cleanup. (#615) (@astitvabajpai)

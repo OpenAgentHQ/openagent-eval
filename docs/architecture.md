@@ -40,8 +40,8 @@ legacy config shapes for backward compatibility.
 | Module | Responsibility |
 | --- | --- |
 | `engine.py` | `Engine` — top-level orchestrator; builds providers/metrics and runs the pipeline |
-| `pipeline.py` | `Pipeline` — runs retrieve → generate → score per item; returns `PipelineResult` |
-| `executor.py` | `Executor` — runs items concurrently with a worker pool and timeout |
+| `pipeline.py` | `Pipeline` — runs retrieve → generate → score per item, with a `timeout` on retrieve and generate and scoring in one worker thread; returns `PipelineResult` |
+| `executor.py` | `Executor` — runs items concurrently with a worker pool |
 | `registry.py` | `Registry` — resolves metric/provider/retriever/dataset/report classes by name |
 
 ### Datasets (`openagent_eval.datasets`)
@@ -60,7 +60,7 @@ Format is auto-detected from the file extension, or set explicitly via `dataset.
 Adapters behind stable base classes (`LLMProvider`, `Retriever`, `Embedder`), constructed by a factory:
 
 - **LLM** — OpenAI, Google Gemini, Anthropic, Groq, OpenRouter, Ollama, Mock
-- **Retrievers** — Chroma, Memory, BM25, FAISS, Qdrant, Pinecone, Weaviate, Elasticsearch, PGVector, HTTP, Mock
+- **Retrievers** — Chroma, Memory, BM25, FAISS, Qdrant, Pinecone, Weaviate, Elasticsearch, OpenSearch, PGVector, LanceDB, HTTP, Mock
 - **Embedders** — Sentence-Transformers, Mock
 
 ### Metrics (`openagent_eval.metrics`)

@@ -53,6 +53,9 @@ class BaseMetric(ABC):
 
     name: str
     description: str
+    #: False for a metric where 0.0 is the best score, such as hallucination.
+    #: Reports and comparisons use it to tell improvements from regressions.
+    higher_is_better: bool = True
 
     @abstractmethod
     def evaluate(self, **kwargs: Any) -> MetricResult:

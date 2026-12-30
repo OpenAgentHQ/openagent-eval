@@ -17,7 +17,7 @@ already use in production, set its API key, and you are ready to evaluate.
 | [OpenAI](openai.md) | `openagent-eval[providers]` | `OPENAI_API_KEY` | `gpt-4o` | ✅ |
 | [Anthropic](anthropic.md) | `openagent-eval[providers]` | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` | ✅ |
 | [Gemini](gemini.md) | `openagent-eval[providers]` | `GEMINI_API_KEY` | `gemini-2.5-flash` | ✅ |
-| [Groq](groq.md) | `openagent-eval[providers]` | `GROQ_API_KEY` | `llama-3.3-70b-versatile` | ✅ |
+| [Groq](groq.md) | `openagent-eval[providers]` | `GROQ_API_KEY` | `openai/gpt-oss-120b` | ✅ |
 | [OpenRouter](openrouter.md) | *(none — uses `httpx`)* | `OPENROUTER_API_KEY` | `openai/gpt-4o-mini` | ✅ |
 | [Ollama](ollama.md) | *(none — uses `httpx`)* | — (local) | `llama3.2` | ❌ |
 | [Mock](mock.md) | *(built-in)* | — | `mock-model` | ❌ |

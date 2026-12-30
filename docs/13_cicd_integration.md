@@ -49,12 +49,17 @@ oaeval test config.yaml -t faithfulness:gte:0.8
 # Multiple thresholds
 oaeval test config.yaml \
   -t faithfulness:gte:0.8 \
-  -t answer_relevancy:gte:0.7 \
+  -t answer_relevancy:gte:0.5 \
   -t latency:gte:0.5
 
 # JSON output for CI/CD parsing
 oaeval test config.yaml -t faithfulness:gte:0.8 --json
 ```
+
+The 0.5 for `answer_relevancy` is only an example. The right threshold depends on the
+scoring method and on your answers: a correct answer whose wording differs from the
+question can score low, such as a short answer, a list of steps or an explanation.
+Check the threshold against answers you know are good.
 
 ### Exit Codes
 
@@ -62,6 +67,9 @@ oaeval test config.yaml -t faithfulness:gte:0.8 --json
 - **1** — One or more required thresholds failed, or the run couldn't measure
   everything: an item failed, the configured retriever failed, or a metric
   raised an error. `--no-fail-on-error` checks the thresholds only.
+  Failed items and metrics that raised an error still count as the worst score:
+  0.0, or 1.0 for a metric where lower is better, such as `hallucination`.
+  `latency`, `token_count` and `cost_estimate` don't score failed items.
 - **2** — Configuration error
 
 ## Threshold Configuration
@@ -140,7 +148,7 @@ jobs:
         run: |
           oaeval test config.yaml \
             -t faithfulness:gte:0.8 \
-            -t answer_relevancy:gte:0.7 \
+            -t answer_relevancy:gte:0.5 \
             --json > eval-results.json
 
       - name: Upload results
@@ -216,7 +224,7 @@ jobs:
         run: |
           oaeval test config.yaml \
             -t faithfulness:gte:0.85 \
-            -t answer_relevancy:gte:0.75 \
+            -t answer_relevancy:gte:0.5 \
             -t hallucination:lt:0.05 \
             --json > eval-results.json
       
@@ -298,7 +306,7 @@ def test_rag_comprehensive():
         config_path="config.yaml",
         thresholds=[
             "faithfulness:gte:0.8",
-            "answer_relevancy:gte:0.7",
+            "answer_relevancy:gte:0.5",
             "hallucination:lt:0.05",
             "latency:gte:0.5",
         ],
@@ -323,7 +331,7 @@ pytest tests/test_rag_evaluation.py -v
 pytest tests/test_rag_evaluation.py -v \
   --oaeval-config config.yaml \
   --oaeval-threshold "faithfulness:gte:0.8" \
-  --oaeval-threshold "answer_relevancy:gte:0.7"
+  --oaeval-threshold "answer_relevancy:gte:0.5"
 ```
 
 ## GitLab CI Integration
@@ -340,7 +348,7 @@ rag-evaluation:
     - |
       oaeval test config.yaml \
         -t faithfulness:gte:0.8 \
-        -t answer_relevancy:gte:0.7 \
+        -t answer_relevancy:gte:0.5 \
         --json > eval-results.json
   artifacts:
     paths:
@@ -373,7 +381,7 @@ jobs:
           command: |
             oaeval test config.yaml \
               -t faithfulness:gte:0.8 \
-              -t answer_relevancy:gte:0.7 \
+              -t answer_relevancy:gte:0.5 \
               --json > eval-results.json
       - store_artifacts:
           path: eval-results.json
@@ -392,11 +400,23 @@ workflows:
 
 ### 1. Start with Soft Gates
 
-Initially, use warnings instead of failures to avoid blocking your pipeline:
+`--no-fail-on-error` applies to evaluation errors. If a required threshold
+is missed, `oaeval test` still exits with code 1.
 
-```bash
-oaeval test config.yaml -t faithfulness:gte:0.8 --no-fail-on-error
+To report a missed threshold without failing a GitHub Actions job, add
+`continue-on-error: true` to the evaluation step. This example replaces
+the last step of the retrieval workflow from the quick start.
+
+```yaml
+- name: Report retrieval hit rate
+  continue-on-error: true
+  env:
+    EVAL_CONFIG: ${{ vars.OAEVAL_CONFIG || format('{0}/retrieval-eval.yaml', runner.temp) }}
+  run: oaeval test "$EVAL_CONFIG" -t hit_rate:gte:1
 ```
+
+This applies to any failure in that step, including configuration errors.
+Remove `continue-on-error` when the threshold should block the job.
 
 ### 2. Set Realistic Thresholds
 
@@ -411,7 +431,7 @@ Don't rely on a single metric. Check multiple aspects:
 ```bash
 oaeval test config.yaml \
   -t faithfulness:gte:0.8 \
-  -t answer_relevancy:gte:0.7 \
+  -t answer_relevancy:gte:0.5 \
   -t hallucination:lt:0.05 \
   -t latency:gte:0.5
 ```

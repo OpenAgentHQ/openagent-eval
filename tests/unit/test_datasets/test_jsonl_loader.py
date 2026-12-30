@@ -141,3 +141,15 @@ class TestJSONLDatasetLoader:
 
         assert dataset.metadata["format"] == "jsonl"
         assert dataset.metadata["source"] == str(jsonl_path)
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\x85"])
+def test_unicode_line_separator_inside_a_string(tmp_path: Path, separator: str) -> None:
+    """Only a real newline ends a JSONL record."""
+    path = tmp_path / "data.jsonl"
+    record = json.dumps({"question": f"one{separator}two"}, ensure_ascii=False)
+    path.write_bytes(f"{record}\r\n{record}\n".encode())
+
+    dataset = JSONLDatasetLoader().load(path)
+
+    assert dataset.questions == [f"one{separator}two"] * 2

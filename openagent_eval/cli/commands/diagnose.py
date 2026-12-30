@@ -23,9 +23,12 @@ from rich.table import Table
 
 from openagent_eval.cli.context import get_context
 from openagent_eval.diagnosis import DiagnosisAnalyzer
-from openagent_eval.diagnosis.models import BlameTarget, FailureMode
+from openagent_eval.diagnosis.models import BlameTarget, DiagnosisReport, FailureMode
 
 console = Console()
+
+# Failures listed one by one with --verbose
+_MAX_DETAILED_FAILURES = 20
 
 # Human-readable labels for blame targets
 _BLAME_LABELS: dict[str, str] = {
@@ -40,6 +43,8 @@ _BLAME_LABELS: dict[str, str] = {
 
 # Human-readable labels for failure modes
 _FAILURE_LABELS: dict[str, str] = {
+    FailureMode.RETRIEVAL_ERROR.value: "Retrieval Error",
+    FailureMode.GENERATION_ERROR.value: "Generation Error",
     FailureMode.EMPTY_RETRIEVAL.value: "Empty Retrieval",
     FailureMode.LOW_CONTEXT_RELEVANCE.value: "Low Context Relevance",
     FailureMode.MISSING_CONTEXT.value: "Missing Context",
@@ -181,23 +186,23 @@ def _display_terminal(report: object, verbose: bool) -> None:
         report: DiagnosisReport instance.
         verbose: Whether to show detailed failure information.
     """
-    from openagent_eval.diagnosis.models import DiagnosisReport
-
     assert isinstance(report, DiagnosisReport)
 
     # Header
+    score = f"{report.overall_health:.1%}"
     console.print(
         Panel(
             f"[bold blue]Diagnosis Report[/bold blue]\n"
             f"Items analyzed: {report.total_items}\n"
-            f"Overall health: {report.overall_health:.1%}",
+            f"Overall health: {score}",
             title="Component Diagnosis",
             border_style="blue",
         )
     )
 
     # Health indicator
-    if report.overall_health >= 0.8:
+    in_healthy_range = report.overall_health >= 0.8
+    if in_healthy_range:
         health_color = "green"
         health_label = "Healthy"
     elif report.overall_health >= 0.5:
@@ -207,10 +212,18 @@ def _display_terminal(report: object, verbose: bool) -> None:
         health_color = "red"
         health_label = "Unhealthy"
 
-    console.print(
-        f"\n[bold {health_color}]System Health: {health_label} "
-        f"({report.overall_health:.1%})[/bold {health_color}]\n"
-    )
+    health_text = f"System Health: {health_label} ({score})"
+    if any(
+        counts["items_without_usable_scores"] > 0
+        for counts in report.diagnostic_coverage.values()
+    ):
+        # Avoid claiming health when checks are missing, but keep failures visible.
+        if in_healthy_range:
+            health_color = "yellow"
+            health_text = f"Health Score: {score}"
+        health_text += " (limited diagnostic coverage)"
+
+    console.print(f"\n[bold {health_color}]{health_text}[/bold {health_color}]\n")
 
     # Blame summary
     if report.blame_summary:
@@ -245,10 +258,12 @@ def _display_terminal(report: object, verbose: bool) -> None:
         console.print(failure_table)
         console.print()
 
+    _print_retrieval_error(report, verbose)
+
     # Detailed failures (verbose mode)
     if verbose and report.failures:
         console.print("[bold]Detailed Failures:[/bold]\n")
-        for i, failure in enumerate(report.failures[:20], 1):
+        for i, failure in enumerate(report.failures[:_MAX_DETAILED_FAILURES], 1):
             mode_label = _FAILURE_LABELS.get(failure.mode.value, failure.mode.value)
             blame_label = _BLAME_LABELS.get(failure.blame.value, failure.blame.value)
             question = failure.question[:80] + (
@@ -264,10 +279,9 @@ def _display_terminal(report: object, verbose: bool) -> None:
                 f"     Question: {escape(question)}\n"
             )
 
-        if len(report.failures) > 20:
-            console.print(
-                f"  [dim]... and {len(report.failures) - 20} more failures[/dim]\n"
-            )
+        hidden = len(report.failures) - _MAX_DETAILED_FAILURES
+        if hidden > 0:
+            console.print(f"  [dim]... and {hidden} more failures[/dim]\n")
 
     # Chunking issues
     if report.chunking_issues:
@@ -284,14 +298,28 @@ def _display_terminal(report: object, verbose: bool) -> None:
     console.print()
 
 
+def _print_retrieval_error(report: DiagnosisReport, verbose: bool) -> None:
+    """Print why retrieval first failed, unless the detailed failures show it.
+
+    Args:
+        report: DiagnosisReport instance.
+        verbose: Whether the detailed failures are shown.
+    """
+    for i, failure in enumerate(report.failures):
+        if failure.mode == FailureMode.RETRIEVAL_ERROR:
+            if not verbose or i >= _MAX_DETAILED_FAILURES:
+                # Errors can contain text like "[/x]", which Rich would
+                # otherwise read as markup.
+                console.print(f"{escape(failure.reason)}\n")
+            return
+
+
 def _output_json(report: object) -> None:
     """Output diagnosis report as JSON.
 
     Args:
         report: DiagnosisReport instance.
     """
-    from openagent_eval.diagnosis.models import DiagnosisReport
-
     assert isinstance(report, DiagnosisReport)
     # Plain text, not markup, and no wrapping, so the output stays valid JSON.
     console.print(

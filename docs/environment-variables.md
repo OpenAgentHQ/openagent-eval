@@ -47,7 +47,7 @@ only when no key is configured. For example, the OpenAI adapter resolves
 | `OPENAI_API_KEY` | `openagent_eval/providers/llm/openai.py:111`, `:116` |
 | `GEMINI_API_KEY` | `openagent_eval/providers/llm/gemini.py:123` |
 | `ANTHROPIC_API_KEY` | `openagent_eval/providers/llm/anthropic.py:116` |
-| `GROQ_API_KEY` | `openagent_eval/providers/llm/groq.py:105`, `:111` |
+| `GROQ_API_KEY` | `openagent_eval/providers/llm/groq.py:119`, `:134` |
 | `OPENROUTER_API_KEY` | `openagent_eval/providers/llm/openrouter.py:112` |
 
 The same five keys are also checked (without being consumed) by two

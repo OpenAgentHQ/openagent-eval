@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 import sys
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -15,6 +16,7 @@ from typer.testing import CliRunner
 from openagent_eval.cicd.plugin import OAEvalPlugin
 from openagent_eval.cli.main import app
 from openagent_eval.metrics.generation.exact_match import ExactMatch
+from openagent_eval.providers.llm.mock import MockLLMProvider
 from openagent_eval.providers.retrievers.mock import MockRetriever
 
 if TYPE_CHECKING:
@@ -171,6 +173,19 @@ class TestCrashedMetric:
         assert result.passed is False
         assert "exact_match" in result.summary["failures"][0]
 
+    def test_failed_item_fails_a_hallucination_gate(self, tmp_path, monkeypatch):
+        """Also with thresholds only: a failed item isn't free of hallucination."""
+        monkeypatch.setattr(
+            MockLLMProvider, "generate_with_usage", _raise_connection_error
+        )
+        config = _write_config(tmp_path, metrics={"generation": ["hallucination"]})
+
+        result = OAEvalPlugin.run_evaluation(
+            config, ["hallucination:lt:0.05"], fail_on_error=False
+        )
+
+        assert result.passed is False
+
     def test_dataset_metadata_cannot_hide_a_crash(self, tmp_path, monkeypatch):
         monkeypatch.setattr(ExactMatch, "evaluate", _raise_judge_error)
         config = _write_config(tmp_path)
@@ -182,6 +197,32 @@ class TestCrashedMetric:
         result = OAEvalPlugin.run_evaluation(config, ["exact_match:lte:0.1"])
 
         assert result.passed is False
+
+    @pytest.mark.parametrize(
+        ("metric", "column", "score"),
+        [("bleu", "bleu", float("nan")), ("rouge", "rouge1", 1.5)],
+    )
+    def test_invalid_hf_score_fails_the_run(
+        self, tmp_path, monkeypatch, metric, column, score
+    ):
+        """Unexpected compute() results stay metric errors and fail CI."""
+
+        class _FakeMetric:
+            def compute(self, **kwargs):
+                return {column: score}
+
+        monkeypatch.setitem(
+            sys.modules,
+            "evaluate",
+            SimpleNamespace(load=lambda name: _FakeMetric()),
+        )
+        config = _write_config(tmp_path, metrics={"generation": [metric]})
+
+        result = OAEvalPlugin.run_evaluation(config, [f"{metric}:gte:0.0"])
+
+        assert result.passed is False
+        assert f"{metric} failed on 1 item" in result.summary["failures"][0]
+        assert result.summary["metrics_summary"][metric] == 0.0
 
     def test_cli_test_exits_nonzero(self, tmp_path, monkeypatch):
         monkeypatch.setattr(ExactMatch, "evaluate", _raise_judge_error)

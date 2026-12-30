@@ -4,12 +4,27 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import warnings
 from typing import Any
 
 import pytest
 
-from openagent_eval.core.executor import Executor
+from openagent_eval.core.executor import Executor, TokenBucketRateLimiter
 from openagent_eval.exceptions import MetricExecutionError
+
+
+class TestConstructorValidation:
+    """Regression tests for eager max_workers validation."""
+
+    def test_negative_max_workers_raises_in_constructor(self) -> None:
+        """Negative max_workers must fail at construction, not on gather()."""
+        with pytest.raises(ValueError, match=">= 0"):
+            Executor(max_workers=-1)
+
+    def test_valid_max_workers_constructs(self) -> None:
+        """Positive max_workers values still construct normally."""
+        executor = Executor(max_workers=2)
+        assert executor.max_workers == 2
 
 
 class TestRunInThread:
@@ -109,6 +124,49 @@ class TestGatherCancellation:
         results = await executor.gather([make(1), make(2), make(3)])
         assert results == [2, 4, 6]
         executor.shutdown()
+
+    @pytest.mark.asyncio
+    async def test_gather_without_timeout(self) -> None:
+        """Test that apply_timeout=False leaves timing to the caller."""
+        executor = Executor(max_workers=2, timeout=0.01)
+
+        async def slow() -> str:
+            await asyncio.sleep(0.1)
+            return "done"
+
+        assert await executor.gather([slow()], apply_timeout=False) == ["done"]
+
+
+class TestEventLoopReuse:
+    """Regression tests for issue #604 (reuse across event loops)."""
+
+    def test_gather_reused_across_event_loops(self) -> None:
+        """The same Executor can run under consecutive asyncio.run() calls."""
+        executor = Executor(max_workers=1, timeout=5.0)
+
+        async def work(value: int) -> int:
+            await asyncio.sleep(0.01)
+            return value
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            first = asyncio.run(executor.gather([work(1), work(2)]))
+            second = asyncio.run(executor.gather([work(3), work(4)]))
+
+        assert first == [1, 2]
+        assert second == [3, 4]
+        assert not [w for w in caught if "never awaited" in str(w.message)]
+
+    def test_rate_limiter_reused_across_event_loops(self) -> None:
+        """A contended limiter lock does not stay bound to the old loop."""
+        limiter = TokenBucketRateLimiter(rate=100, capacity=1)
+
+        async def contended() -> None:
+            await limiter.acquire()
+            await asyncio.gather(limiter.acquire(), limiter.acquire())
+
+        asyncio.run(contended())
+        asyncio.run(contended())
 
 
 class TestLazyThreadPool:

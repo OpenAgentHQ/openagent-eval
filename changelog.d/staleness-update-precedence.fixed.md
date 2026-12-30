@@ -1,0 +1,1 @@
+Corpus staleness checks now prefer valid update timestamps over creation and publication dates, so recently edited documents are no longer flagged as stale based on their original date. (#656) (@neilangelomartinez)

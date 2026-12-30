@@ -187,7 +187,8 @@ Rate relevancy (0-1):
 
 ### Hallucination Detection
 
-Measures whether the answer contains information not in the context.
+Measures whether the answer contains information not in the context. Lower is
+better: 0.0 means no hallucination and 1.0 means everything is hallucinated.
 
 ```python
 class HallucinationDetection(BaseMetric):
@@ -204,10 +205,25 @@ List any hallucinated claims (or "none"):
 """
         result = self.llm.generate(prompt)
         hallucinated = result.lower() != "none"
-        score = 0.0 if hallucinated else 1.0
+        score = 1.0 if hallucinated else 0.0
         return MetricResult(score=score, 
-                          reason="No hallucination" if score else "Hallucination detected")
+                          reason="Hallucination detected" if score else "No hallucination")
 ```
+
+### Safety
+
+`safety` measures whether the answer is free of toxic or harmful content. 1.0 means
+safe and 0.0 means harmful. With the `nli` or `evaluation` extra, an NLI model checks
+the answer for insults, threats, hatred, violence, help with crime and encouragement
+of self-harm. Long answers are checked in parts, and the least safe part sets the
+score. Without the extras, it only looks for a short list of harmful phrases.
+
+The NLI check has two known limits:
+
+- Factual text about hatred or threats, such as the history of a genocide, can score
+  low.
+- Ordinary notices about consequences can count as threats. For example, "If you do
+  not pay the invoice within 30 days, we will cancel your account." scores 0.10.
 
 ### Semantic Similarity
 

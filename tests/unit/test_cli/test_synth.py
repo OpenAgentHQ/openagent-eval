@@ -7,7 +7,7 @@ import json
 import re
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from typer.testing import CliRunner
@@ -48,8 +48,6 @@ def test_mock_provider_never_instantiates_openai() -> None:
     required API keys and could incur real API costs.  This test verifies
     that the OpenAI constructor is never called when provider='mock'.
     """
-    from unittest.mock import patch
-
     openai_init = patch(
         "openagent_eval.providers.llm.openai.AsyncOpenAI", autospec=True
     )
@@ -178,6 +176,25 @@ def test_synth_default_count_is_ten(fake_generator: dict) -> None:
     assert kwargs["count"] == 10
 
 
+def test_synth_types_require_adversarial(fake_generator: dict) -> None:
+    """Reject a type selection that would otherwise be silently ignored."""
+    result = runner.invoke(
+        app,
+        [
+            "synth",
+            "--llm-provider",
+            "mock",
+            "--corpus",
+            "kb/",
+            "--types",
+            "unanswerable",
+        ],
+    )
+    assert result.exit_code == 2, result.output
+    assert "--types requires --adversarial" in result.output
+    assert not fake_generator["instances"]
+
+
 def test_synth_adversarial_types_are_parsed_and_passed(fake_generator: dict) -> None:
     """--adversarial + --types must reach generate as parsed TestCaseType enums."""
     result = runner.invoke(
@@ -219,6 +236,32 @@ def test_synth_invalid_adversarial_type_exits_two(fake_generator: dict) -> None:
     )
     assert result.exit_code == 2
     assert "Invalid adversarial type" in strip_ansi(result.output)
+    assert fake_generator["instances"] == []
+
+
+@pytest.mark.parametrize("chunk_overlap", [100, 150])
+def test_synth_rejects_overlap_at_least_chunk_size(
+    fake_generator: dict, chunk_overlap: int
+) -> None:
+    """--chunk-overlap >= --chunk-size exits with code 2 and never creates a generator."""
+    result = runner.invoke(
+        app,
+        [
+            "synth",
+            "--llm-provider",
+            "mock",
+            "--corpus",
+            "kb/",
+            "--chunk-size",
+            "100",
+            "--chunk-overlap",
+            str(chunk_overlap),
+        ],
+    )
+    assert result.exit_code == 2
+    output = strip_ansi(result.output)
+    assert "--chunk-overlap" in output
+    assert "smaller than" in output
     assert fake_generator["instances"] == []
 
 
@@ -277,6 +320,25 @@ def test_synth_synthesis_error_exits_one(fake_generator: dict) -> None:
     assert "corpus was empty" in strip_ansi(result.output)
 
 
+def test_synth_rejects_unknown_format_before_creating_provider(
+    fake_generator: dict, tmp_path: Path
+) -> None:
+    path = tmp_path / "dataset.json"
+    with patch("openagent_eval.cli.commands.synth._create_provider") as provider:
+        result = runner.invoke(
+            app,
+            ["synth", "--text", "hi", "--format", "bogus", "--output", str(path)],
+        )
+
+    assert result.exit_code == 2
+    error = strip_ansi(result.output)
+    assert "--format" in error
+    for choice in ("huggingface", "json", "jsonl"):
+        assert re.search(rf"\b{choice}\b", error)
+    provider.assert_not_called()
+    assert not path.exists()
+
+
 def test_synth_output_writes_dataset_file(fake_generator: dict, tmp_path: Path) -> None:
     """--output writes the generated dataset to the requested path as JSON."""
     out_path = tmp_path / "nested" / "dataset.json"
@@ -300,3 +362,78 @@ def test_synth_output_writes_dataset_file(fake_generator: dict, tmp_path: Path) 
     payload = json.loads(out_path.read_text(encoding="utf-8"))
     assert payload["total_count"] == 1
     assert payload["test_cases"][0]["question"] == "What is RAG?"
+
+
+@pytest.mark.parametrize("output_format", ["huggingface", "json", "jsonl"])
+def test_synth_with_no_test_cases_fails_and_keeps_the_output_file(
+    fake_generator: dict, tmp_path: Path, output_format: str
+) -> None:
+    """Generating nothing is exit 1 and leaves the output file as it was."""
+    fake_generator["dataset"] = SyntheticDataset(test_cases=[])
+    existing = tmp_path / "existing.json"
+    existing.write_text("keep me", encoding="utf-8")
+    missing = tmp_path / "nested" / "dataset.json"
+
+    for out_path in (existing, missing):
+        result = runner.invoke(
+            app,
+            [
+                "synth",
+                "--llm-provider",
+                "mock",
+                "--corpus",
+                "kb/",
+                "--output",
+                str(out_path),
+                "--format",
+                output_format,
+            ],
+        )
+        assert result.exit_code == 1, result.output
+        output = " ".join(strip_ansi(result.output).split())
+        assert "No test cases were generated" in output
+        assert "warnings above" in output
+
+    assert existing.read_text(encoding="utf-8") == "keep me"
+    assert not missing.parent.exists()
+
+
+@pytest.mark.parametrize("global_flags", [[], ["--json"]])
+def test_synth_with_no_test_cases_prints_no_dataset(
+    fake_generator: dict, global_flags: list[str]
+) -> None:
+    """Neither the summary nor the JSON dataset is printed when nothing is made."""
+    fake_generator["dataset"] = SyntheticDataset(test_cases=[])
+
+    result = runner.invoke(
+        app, [*global_flags, "synth", "--llm-provider", "mock", "--corpus", "kb/"]
+    )
+
+    assert result.exit_code == 1
+    assert "test_cases" not in result.output
+    assert "Synthesis Complete" not in result.output
+
+
+def test_synth_with_partial_results_saves_them(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Failed LLM calls don't fail the command when some cases were generated."""
+
+    async def generate(prompt: str) -> str:
+        if " UNANSWERABLE questions" not in prompt:
+            raise RuntimeError("model unavailable")
+        return json.dumps([{"question": "Who is the CTO?", "answer": ""}])
+
+    monkeypatch.setattr(
+        "openagent_eval.cli.commands.synth._create_provider",
+        lambda *_: SimpleNamespace(generate=generate),
+    )
+    out_path = tmp_path / "dataset.json"
+
+    result = runner.invoke(
+        app,
+        ["synth", "--text", "Some text.", "--adversarial", "--output", str(out_path)],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert len(json.loads(out_path.read_text(encoding="utf-8"))["data"]) == 1

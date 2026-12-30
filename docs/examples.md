@@ -39,11 +39,11 @@ config = Config(
 
 
 async def main() -> None:
-    engine = Engine(config)
+    engine = await Engine.create(config)
     try:
         report = await engine.run(dataset)
     finally:
-        engine.shutdown()
+        await engine.aclose()
     print(report.summary)
 
 
@@ -101,9 +101,16 @@ def test_faithfulness():
         retriever={"provider": "chroma", "settings": {"collection_name": "my_collection"}},
         metrics={"generation": ["faithfulness"], "retrieval": ["context_precision"]},
     )
-    engine = Engine(config)
     dataset = load_dataset(config.dataset)
-    report = asyncio.run(engine.run(dataset))
+
+    async def evaluate():
+        engine = await Engine.create(config)
+        try:
+            return await engine.run(dataset)
+        finally:
+            await engine.aclose()
+
+    report = asyncio.run(evaluate())
 
     assert report.summary["metrics_summary"]["faithfulness"] >= 0.8
     assert report.summary["failed_evaluations"] == 0
@@ -156,11 +163,11 @@ from openagent_eval.datasets.factory import load_dataset
 
 
 async def score_model(config: Config, dataset: list) -> dict:
-    engine = Engine(config)
+    engine = await Engine.create(config)
     try:
         report = await engine.run(dataset)
     finally:
-        engine.shutdown()
+        await engine.aclose()
     return report.summary["metrics_summary"]
 
 
@@ -208,6 +215,7 @@ Use the built-in `mock` providers for CI or local experimentation:
 ```yaml title="config.yaml"
 llm:
   provider: mock
+  model: mock
 retriever:
   provider: mock
 ```
@@ -229,6 +237,8 @@ Memory/BM25/FAISS retrievers embed locally via an embedder:
 ```yaml title="config.yaml"
 retriever:
   provider: memory
+  settings:
+    documents_path: data/corpus.json
   embedder:
     provider: sentence_transformers
     model: all-MiniLM-L6-v2
@@ -254,12 +264,12 @@ jobs:
           python-version: "3.12"
       - run: pip install "openagent-eval[evaluation]"
       - name: Run evaluation with thresholds
-        run: oaeval test config.yaml -t faithfulness:gte:0.8 -t answer_relevancy:gte:0.7 --json
+        run: oaeval test config.yaml -t faithfulness:gte:0.8 -t answer_relevancy:gte:0.5 --json
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 ```
 
-Threshold format is `metric:operator:value` with operators `gt`, `gte`, `lt`, `lte`, `eq`, `neq`. For offline CI runs (no external APIs), use the `mock` providers from the [offline dry-run](#offline-dry-run-no-api-keys) section.
+Threshold format is `metric:operator:value` with operators `gt`, `gte`, `lt`, `lte`, `eq`, `neq`. The 0.5 for `answer_relevancy` is only an example: the right threshold depends on the scoring method and on your answers. A correct answer whose wording differs from the question can score low, such as a short answer, a list of steps or an explanation, so check the threshold against answers you know are good. For offline CI runs (no external APIs), use the `mock` providers from the [offline dry-run](#offline-dry-run-no-api-keys) section.
 
 If you prefer pytest, the built-in plugin gives the same gating as a test:
 
@@ -270,7 +280,7 @@ from openagent_eval.cicd import OAEvalPlugin
 def test_rag_gate():
     result = OAEvalPlugin.run_evaluation(
         "config.yaml",
-        thresholds=["faithfulness:gte:0.8", "answer_relevancy:gte:0.7"],
+        thresholds=["faithfulness:gte:0.8", "answer_relevancy:gte:0.5"],
     )
     assert result.passed, result.summary
 ```
@@ -289,11 +299,11 @@ from openagent_eval.datasets.factory import load_dataset
 
 
 async def evaluate(config_path: str, dataset: list) -> dict:
-    engine = Engine(load_config(config_path))
+    engine = await Engine.create(load_config(config_path))
     try:
         report = await engine.run(dataset)
     finally:
-        engine.shutdown()
+        await engine.aclose()
     return report.summary["metrics_summary"]
 
 

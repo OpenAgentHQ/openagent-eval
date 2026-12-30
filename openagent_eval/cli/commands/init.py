@@ -31,7 +31,20 @@ RETRIEVER_PROVIDERS = [
     ("weaviate", "Weaviate"),
     ("faiss", "FAISS (local)"),
     ("memory", "In-memory (testing)"),
+    ("lancedb", "LanceDB"),
 ]
+
+# Retrievers that search a document file you provide
+_LOCAL_RETRIEVERS = frozenset({"bm25", "faiss", "memory"})
+# Retrievers whose config must name an embedder
+_EMBEDDER_RETRIEVERS = frozenset({"faiss", "lancedb", "memory", "pinecone", "qdrant"})
+_DEFAULT_DOCUMENTS_PATH = "data/corpus.json"
+_RETRIEVER_SETTINGS = {
+    "lancedb": {"uri": "./data/lancedb", "table": "docs"},
+    "pinecone": {"index_name": "my-index"},
+    "qdrant": {"collection_name": "my_collection", "url": "http://localhost:6333"},
+    "weaviate": {"collection": "MyCollection", "url": "http://localhost:8080"},
+}
 
 # Model options per provider
 MODEL_OPTIONS = {
@@ -47,18 +60,18 @@ MODEL_OPTIONS = {
         ("claude-opus-5-5", "Claude Opus 5.5 (powerful)"),
     ],
     "gemini": [
-        ("gemini-1.5-pro", "Gemini 1.5 Pro (recommended)"),
-        ("gemini-1.5-flash", "Gemini 1.5 Flash (fast)"),
-        ("gemini-2.0-flash", "Gemini 2.0 Flash (latest)"),
+        ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite (recommended)"),
+        ("gemini-3.6-flash", "Gemini 3.6 Flash"),
+        ("gemini-4-neon", "Gemini Neon"),
     ],
     "groq": [
-        ("llama-3.1-70b-versatile", "Llama 3.1 70B (recommended)"),
-        ("llama-3.1-8b-instant", "Llama 3.1 8B (fast)"),
-        ("mixtral-8x7b-32768", "Mixtral 8x7B"),
+        ("openai/gpt-oss-120b", "GPT-OSS 120B (recommended)"),
+        ("openai/gpt-oss-20b", "GPT-OSS 20B (fast)"),
+        ("qwen/qwen3.8-27b", "Qwen 3.8 27B (preview)"),
     ],
     "openrouter": [
         ("openai/gpt-4o", "GPT-4o via OpenRouter"),
-        ("anthropic/claude-sonnet-4-20250514", "Claude Sonnet via OpenRouter"),
+        ("anthropic/claude-sonnet-4.6", "Claude Sonnet 4.6 via OpenRouter"),
         ("meta-llama/llama-3.1-70b-instruct", "Llama 3.1 70B via OpenRouter"),
     ],
 }
@@ -209,12 +222,26 @@ def _interactive_wizard() -> str:
         choices=[str(i) for i in range(1, len(RETRIEVER_PROVIDERS) + 1)],
     )
     retriever_name = RETRIEVER_PROVIDERS[int(retriever_idx) - 1][0]
+    documents_path = None
+    if retriever_name in _LOCAL_RETRIEVERS:
+        documents_path = Prompt.ask(
+            "  Path to the documents to search (JSON or JSONL)",
+            default=_DEFAULT_DOCUMENTS_PATH,
+        )
 
     # 5. Metrics
     console.print("\n[bold]5. Metrics[/bold]")
-    console.print("  1. Quick (3 metrics) - Fast, basic evaluation")
-    console.print("  2. Standard (5 metrics) - Balanced (recommended)")
-    console.print("  3. Comprehensive (9 metrics) - Thorough, slower")
+    counts = {
+        name: sum(len(metrics) for metrics in preset.values())
+        for name, preset in METRIC_PRESETS.items()
+    }
+    console.print(f"  1. Quick ({counts['quick']} metrics) - Fast, basic evaluation")
+    console.print(
+        f"  2. Standard ({counts['standard']} metrics) - Balanced (recommended)"
+    )
+    console.print(
+        f"  3. Comprehensive ({counts['comprehensive']} metrics) - Thorough, slower"
+    )
     metrics_idx = Prompt.ask(
         "  Select metric preset",
         default="2",
@@ -244,10 +271,29 @@ def _interactive_wizard() -> str:
         retriever_provider=retriever_name,
         metrics=metrics,
         output_format=output_format,
+        documents_path=documents_path,
     )
 
     console.print("\n[dim]Configuration generated successfully![/dim]")
     return config
+
+
+def _retriever_section(provider: str, documents_path: str | None) -> dict[str, object]:
+    """Build a retriever section with the settings that provider needs."""
+    settings: dict[str, str]
+    if provider in _LOCAL_RETRIEVERS:
+        settings = {"documents_path": documents_path or _DEFAULT_DOCUMENTS_PATH}
+    else:
+        settings = _RETRIEVER_SETTINGS.get(
+            provider, {"collection_name": "my_collection"}
+        )
+    section: dict[str, object] = {"provider": provider, "settings": dict(settings)}
+    if provider in _EMBEDDER_RETRIEVERS:
+        section["embedder"] = {
+            "provider": "sentence_transformers",
+            "model": "all-MiniLM-L6-v2",
+        }
+    return section
 
 
 def _build_config(
@@ -257,6 +303,7 @@ def _build_config(
     retriever_provider: str,
     metrics: dict[str, list[str]],
     output_format: str,
+    documents_path: str | None = None,
 ) -> str:
     """Build YAML configuration string.
 
@@ -267,6 +314,7 @@ def _build_config(
         retriever_provider: Retriever provider name.
         metrics: Metrics configuration dict.
         output_format: Output format.
+        documents_path: Documents file for a retriever that searches one.
 
     Returns:
         YAML configuration string.
@@ -283,10 +331,7 @@ def _build_config(
     config = {
         "dataset": {"path": dataset_path},
         "llm": {"provider": llm_provider, "model": model, "temperature": 0.0},
-        "retriever": {
-            "provider": retriever_provider,
-            "settings": {"collection_name": "my_collection"},
-        },
+        "retriever": _retriever_section(retriever_provider, documents_path),
         "metrics": metrics,
         "report": {"output": output_format, "output_dir": "./reports"},
     }

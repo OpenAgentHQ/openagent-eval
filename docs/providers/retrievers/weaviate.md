@@ -64,7 +64,7 @@ from openagent_eval.core.engine import Engine
 
 config = Config(
     dataset={"path": "data/questions.json"},
-    llm={"provider": "mock"},
+    llm={"provider": "mock", "model": "mock"},
     retriever=RetrieverConfig(
         provider="weaviate",
         settings={"collection": "Article", "url": "http://localhost:8080"},
@@ -88,6 +88,8 @@ print(report.summary["metrics_summary"])
 | `embedder` | `Embedder \| null` | `null` | Optional; embed query locally if provided. |
 | `url` | `str \| null` | `null` | Falls back to `WEAVIATE_URL`. |
 | `api_key` | `str \| null` | `null` | Falls back to `WEAVIATE_API_KEY`. |
+
+`WEAVIATE_API_KEY` is also sent to a configured `http://` host, unencrypted.
 
 ## Troubleshooting
 

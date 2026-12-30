@@ -6,17 +6,18 @@ quality dimension, returning a score based on LLM judgment.
 
 from __future__ import annotations
 
-import asyncio
 import inspect
 import json
 import math
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal, get_args
 
 from loguru import logger
 
+from openagent_eval.exceptions.metric import MetricExecutionError
 from openagent_eval.metrics.base import BaseMetric, MetricResult
+from openagent_eval.utils.background_loop import run_blocking
 
 if TYPE_CHECKING:
     from openagent_eval.providers.base.llm import LLMProvider
@@ -30,58 +31,48 @@ _SCORE_LABEL_RE = re.compile(r"score\s*[:=]\s*(\d+\.?\d*(?:e[+-]?\d+)?)", re.IGN
 _BARE_DECIMAL_RE = re.compile(r"^\s*(\d+\.?\d*)\s*$")
 
 
-def _run_coroutine_blocking(coro: Any) -> Any:
-    """Run a coroutine to completion from a synchronous context.
-
-    Works whether or not an asyncio event loop is already running. This mirrors
-    the pattern in ``openagent_eval.cicd.plugin``: if there is no running loop
-    we drive the coroutine directly with ``asyncio.run``; if we are already
-    inside a running loop (e.g. the async evaluation pipeline), running the
-    coroutine on that same loop would raise ``RuntimeError`` (or deadlock via
-    ``run_coroutine_threadsafe``), so we execute it in a separate thread that
-    owns its own fresh event loop.
-
-    Args:
-        coro: The coroutine object to run.
-
-    Returns:
-        The value the coroutine resolves to.
-    """
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        # No loop running in this thread — safe to drive the coroutine here.
-        return asyncio.run(coro)
-
-    # A loop is already running in this thread. Hand the coroutine off to a
-    # worker thread with its own event loop so we do not touch the live one.
-    import concurrent.futures
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-        return pool.submit(asyncio.run, coro).result()
+_PremiseSource = Literal["question", "contexts", "ground_truth"]
 
 
 @dataclass(frozen=True)
 class JudgeCriteria:
-    """Criteria for LLM-as-Judge evaluation.
+    """Define what the judge compares and how it scores the answer.
 
     Attributes:
         name: Name of the quality dimension.
-        description: What this criteria measures.
-        scoring_prompt: Template prompt for scoring. Use {premise} and {hypothesis}.
+        description: What this criterion measures.
+        scoring_prompt: Prompt template with ``{premise}`` for the comparison
+            text and ``{hypothesis}`` for the answer being scored.
         passing_threshold: Minimum score to consider passing.
+        premise_source: Pipeline field to use when ``premise`` is omitted.
+            Choose ``"question"``, ``"contexts"`` or ``"ground_truth"``.
+            The default (``None``) requires an explicit ``premise``.
+
+    Raises:
+        ValueError: If ``premise_source`` is unsupported.
     """
 
     name: str
     description: str
     scoring_prompt: str
     passing_threshold: float = 0.7
+    premise_source: _PremiseSource | None = None
+
+    def __post_init__(self) -> None:
+        """Reject unsupported premise sources before evaluation starts."""
+        sources = get_args(_PremiseSource)
+        if self.premise_source is not None and self.premise_source not in sources:
+            raise ValueError(
+                f"Unsupported premise source {self.premise_source!r}. "
+                f"Expected one of {', '.join(sources)} or None."
+            )
 
 
 # Pre-defined criteria templates
 FAITHFULNESS_CRITERIA = JudgeCriteria(
     name="faithfulness",
     description="Whether the answer is supported by the context",
+    premise_source="contexts",
     scoring_prompt=(
         "Rate how well the following answer is supported by the context. "
         "Score from 0.0 (not supported at all) to 1.0 (fully supported).\n\n"
@@ -94,6 +85,7 @@ FAITHFULNESS_CRITERIA = JudgeCriteria(
 RELEVANCY_CRITERIA = JudgeCriteria(
     name="relevancy",
     description="Whether the answer addresses the question",
+    premise_source="question",
     scoring_prompt=(
         "Rate how well the following answer addresses the question. "
         "Score from 0.0 (completely irrelevant) to 1.0 (fully addresses the question).\n\n"
@@ -106,6 +98,7 @@ RELEVANCY_CRITERIA = JudgeCriteria(
 COMPREHENSIVENESS_CRITERIA = JudgeCriteria(
     name="comprehensiveness",
     description="How comprehensive and thorough the answer is",
+    premise_source="question",
     scoring_prompt=(
         "Rate how comprehensive and thorough the following answer is. "
         "Consider whether it covers all important aspects. "
@@ -118,26 +111,44 @@ COMPREHENSIVENESS_CRITERIA = JudgeCriteria(
 
 
 class LLMJudgeMetric(BaseMetric):
-    """Generic LLM-as-Judge metric for custom quality dimensions.
+    r"""Score a generated answer against a criterion using an LLM.
 
-    Uses an LLM provider to evaluate any custom quality criteria.
-    The LLM receives a scoring prompt and returns a numeric score.
+    Faithfulness compares the answer with the retrieved passages. Relevancy
+    and comprehensiveness compare it with the question. For a custom criterion,
+    set ``premise_source`` to select the comparison text.
+
+    The judge needs its own provider instance, separate from the pipeline's,
+    because a provider's connections belong to the event loop that opened them.
 
     Example:
-        ```python
-        from openagent_eval.metrics.generation.llm_judge import (
-            LLMJudgeMetric, FAITHFULNESS_CRITERIA
-        )
+        With a configured ``judge_provider``, compare a generated answer with a
+        reference. Here ``ground_truth`` fills ``{premise}`` and ``answer`` fills
+        ``{hypothesis}``.
 
-        judge = LLMJudgeMetric(
-            provider=openai_provider,
-            criteria=FAITHFULNESS_CRITERIA,
+        ```python
+        from openagent_eval.metrics import JudgeCriteria, LLMJudgeMetric
+
+        correctness = JudgeCriteria(
+            name="correctness",
+            description="How closely the answer matches the reference.",
+            premise_source="ground_truth",
+            scoring_prompt=(
+                "Rate how well the answer matches the reference.\n"
+                "Reference: {premise}\nAnswer: {hypothesis}\n"
+                'Return only a JSON object with a numeric "score" from 0 to 1.'
+            ),
         )
+        judge = LLMJudgeMetric(provider=judge_provider, criteria=correctness)
         result = judge.evaluate(
-            premise="The sky is blue.",
-            hypothesis="The sky is indeed blue and clear."
+            ground_truth="Record both the timeout and the passing retry.",
+            answer="Record the passing retry.",
         )
         ```
+
+        Read the score from ``result.score``. For a pipeline run, supply
+        ``ground_truth`` on each dataset item. The pipeline supplies ``answer``.
+        ``Engine(config, metrics=[(judge.name, judge)])`` runs this judge alone,
+        replacing the metrics selected in the configuration.
     """
 
     def __init__(
@@ -157,46 +168,68 @@ class LLMJudgeMetric(BaseMetric):
         self.description = self._criteria.description
 
     def evaluate(self, **kwargs: Any) -> MetricResult:
-        """Evaluate using LLM judge.
+        """Score an answer using explicit inputs or pipeline fields.
+
+        Explicit ``premise`` and ``hypothesis`` values take precedence independently,
+        even when empty. Only omitted arguments use the pipeline fields.
 
         Args:
-            premise: The context or question.
-            hypothesis: The answer or text to evaluate.
+            premise: Comparison text. Defaults to the field selected by
+                ``JudgeCriteria.premise_source``.
+            hypothesis: Text to score. Defaults to ``answer``.
+            question: The user's question.
+            contexts: List of retrieved passages. The judge joins nonblank
+                passages in retrieval order with a blank line between them.
+            ground_truth: Reference answer.
+            answer: Generated answer.
 
         Returns:
-            MetricResult with LLM-judged score.
+            A ``MetricResult`` with the judge's score. If either input is missing
+            or empty after mapping, the score is 0.0 and the provider is not called.
+
+        Raises:
+            MetricExecutionError: If the judge fails or its reply has no score.
         """
-        premise = kwargs.get("premise", "")
-        hypothesis = kwargs.get("hypothesis", "")
+        prompt = self._build_prompt(kwargs)
+        if prompt is None:
+            return self._missing_inputs()
+        try:
+            response: Any = self._provider.generate(prompt)
+            if inspect.iscoroutine(response):
+                response = run_blocking(response)
+            return self._scored(response)
+        except Exception as e:
+            raise self._failure(e) from e
 
+    def _build_prompt(self, inputs: dict[str, Any]) -> str | None:
+        """Fill in the scoring prompt, or return None if an input is missing."""
+        source = self._criteria.premise_source
+        if "premise" in inputs:
+            premise = inputs["premise"]
+        elif source in ("question", "ground_truth"):
+            premise = inputs.get(source)
+        elif source == "contexts":
+            contexts = inputs.get("contexts") or []
+            premise = "\n\n".join(passage for passage in contexts if passage.strip())
+        else:
+            premise = None
+
+        hypothesis = inputs.get("hypothesis", inputs.get("answer", ""))
         if not premise or not hypothesis:
-            return MetricResult(
-                score=0.0,
-                reason="Missing premise or hypothesis",
-                metadata={"method": "llm_judge", "criteria": self._criteria.name},
-            )
-
-        # Build prompt
-        prompt = self._criteria.scoring_prompt.format(
+            return None
+        return self._criteria.scoring_prompt.format(
             premise=premise, hypothesis=hypothesis
         )
 
-        try:
-            raw_response: Any = self._provider.generate(prompt)
-            # Handle both sync and async providers. When ``generate`` is a
-            # coroutine we must drive it to completion even if we are already
-            # inside a running event loop (the async evaluation pipeline).
-            if inspect.iscoroutine(raw_response):
-                raw_response = _run_coroutine_blocking(raw_response)
-            score = self._parse_score(raw_response)
-        except Exception as e:
-            logger.error("LLM judge failed: {}", e)
-            return MetricResult(
-                score=0.0,
-                reason=f"LLM judge failed: {e}",
-                metadata={"method": "llm_judge", "error": str(e)},
-            )
+    def _missing_inputs(self) -> MetricResult:
+        return MetricResult(
+            score=0.0,
+            reason="Missing premise or hypothesis",
+            metadata={"method": "llm_judge", "criteria": self._criteria.name},
+        )
 
+    def _scored(self, response: str) -> MetricResult:
+        score = self._parse_score(response)
         return MetricResult(
             score=score,
             reason=f"LLM judge ({self._criteria.name}): {score:.4f}",
@@ -207,12 +240,18 @@ class LLMJudgeMetric(BaseMetric):
             },
         )
 
+    def _failure(self, error: Exception) -> MetricExecutionError:
+        return MetricExecutionError(
+            f"LLM judge failed: {error}", metric_name=self.name, original_error=error
+        )
+
     def _parse_score(self, response: str) -> float:
-        """Parse numeric score from LLM response text."""
+        """Parse numeric score from LLM response text.
+
+        Raises:
+            ValueError: If the text has no usable score.
+        """
         text = response.strip()
-        if not text:
-            logger.warning("LLM judge: empty response, using default score 0.5")
-            return 0.5
 
         for candidate in self._json_score_candidates(text):
             try:
@@ -252,11 +291,7 @@ class LLMJudgeMetric(BaseMetric):
             )
             return self._clamp_normalized_score(float(bare_match.group(1)))
 
-        logger.warning(
-            "LLM judge: failed to parse score from response, using default 0.5: {}",
-            response[:200],
-        )
-        return 0.5
+        raise ValueError(f"the reply has no score: {text[:200]!r}")
 
     @staticmethod
     def _json_score_candidates(text: str) -> list[str]:
@@ -283,49 +318,31 @@ class LLMJudgeMetric(BaseMetric):
 
 
 class AsyncLLMJudgeMetric(LLMJudgeMetric):
-    """Async version of LLMJudgeMetric for use in async pipelines."""
+    """Async version of LLMJudgeMetric for use in async pipelines.
+
+    The judge needs its own provider instance, separate from the pipeline's,
+    because a provider's connections belong to the event loop that opened them.
+    """
 
     async def evaluate_async(self, **kwargs: Any) -> MetricResult:
-        """Evaluate asynchronously.
+        """Score an answer asynchronously using the same mapping as ``evaluate``.
 
         Args:
-            premise: The context or question.
-            hypothesis: The answer or text to evaluate.
+            **kwargs: Explicit ``premise`` and ``hypothesis`` values override the
+                selected pipeline field (``question``, ``contexts`` or ``ground_truth``)
+                and ``answer``, respectively.
 
         Returns:
-            MetricResult with LLM-judged score.
+            A ``MetricResult`` with the judge's score. If either input is missing
+            or empty after mapping, the score is 0.0 and the provider is not called.
+
+        Raises:
+            MetricExecutionError: If the judge fails or its reply has no score.
         """
-        premise = kwargs.get("premise", "")
-        hypothesis = kwargs.get("hypothesis", "")
-
-        if not premise or not hypothesis:
-            return MetricResult(
-                score=0.0,
-                reason="Missing premise or hypothesis",
-                metadata={"method": "llm_judge", "criteria": self._criteria.name},
-            )
-
-        prompt = self._criteria.scoring_prompt.format(
-            premise=premise, hypothesis=hypothesis
-        )
-
+        prompt = self._build_prompt(kwargs)
+        if prompt is None:
+            return self._missing_inputs()
         try:
-            response = await self._provider.generate(prompt)
-            score = self._parse_score(response)
+            return self._scored(await self._provider.generate(prompt))
         except Exception as e:
-            logger.error("Async LLM judge failed: {}", e)
-            return MetricResult(
-                score=0.0,
-                reason=f"LLM judge failed: {e}",
-                metadata={"method": "llm_judge", "error": str(e)},
-            )
-
-        return MetricResult(
-            score=score,
-            reason=f"LLM judge ({self._criteria.name}): {score:.4f}",
-            metadata={
-                "method": "llm_judge",
-                "criteria": self._criteria.name,
-                "provider": self._provider.name,
-            },
-        )
+            raise self._failure(e) from e

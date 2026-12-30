@@ -14,17 +14,19 @@ class FailureMode(StrEnum):
     """Enumeration of RAG failure modes.
 
     Each mode maps to a specific component failure:
-    - Retrieval failures: empty_retrieval, low_context_relevance, stale_index, embedding_mismatch
-    - Generation failures: hallucination, off_topic_answer
+    - Retrieval failures: retrieval_error, empty_retrieval, low_context_relevance, stale_index, embedding_mismatch
+    - Generation failures: generation_error, hallucination, off_topic_answer
     - Chunking failures: chunking_split_info_lost
     - Context failures: missing_context
     - Agent trajectory failures: wrong_tool_call, wrong_tool_arguments,
       missing_tool_call, extra_tool_call, tool_error, step_limit_reached
     """
 
+    RETRIEVAL_ERROR = "retrieval_error"
     EMPTY_RETRIEVAL = "empty_retrieval"
     LOW_CONTEXT_RELEVANCE = "low_context_relevance"
     MISSING_CONTEXT = "missing_context"
+    GENERATION_ERROR = "generation_error"
     HALLUCINATION = "hallucination"
     OFF_TOPIC_ANSWER = "off_topic_answer"
     CHUNKING_SPLIT_INFO_LOST = "chunking_split_info_lost"
@@ -95,6 +97,9 @@ class ComponentScores:
         context_lengths: Lengths of retrieved contexts in characters.
         answer_length: Length of the generated answer in characters.
         latency_ms: Total latency in milliseconds.
+        retrieval_error: Why the retriever failed, or None if it worked. When
+            set, the contexts are a fallback and not the retriever's.
+        generation_error: Why the item failed to produce an answer, if known.
     """
 
     question: str = ""
@@ -104,6 +109,8 @@ class ComponentScores:
     context_lengths: list[int] = field(default_factory=list)
     answer_length: int = 0
     latency_ms: float | None = None
+    retrieval_error: str | None = None
+    generation_error: str | None = None
 
 
 @dataclass
@@ -154,6 +161,11 @@ class DiagnosisReport:
         chunking_issues: Detected chunking quality issues.
         recommendations: Actionable recommendations.
         overall_health: Overall health score (0.0–1.0).
+        diagnostic_coverage: Counts of ``eligible_items`` and
+            ``items_without_usable_scores`` for retrieval and generation.
+            Tool-only items and failed model calls are excluded from both counts.
+            Empty and failed retrievals are diagnosed directly and excluded from
+            retrieval counts.
     """
 
     total_items: int = 0
@@ -163,6 +175,7 @@ class DiagnosisReport:
     chunking_issues: list[ChunkingIssue] = field(default_factory=list)
     recommendations: list[str] = field(default_factory=list)
     overall_health: float = 1.0
+    diagnostic_coverage: dict[str, dict[str, int]] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, object]:
         """Serialize to a JSON-compatible dictionary."""
@@ -193,4 +206,5 @@ class DiagnosisReport:
             ],
             "recommendations": self.recommendations,
             "overall_health": self.overall_health,
+            "diagnostic_coverage": self.diagnostic_coverage,
         }

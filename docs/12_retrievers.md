@@ -17,8 +17,16 @@ archive = "my_package.search:ArchiveRetriever"
 
 Install the package in the same Python environment as OpenAgent Eval, then
 select it with `retriever.provider: archive`. The factory passes configured
-settings and any configured embedder to the constructor. A subclass can
+settings and any configured embedder the constructor accepts. A subclass can
 declare `SETTINGS_KEYS` to warn about and drop unrecognized settings.
+A subclass of a built-in retriever inherits its `SETTINGS_KEYS`. If the subclass
+has its own `__init__`, the inherited keys are ignored and it gets every setting,
+unless it declares its own `SETTINGS_KEYS`.
+`k` is always accepted and never counts as unrecognized. It is passed to the
+constructor only if the constructor can take it.
+If a plugin has no `SETTINGS_KEYS` and its constructor doesn't seem to take `k`, a warning says so and
+retrieval still uses the configured `k`; to receive it, name `k` as a constructor
+parameter or list it in `SETTINGS_KEYS` with the plugin's other settings.
 An installed entry point takes precedence over a built-in of the same name.
 Two installed entries with the same name produce an ambiguity error.
 
@@ -31,7 +39,7 @@ dataset:
 
 llm:
   provider: groq
-  model: llama-3.3-70b-versatile
+  model: openai/gpt-oss-120b
   temperature: 0.0
 
 retriever:
@@ -78,7 +86,7 @@ class MyRetriever(Retriever):
 
 ## Embedders
 
-Vector retrievers (memory, FAISS, Qdrant, Pinecone, pgvector) need query and
+Vector retrievers (memory, FAISS, Qdrant, Pinecone, pgvector, LanceDB) need query and
 document embeddings. OpenAgent Eval provides an `Embedder` abstraction so the
 retrieval layer stays embedding-agnostic. Configure it once under
 `retriever.embedder` and it is injected automatically:
@@ -86,6 +94,8 @@ retrieval layer stays embedding-agnostic. Configure it once under
 ```yaml
 retriever:
   provider: memory
+  settings:
+    documents_path: data/corpus.json
   embedder:
     provider: sentence_transformers
     model: all-MiniLM-L6-v2      # 384-dim, local, no API key
@@ -102,12 +112,19 @@ internally.
 ## Score normalization
 
 Different backends report relevance in incompatible scales (cosine distance,
-L2, inner product, raw BM25/Elasticsearch `_score`). All retrievers funnel raw
+L2, inner product, raw BM25/Elasticsearch/OpenSearch `_score`). All retrievers funnel raw
 scores through the shared helpers in `providers/retrievers/_scoring.py`
 (`normalize_distance`, `minmax_normalize`, `rank_based_normalize`) so every
 `Document.score` lands in `[0.0, 1.0]`.
 
 ## Built-in retrievers
+
+Every built-in retriever warns about a misspelled or unknown setting, suggests
+the closest name and ignores it.
+
+`memory`, `bm25` and `faiss` need documents. Set `documents` or
+`documents_path`. With no documents, `oaeval run` counts every item as a
+retrieval failure.
 
 ### `memory` — in-memory vector store (recommended for local eval)
 - **Install:** `pip install numpy` (also included in `openagent-eval[corpus]`)
@@ -183,13 +200,14 @@ retriever:
 ### `pinecone` — Pinecone
 - **Install:** `pip install openagent-eval[pinecone]`
 - **Embedder:** required
+- **API key:** export `PINECONE_API_KEY` before running (config values are used literally and are not expanded)
 
 ```yaml
 retriever:
   provider: pinecone
   settings:
     index_name: my-index
-    api_key: $PINECONE_API_KEY
+    # api_key omitted -> falls back to the PINECONE_API_KEY env var
   embedder:
     provider: sentence_transformers
     model: all-MiniLM-L6-v2
@@ -217,11 +235,15 @@ retriever:
   provider: faiss
   settings:
     documents_path: data/corpus.json
-    metric: cosine        # or "l2"
+    metric: cosine        # or "l2" (default) or "ip"
   embedder:
     provider: sentence_transformers
     model: all-MiniLM-L6-v2
 ```
+
+To load a prebuilt index, add `index_path`. Keep `documents_path`, with the
+documents in the order they were added to the index. See
+[FAISS](providers/retrievers/faiss.md).
 
 ### `pgvector` — PostgreSQL + pgvector
 - **Install:** `pip install openagent-eval[pgvector]`
@@ -250,6 +272,40 @@ retriever:
     index: my-index
     mode: lexical          # or "knn"
     vector_field: embedding
+  embedder:
+    provider: sentence_transformers
+    model: all-MiniLM-L6-v2
+```
+
+### `opensearch` — OpenSearch
+
+Install with `pip install "openagent-eval[opensearch]"`. The default lexical
+mode searches the `content` field without an embedder.
+
+```yaml
+retriever:
+  provider: opensearch
+  settings:
+    hosts: ["http://localhost:9200"]
+    index: my-index
+    mode: lexical
+```
+
+For vector search, set `mode: knn` and configure `retriever.embedder` with
+the model used to index the documents. See the
+[OpenSearch guide](providers/retrievers/opensearch.md) for both modes.
+
+### `lancedb` — LanceDB
+- **Install:** `pip install openagent-eval[lancedb]`
+- **Embedder:** required
+
+```yaml
+retriever:
+  provider: lancedb
+  settings:
+    uri: ./data/lancedb   # folder of an existing database
+    table: docs
+    metric: cosine        # or "l2" or "dot"
   embedder:
     provider: sentence_transformers
     model: all-MiniLM-L6-v2

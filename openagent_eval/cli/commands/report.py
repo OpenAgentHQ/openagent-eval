@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import typer
 from rich.console import Console
@@ -12,9 +12,11 @@ from openagent_eval.cli.context import get_context
 from openagent_eval.cli.utils.constants import DEFAULT_OUTPUT_DIR
 from openagent_eval.cli.utils.helpers import get_report_generator, resolve_report_id
 from openagent_eval.exceptions.cli import CommandError
-from openagent_eval.reports._config import report_config
 from openagent_eval.reports.manager import ReportManager
 from openagent_eval.reports.terminal import TerminalReport
+
+if TYPE_CHECKING:
+    from openagent_eval.core.engine import EvaluationReport
 
 console = Console()
 
@@ -55,7 +57,7 @@ def report_command(
     """
     ctx = get_context()
 
-    if not ctx.json_output and output != "json":
+    if not ctx.json_output and output == "terminal":
         console.print("[bold blue]OpenAgent Eval[/bold blue] - Report Viewer")
         console.print(f"[dim]Report: {report_id}[/dim]\n")
 
@@ -84,41 +86,30 @@ def report_command(
     if output == "terminal":
         gen = TerminalReport()
         gen.print_report(evaluation_report)
+        console.print(f"\n[dim]Report ID: {data.get('report_id', 'unknown')}[/dim]")
     else:
+        # Write the document verbatim, without Rich markup, wrapping or newline conversion.
         report_content = generator.generate(evaluation_report)
-        console.print(report_content)
-
-    console.print(f"\n[dim]Report ID: {data.get('report_id', 'unknown')}[/dim]")
+        typer.echo(report_content.encode("utf-8"), nl=False)
 
 
-def _output_json_report(report: object, data: dict[str, Any]) -> None:
-    """Output report as JSON.
+def _output_json_report(report: EvaluationReport, data: dict[str, Any]) -> None:
+    """Output report in the documented JSONReport schema.
 
     Args:
-        report: Evaluation report object.
+        report: Reconstructed evaluation report.
         data: Raw report data dict.
     """
     import json
 
-    # Extract useful fields from the report
-    output_data = {
-        "report_id": data.get("report_id", "unknown"),
-        "created_at": data.get("created_at")
-        or data.get("metadata", {}).get("timestamp", "unknown"),
-    }
+    from openagent_eval.reports.json_report import JSONReport
 
-    # Add summary if available
-    if hasattr(report, "summary"):
-        output_data["summary"] = report.summary
+    output_data = json.loads(JSONReport().generate(report))
+    output_data["report_id"] = data.get("report_id", "unknown")
+    saved_metadata = data.get("metadata")
+    saved_timestamp = (
+        saved_metadata.get("timestamp") if isinstance(saved_metadata, dict) else None
+    )
+    output_data["created_at"] = data.get("created_at") or saved_timestamp or "unknown"
 
-    # Add raw data
-    if "scores" in data:
-        output_data["scores"] = data["scores"]
-    if "metrics" in data:
-        output_data["metrics"] = data["metrics"]
-    if "config" in data or "configuration" in data:
-        output_data["config"] = report_config(
-            data.get("config") or data.get("configuration") or {}
-        )
-
-    typer.echo(json.dumps(output_data, indent=2, default=str))
+    typer.echo(json.dumps(output_data, indent=2, ensure_ascii=False, default=str))

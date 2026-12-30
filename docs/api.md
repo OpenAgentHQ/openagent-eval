@@ -137,7 +137,7 @@ class MyRetriever(Retriever):
 ```
 
 Built-in implementations live under `openagent_eval.providers.retrievers` (chroma, memory, bm25, faiss,
-qdrant, pinecone, weaviate, elasticsearch, pgvector, http, mock).
+qdrant, pinecone, weaviate, elasticsearch, opensearch, pgvector, lancedb, http, mock).
 
 ### `Embedder` (base)
 

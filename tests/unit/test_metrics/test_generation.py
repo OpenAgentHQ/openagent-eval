@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-import os
+import sys
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
@@ -18,6 +20,7 @@ from openagent_eval.metrics.generation import (
     SchemaConformance,
     SemanticSimilarity,
 )
+from openagent_eval.metrics.generation._claims import ClaimSupport
 
 
 class TestExactMatch:
@@ -102,6 +105,16 @@ class TestF1Score:
         result = self.metric.evaluate(answer="", ground_truth="")
         assert result.score == 1.0
 
+    @pytest.mark.parametrize(
+        "kwargs", [{"ground_truth": None}, {}], ids=["none", "omitted"]
+    )
+    def test_empty_answer_without_reference(self, kwargs):
+        """A missing reference cannot match an empty answer."""
+        result = self.metric.evaluate(answer="", **kwargs)
+        assert result.score == 0.0
+        assert result.reason == "No ground truth provided"
+        assert result.metadata == {"precision": 0.0, "recall": 0.0}
+
     # --- L19 regression: F1 uses Counter (multiset) not set ---
     def test_repeated_words_counted(self):
         """L19: Repeated words are counted, not deduplicated."""
@@ -142,6 +155,110 @@ class TestBLEU:
         result = self.metric.evaluate(answer="", ground_truth="Some text")
         assert result.score == 0.0
 
+    @pytest.mark.parametrize(
+        "error", [ConnectionError("offline"), ImportError("missing dependency")]
+    )
+    def test_fallback_when_evaluate_load_fails(self, monkeypatch, error):
+        """evaluate.load failure uses simple fallback, caches failure, warns once."""
+        calls = 0
+
+        def _fail(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            raise error
+
+        monkeypatch.setitem(sys.modules, "evaluate", SimpleNamespace(load=_fail))
+        with patch("openagent_eval.metrics.generation.bleu.logger.warning") as warning:
+            first = self.metric.evaluate(
+                answer="the cat sat",
+                ground_truth="the cat sat",
+            )
+            second = self.metric.evaluate(
+                answer="dogs run fast",
+                ground_truth="the cat sat",
+            )
+
+        assert first.score == pytest.approx(1.0)
+        assert second.score == 0.0
+        assert first.metadata["method"] == "simple_unigram"
+        assert second.metadata["method"] == "simple_unigram"
+        assert calls == 1
+        warning.assert_called_once()
+        assert type(error).__name__ in str(warning.call_args)
+
+    def test_loaded_hf_metric_is_cached_across_items(self, monkeypatch):
+        """A successful evaluate.load() is reused instead of reloaded per item."""
+        calls = 0
+
+        class _FakeMetric:
+            def __init__(self):
+                self.answers: list[str] = []
+
+            def compute(self, **kwargs):
+                answer = kwargs["predictions"][0]
+                self.answers.append(answer)
+                return {"bleu": 0.75 if answer == "first" else 0.25}
+
+        fake = _FakeMetric()
+
+        def _load(name):
+            nonlocal calls
+            calls += 1
+            if calls > 1:
+                raise ConnectionError("loader must not be called again")
+            return fake
+
+        monkeypatch.setitem(sys.modules, "evaluate", SimpleNamespace(load=_load))
+
+        first = self.metric.evaluate(answer="first", ground_truth="the cat sat")
+        second = self.metric.evaluate(answer="second", ground_truth="the cat sat")
+        third = self.metric.evaluate(answer="first", ground_truth="the cat sat")
+
+        assert first.score == pytest.approx(0.75)
+        assert second.score == pytest.approx(0.25)
+        assert third.score == pytest.approx(0.75)
+        assert first.metadata["method"] == "evaluate"
+        assert second.metadata["method"] == "evaluate"
+        assert calls == 1
+        assert fake.answers == ["first", "second", "first"]
+
+    def test_compute_error_propagates(self, monkeypatch):
+        """Unexpected compute failures propagate instead of falling back."""
+
+        class _FakeMetric:
+            def compute(self, **kwargs):
+                raise RuntimeError("bad input")
+
+        fake = _FakeMetric()
+        monkeypatch.setitem(
+            sys.modules, "evaluate", SimpleNamespace(load=lambda name: fake)
+        )
+        with pytest.raises(RuntimeError, match="bad input"):
+            self.metric.evaluate(
+                answer="the cat sat",
+                ground_truth="the cat sat",
+            )
+        assert getattr(self.metric, "_hf_load_failed", False) is False
+
+    @pytest.mark.parametrize("score", [float("nan"), 1.5])
+    def test_invalid_hf_score_raises_validation_error(self, monkeypatch, score):
+        """Invalid HF scores propagate MetricResult validation errors."""
+
+        class _FakeMetric:
+            def compute(self, **kwargs):
+                return {"bleu": score}
+
+        fake = _FakeMetric()
+        monkeypatch.setitem(
+            sys.modules, "evaluate", SimpleNamespace(load=lambda name: fake)
+        )
+        with pytest.raises(ValueError, match="Score must be between 0.0 and 1.0"):
+            self.metric.evaluate(
+                answer="the cat sat",
+                ground_truth="the cat sat",
+            )
+        assert getattr(self.metric, "_hf_load_failed", False) is False
+
 
 class TestROUGE:
     """Tests for ROUGE metric."""
@@ -179,7 +296,9 @@ class TestROUGE:
         def _force_fallback(*args, **kwargs):
             raise ImportError("force fallback path")
 
-        monkeypatch.setattr(self.metric, "_evaluate_with_hf", _force_fallback)
+        monkeypatch.setitem(
+            sys.modules, "evaluate", SimpleNamespace(load=_force_fallback)
+        )
 
         partial = self.metric.evaluate(
             answer="cat",
@@ -193,6 +312,110 @@ class TestROUGE:
         assert partial.score == pytest.approx(1 / 3)
         assert full.score == 1.0
         assert partial.metadata["method"] == "simple_recall"
+
+    @pytest.mark.parametrize(
+        "error", [ConnectionError("offline"), ImportError("missing dependency")]
+    )
+    def test_fallback_when_evaluate_load_fails(self, monkeypatch, error):
+        """evaluate.load failure uses simple fallback, caches failure, warns once."""
+        calls = 0
+
+        def _fail(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            raise error
+
+        monkeypatch.setitem(sys.modules, "evaluate", SimpleNamespace(load=_fail))
+        with patch("openagent_eval.metrics.generation.rouge.logger.warning") as warning:
+            first = self.metric.evaluate(
+                answer="the cat sat",
+                ground_truth="the cat sat",
+            )
+            second = self.metric.evaluate(
+                answer="dogs run fast",
+                ground_truth="the cat sat",
+            )
+
+        assert first.score == pytest.approx(1.0)
+        assert second.score == 0.0
+        assert first.metadata["method"] == "simple_recall"
+        assert second.metadata["method"] == "simple_recall"
+        assert calls == 1
+        warning.assert_called_once()
+        assert type(error).__name__ in str(warning.call_args)
+
+    def test_loaded_hf_metric_is_cached_across_items(self, monkeypatch):
+        """A successful evaluate.load() is reused instead of reloaded per item."""
+        calls = 0
+
+        class _FakeMetric:
+            def __init__(self):
+                self.answers: list[str] = []
+
+            def compute(self, **kwargs):
+                answer = kwargs["predictions"][0]
+                self.answers.append(answer)
+                return {"rouge1": 0.75 if answer == "first" else 0.25}
+
+        fake = _FakeMetric()
+
+        def _load(name):
+            nonlocal calls
+            calls += 1
+            if calls > 1:
+                raise ConnectionError("loader must not be called again")
+            return fake
+
+        monkeypatch.setitem(sys.modules, "evaluate", SimpleNamespace(load=_load))
+
+        first = self.metric.evaluate(answer="first", ground_truth="the cat sat")
+        second = self.metric.evaluate(answer="second", ground_truth="the cat sat")
+        third = self.metric.evaluate(answer="first", ground_truth="the cat sat")
+
+        assert first.score == pytest.approx(0.75)
+        assert second.score == pytest.approx(0.25)
+        assert third.score == pytest.approx(0.75)
+        assert first.metadata["method"] == "evaluate"
+        assert second.metadata["method"] == "evaluate"
+        assert calls == 1
+        assert fake.answers == ["first", "second", "first"]
+
+    def test_compute_error_propagates(self, monkeypatch):
+        """Unexpected compute failures propagate instead of falling back."""
+
+        class _FakeMetric:
+            def compute(self, **kwargs):
+                raise RuntimeError("bad input")
+
+        fake = _FakeMetric()
+        monkeypatch.setitem(
+            sys.modules, "evaluate", SimpleNamespace(load=lambda name: fake)
+        )
+        with pytest.raises(RuntimeError, match="bad input"):
+            self.metric.evaluate(
+                answer="the cat sat",
+                ground_truth="the cat sat",
+            )
+        assert getattr(self.metric, "_hf_load_failed", False) is False
+
+    @pytest.mark.parametrize("score", [float("nan"), 1.5])
+    def test_invalid_hf_score_raises_validation_error(self, monkeypatch, score):
+        """Invalid HF scores propagate MetricResult validation errors."""
+
+        class _FakeMetric:
+            def compute(self, **kwargs):
+                return {"rouge1": score}
+
+        fake = _FakeMetric()
+        monkeypatch.setitem(
+            sys.modules, "evaluate", SimpleNamespace(load=lambda name: fake)
+        )
+        with pytest.raises(ValueError, match="Score must be between 0.0 and 1.0"):
+            self.metric.evaluate(
+                answer="the cat sat",
+                ground_truth="the cat sat",
+            )
+        assert getattr(self.metric, "_hf_load_failed", False) is False
 
 
 class TestSchemaConformance:
@@ -230,6 +453,33 @@ class TestSchemaConformance:
         assert result.score == 0.0
         assert result.metadata["valid"] is False
         assert result.metadata["json_parseable"] is False
+
+    @pytest.mark.parametrize("token", ["NaN", "Infinity", "-Infinity"])
+    def test_non_json_constants_are_invalid(self, token):
+        result = self.metric.evaluate(
+            answer=f'{{"readings": [0, {token}]}}',
+            metadata={
+                "json_schema": {
+                    "type": "object",
+                    "properties": {
+                        "readings": {"type": "array", "items": {"type": "number"}}
+                    },
+                }
+            },
+        )
+
+        assert result.score == 0.0
+        assert result.reason == "Answer is not valid JSON"
+        assert result.metadata == {"valid": False, "json_parseable": False}
+
+    def test_quoted_constants_are_valid_strings(self):
+        result = self.metric.evaluate(
+            answer='["NaN", "Infinity", "-Infinity"]',
+            metadata={"json_schema": {"type": "array", "items": {"type": "string"}}},
+        )
+
+        assert result.score == 1.0
+        assert result.metadata == {"valid": True, "json_parseable": True}
 
     def test_partial_schema_violation(self):
         """Valid JSON with one invalid field receives a partial score."""
@@ -554,7 +804,16 @@ class TestSemanticSimilarity:
 
 
 class TestFaithfulness:
-    """Tests for Faithfulness metric."""
+    """Tests for Faithfulness metric, without the NLI model."""
+
+    @pytest.fixture(autouse=True)
+    def no_nli_model(self):
+        """Make the metric fall back to word overlap."""
+        with patch(
+            "openagent_eval.metrics.generation.faithfulness.check_claims",
+            side_effect=ImportError,
+        ):
+            yield
 
     def setup_method(self):
         self.metric = Faithfulness()
@@ -585,7 +844,16 @@ class TestFaithfulness:
 
 
 class TestAnswerRelevancy:
-    """Tests for AnswerRelevancy metric."""
+    """Tests for AnswerRelevancy metric, without the embedding model."""
+
+    @pytest.fixture(autouse=True)
+    def no_embedding_model(self):
+        """Make the metric fall back to word overlap."""
+        with patch(
+            "openagent_eval.metrics.generation.relevancy.cosine",
+            side_effect=ImportError,
+        ):
+            yield
 
     def setup_method(self):
         self.metric = AnswerRelevancy()
@@ -623,29 +891,42 @@ class TestHallucinationDetection:
     def setup_method(self):
         self.metric = HallucinationDetection()
 
-    @pytest.mark.skipif(
-        "OPENAI_API_KEY" not in os.environ,
-        reason="HallucinationDetection uses DeepEval (OpenAI) and needs OPENAI_API_KEY",
-    )
+    def evaluate_with_claims(self, supported: int, total: int, **kwargs):
+        """Evaluate with a fixed claim check, without DeepEval or the NLI model."""
+        claims = ClaimSupport(supported=supported, total=total, model="test-model")
+        with (
+            patch.object(
+                self.metric, "_evaluate_with_deepeval", side_effect=ImportError
+            ),
+            patch(
+                "openagent_eval.metrics.generation.hallucination.check_claims",
+                return_value=claims,
+            ) as check,
+        ):
+            result = self.metric.evaluate(**kwargs)
+        check.assert_called_once_with(kwargs["answer"], kwargs["contexts"])
+        return result
+
     def test_grounded_answer(self):
         """Answer grounded in context."""
-        result = self.metric.evaluate(
+        result = self.evaluate_with_claims(
+            supported=1,
+            total=1,
             answer="Python is a language",
             contexts=["Python is a programming language"],
         )
-        assert result.score < 0.5
+        assert result.score == 0.0
+        assert result.metadata["method"] == "nli"
 
-    @pytest.mark.skipif(
-        "OPENAI_API_KEY" not in os.environ,
-        reason="HallucinationDetection uses DeepEval (OpenAI) and needs OPENAI_API_KEY",
-    )
     def test_hallucinated_answer(self):
         """Answer not in context."""
-        result = self.metric.evaluate(
+        result = self.evaluate_with_claims(
+            supported=1,
+            total=4,
             answer="Python was created in 1800",
             contexts=["Python is a programming language"],
         )
-        assert result.score > 0.5
+        assert result.score == 0.75
 
     def test_no_contexts(self):
         """No contexts means cannot verify."""
@@ -657,7 +938,16 @@ class TestHallucinationDetection:
 
 
 class TestBERTScore:
-    """Tests for BERTScore metric."""
+    """Tests for BERTScore metric, without the embedding model."""
+
+    @pytest.fixture(autouse=True)
+    def no_embedding_model(self):
+        """Make the metric fall back to word overlap."""
+        with patch(
+            "openagent_eval.metrics.generation.bertscore.cosine",
+            side_effect=ImportError,
+        ):
+            yield
 
     def setup_method(self):
         self.metric = BERTScore()

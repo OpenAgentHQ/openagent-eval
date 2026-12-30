@@ -26,6 +26,13 @@ class PineconeRetriever(Retriever):
     name: str = "pinecone"
     description: str = "Pinecone managed vector database retriever"
 
+    #: Setting keys accepted via ``retriever.settings``. Used by the provider
+    #: factory to catch typos/unknown keys early. Note the constructor swallows
+    #: unknown kwargs via ``**_``, so without this a typo would pass silently.
+    SETTINGS_KEYS: frozenset[str] = frozenset(
+        {"index_name", "embedder", "api_key", "environment", "namespace"}
+    )
+
     def __init__(
         self,
         index_name: str,

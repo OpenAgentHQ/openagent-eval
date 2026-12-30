@@ -23,6 +23,13 @@ from openagent_eval.exceptions.provider import (
 from openagent_eval.providers.retrievers.weaviate import WeaviateRetriever
 
 
+@pytest.fixture(autouse=True)
+def _no_weaviate_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep a developer's environment variables out of these tests."""
+    monkeypatch.delenv("WEAVIATE_URL", raising=False)
+    monkeypatch.delenv("WEAVIATE_API_KEY", raising=False)
+
+
 @pytest.fixture
 def fake_weaviate(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
     """Install a fake ``weaviate`` module whose connect calls return a mock."""

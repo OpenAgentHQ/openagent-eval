@@ -10,6 +10,8 @@ external services are available.
 
 from __future__ import annotations
 
+import inspect
+import logging
 from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Any
 
@@ -31,6 +33,8 @@ if TYPE_CHECKING:
         RetrieverConfig,
     )
     from openagent_eval.providers.embedders.base import Embedder
+
+logger = logging.getLogger(__name__)
 
 # --------------------------------------------------------------------------- #
 # LLM provider registry                                                       #
@@ -160,8 +164,14 @@ _RETRIEVER_PROVIDERS: dict[str, str] = {
     "faiss": "openagent_eval.providers.retrievers.faiss:FAISSRetriever",
     "pgvector": "openagent_eval.providers.retrievers.pgvector:PGVectorRetriever",
     "elasticsearch": "openagent_eval.providers.retrievers.elasticsearch:ElasticsearchRetriever",
+    "opensearch": "openagent_eval.providers.retrievers.opensearch:OpenSearchRetriever",
+    "lancedb": "openagent_eval.providers.retrievers.lancedb:LanceDBRetriever",
     "mock": "openagent_eval.providers.retrievers.mock:MockRetriever",
 }
+
+
+# Built-in retrievers that search only the documents they are given.
+_LOCAL_CORPUS_RETRIEVERS = frozenset({"bm25", "memory", "faiss"})
 
 
 def _retriever_class(key: str) -> type[Retriever]:
@@ -197,8 +207,10 @@ def _retriever_class(key: str) -> type[Retriever]:
 def get_retriever(config: RetrieverConfig) -> Retriever:
     """Construct a retriever from configuration.
 
-    If the retriever configuration declares an ``embedder``, it is built and
-    injected so vector retrievers can embed queries/documents locally.
+    If the retriever configuration declares an ``embedder`` and the retriever's
+    constructor accepts one, it is built and injected so vector retrievers can
+    embed queries/documents locally. Otherwise the configured embedder is
+    ignored with a warning.
 
     Args:
         config: The retriever configuration.
@@ -208,27 +220,141 @@ def get_retriever(config: RetrieverConfig) -> Retriever:
 
     Raises:
         ProviderNotFoundError: If the retriever name is unknown.
+        ProviderError: If ``bm25``, ``memory`` or ``faiss`` has no documents.
     """
     key = (config.provider or "").lower().strip()
     retriever_cls = _retriever_class(key)
-    settings = dict(config.settings or {})
+    settings = _known_settings(key, retriever_cls, dict(config.settings or {}))
 
-    # Catch typos/unknown keys in the free-form settings dict early, before the
-    # values reach a provider constructor (which may silently swallow unknown
-    # kwargs). Providers opt in by declaring ``SETTINGS_KEYS``.
-    allowed_keys = getattr(retriever_cls, "SETTINGS_KEYS", None)
-    if allowed_keys is not None:
-        unknown = validate_retriever_settings(key, settings, allowed_keys)
-        for bad_key in unknown:
-            settings.pop(bad_key, None)
-
-    embedder = None
     if config.embedder is not None:
-        embedder = get_embedder(config.embedder)
-    if embedder is not None:
-        settings.setdefault("embedder", embedder)
+        if _constructor_accepts_embedder(retriever_cls):
+            settings.setdefault("embedder", get_embedder(config.embedder))
+        else:
+            logger.warning(
+                "Configured embedder was not passed to the constructor of "
+                "retriever '%s', which doesn't seem to take one; it is ignored.",
+                key,
+            )
 
-    return retriever_cls(**settings)
+    retriever = retriever_cls(**settings)
+    _require_documents(key, retriever)
+    return retriever
+
+
+def _known_settings(
+    key: str, retriever_cls: type[Retriever], settings: dict[str, Any]
+) -> dict[str, Any]:
+    """Drop, with a warning, settings the retriever doesn't understand.
+
+    Catches typos before they reach a constructor, which may silently swallow
+    unknown kwargs. Retrievers opt in by declaring ``SETTINGS_KEYS``.
+    """
+    allowed_keys = _declared_settings_keys(retriever_cls)
+    if allowed_keys is None:
+        if "k" in settings and not _constructor_accepts_k(retriever_cls):
+            logger.warning(
+                "Setting 'k' was not passed to the constructor of retriever "
+                "'%s', which doesn't seem to take it. Retrieval still uses "
+                "k=%s. To receive it, the plugin can name 'k' as a constructor "
+                "parameter or list it in SETTINGS_KEYS.",
+                key,
+                settings.pop("k"),
+            )
+        return settings
+    # The pipeline reads ``k`` from the settings, so it is valid for every
+    # retriever, even one whose constructor doesn't take it.
+    if "k" not in allowed_keys:
+        settings.pop("k", None)
+    for bad_key in validate_retriever_settings(key, settings, allowed_keys):
+        settings.pop(bad_key, None)
+    return settings
+
+
+def _declared_settings_keys(retriever_cls: type[Retriever]) -> Any:
+    """Return the ``SETTINGS_KEYS`` that describe the class's constructor.
+
+    Inherited keys don't count once a nearer class defines its own
+    ``__init__``, since that constructor may take settings they don't list.
+    """
+    for cls in retriever_cls.__mro__:
+        if "SETTINGS_KEYS" in vars(cls):
+            return vars(cls)["SETTINGS_KEYS"]
+        if "__init__" in vars(cls):
+            return None
+    return None
+
+
+def _constructor_accepts_parameter(
+    retriever_cls: type[Retriever],
+    name: str,
+    *,
+    default: bool,
+    accept_kwargs: bool = False,
+) -> bool:
+    """Whether *name* can be passed to the class's constructor.
+
+    A constructor with ``**kwargs`` usually forwards them, so its parents are
+    checked too, unless *accept_kwargs* is true: then any constructor with
+    ``**kwargs`` accepts *name*. Returns False when a constructor rejects extra
+    keywords, and *default* when the walk ends without a constructor naming
+    *name*. Reads the code objects because ``inspect.signature`` also evaluates
+    annotations, which can fail for names imported for typing only.
+    """
+    for cls in retriever_cls.__mro__:
+        init = vars(cls).get("__init__")
+        code = getattr(inspect.unwrap(init), "__code__", None) if init else None
+        if code is None:
+            continue
+        keyword_names = code.co_varnames[
+            code.co_posonlyargcount : code.co_argcount + code.co_kwonlyargcount
+        ]
+        if name in keyword_names:
+            return True
+        if not code.co_flags & inspect.CO_VARKEYWORDS:
+            return False
+        if accept_kwargs:
+            return True
+    return default
+
+
+def _constructor_accepts_k(retriever_cls: type[Retriever]) -> bool:
+    """Whether ``k`` can be passed to the class's constructor."""
+    return _constructor_accepts_parameter(retriever_cls, "k", default=True)
+
+
+def _constructor_accepts_embedder(retriever_cls: type[Retriever]) -> bool:
+    """Whether ``embedder`` can be passed to the class's constructor."""
+    declared = _declared_settings_keys(retriever_cls)
+    if declared is not None and "embedder" in declared:
+        return True
+    return _constructor_accepts_parameter(
+        retriever_cls,
+        "embedder",
+        default=False,
+        accept_kwargs=declared is None,
+    )
+
+
+def _require_documents(key: str, retriever: Retriever) -> None:
+    """Reject a built-in local-corpus retriever that has nothing to search.
+
+    Raises:
+        ProviderError: If no documents were loaded.
+    """
+    if key not in _LOCAL_CORPUS_RETRIEVERS:
+        return
+    # A plugin that replaces one of these names may load its documents later,
+    # even if it subclasses the built-in.
+    cls = type(retriever)
+    if f"{cls.__module__}:{cls.__qualname__}" != _RETRIEVER_PROVIDERS[key]:
+        return
+    if getattr(retriever, "document_count", None) == 0:
+        raise ProviderError(
+            "No documents were loaded: set 'documents' or 'documents_path' "
+            "in retriever.settings. The 'documents_path' file must be a JSON "
+            "list or a JSONL file",
+            key,
+        )
 
 
 # --------------------------------------------------------------------------- #
@@ -269,6 +395,18 @@ def get_embedder(config: EmbedderConfig) -> Embedder:
         )
     embedder_cls = _resolve(_EMBEDDER_PROVIDERS[key])
     settings = dict(config.settings or {})
+    allowed_keys = getattr(embedder_cls, "SETTINGS_KEYS", None)
+    if allowed_keys is not None:
+        for bad_key in settings.keys() - allowed_keys:
+            logger.warning(
+                "Unknown setting '%s' for embedder '%s'; it will be ignored. "
+                "Known settings: %s. The model is set with 'model', not "
+                "'settings'.",
+                bad_key,
+                key,
+                ", ".join(sorted(allowed_keys)),
+            )
+            settings.pop(bad_key)
     embedder: Embedder = embedder_cls(model=config.model, **settings)
     return embedder
 

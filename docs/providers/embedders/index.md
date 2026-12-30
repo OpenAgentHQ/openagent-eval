@@ -1,7 +1,7 @@
 # Embedders
 
 Embedders turn text into vectors. They are only needed by retrievers that embed
-**locally** (memory, faiss, qdrant, pinecone, pgvector, and elasticsearch in
+**locally** (memory, faiss, qdrant, pinecone, pgvector, lancedb, and Elasticsearch or OpenSearch in
 `knn` mode). Server-side embedding backends (chroma, weaviate) ignore this
 setting and embed internally.
 
@@ -11,6 +11,8 @@ injects it automatically into the retriever.
 ```yaml title="config.yaml"
 retriever:
   provider: memory
+  settings:
+    documents_path: data/corpus.json
   embedder:
     provider: sentence_transformers
     model: all-MiniLM-L6-v2

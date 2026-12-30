@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import typer
 from rich.console import Console
@@ -75,7 +75,7 @@ def synth_command(
     adversarial_types: str | None = typer.Option(
         None,
         "--types",
-        help="Comma-separated adversarial types to generate (default: all). "
+        help="Comma-separated types for --adversarial (default: all). "
         f"Options: {', '.join(_ADVERSARIAL_TYPES)}",
     ),
     output: str | None = typer.Option(
@@ -112,11 +112,11 @@ def synth_command(
         help="Maximum concurrent LLM calls.",
         min=1,
     ),
-    output_format: str = typer.Option(
+    output_format: Literal["huggingface", "json", "jsonl"] = typer.Option(
         "huggingface",
         "--format",
         "-f",
-        help="Output dataset format (huggingface, json, jsonl).",
+        help="Output dataset format.",
     ),
     verbose: bool = typer.Option(
         False,
@@ -145,7 +145,7 @@ def synth_command(
         chunk_size (int): Maximum chunk size in characters. Defaults to 2000.
         chunk_overlap (int): Overlap between consecutive chunks in characters. Defaults to 200.
         max_concurrent (int): Maximum concurrent LLM API calls. Defaults to 5.
-        output_format (str): Output format for the dataset ('huggingface', 'json', 'jsonl').
+        output_format (Literal["huggingface", "json", "jsonl"]): Dataset format.
             Defaults to 'huggingface'.
         verbose (bool): Show detailed generation progress and sample test cases.
             Defaults to False.
@@ -155,7 +155,8 @@ def synth_command(
         to the console, or outputs JSON to standard output.
         Raises typer.Exit(code=2) if arguments are contradictory or invalid, or if LLM
         provider creation fails.
-        Raises typer.Exit(code=1) if the synthesis generation process fails.
+        Raises typer.Exit(code=1) if the synthesis generation process fails or
+        generates no test cases.
 
     Example:
         $ oaeval synth --corpus ./kb/ --count 20 --adversarial --output dataset.json
@@ -171,6 +172,13 @@ def synth_command(
         console.print("[red]Error:[/red] Cannot use both --corpus and --text.")
         raise typer.Exit(code=2)
 
+    if chunk_overlap >= chunk_size:
+        console.print(
+            f"[red]Error:[/red] --chunk-overlap ({chunk_overlap}) must be smaller "
+            f"than --chunk-size ({chunk_size})."
+        )
+        raise typer.Exit(code=2)
+
     # Parse adversarial types
     selected_types: list[TestCaseType] | None = None
     if adversarial_types:
@@ -182,6 +190,10 @@ def synth_command(
             console.print(f"[red]Error:[/red] Invalid adversarial type: {e}")
             console.print(f"[dim]Valid types: {', '.join(_ADVERSARIAL_TYPES)}[/dim]")
             raise typer.Exit(code=2) from e
+
+    if adversarial_types is not None and not adversarial:
+        console.print("[red]Error:[/red] --types requires --adversarial.")
+        raise typer.Exit(code=2)
 
     # Create LLM provider
     try:
@@ -217,6 +229,13 @@ def synth_command(
             for key, value in e.details.items():
                 console.print(f"  [dim]{key}:[/dim] {value}")
         raise typer.Exit(code=1) from e
+
+    if not dataset.test_cases:
+        console.print(
+            "[red]Error:[/red] No test cases were generated. "
+            "See the warnings above for the cause."
+        )
+        raise typer.Exit(code=1)
 
     # Output results
     if output:

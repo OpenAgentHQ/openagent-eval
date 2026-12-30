@@ -65,8 +65,8 @@ token count, cost and plugin metrics are left out too.
 ## Minimum sample count
 
 A report needs at least 10 successful evaluations, and a metric is included
-only if at least 10 items that didn't fail were scored on it. Failed items get
-placeholder scores of 0, so they are left out of the means, as is the score of a
+only if at least 10 items that didn't fail were scored on it. Failed items count
+as the worst score, so they are left out of the means, as is the score of a
 metric that raised an error. Items whose retrieval failed don't count either,
 because they were answered from the dataset's own context. A report that falls
 short is rejected before any browser opens.

@@ -9,7 +9,7 @@ def describe_measurement_failures(summary: dict[str, Any]) -> list[str]:
     """Describe scores in ``summary`` that weren't really measured.
 
     Covers failed retrievals, whose items were answered from dataset context,
-    and metrics that raised, whose 0.0 is a placeholder.
+    and metrics that raised, which count as the worst score.
     """
     messages: list[str] = []
     if count := summary.get("retrieval_failures", 0):
@@ -18,5 +18,5 @@ def describe_measurement_failures(summary: dict[str, Any]) -> list[str]:
         )
     for name, count in sorted((summary.get("metric_errors") or {}).items()):
         items = "item" if count == 1 else "items"
-        messages.append(f"{name} failed on {count} {items}, counted as 0.0")
+        messages.append(f"{name} failed on {count} {items}, counted as the worst score")
     return messages

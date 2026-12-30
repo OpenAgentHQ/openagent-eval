@@ -8,7 +8,7 @@ This guide walks through creating a plugin from scratch using the included `Word
 
 ## Plugin Architecture
 
-The plugin system is based on Python entry points. When OpenAgent Eval starts, it discovers registered plugins automatically and makes them available inside the framework.
+The plugin system is based on Python entry points across five groups: `openagent_eval.metrics`, `openagent_eval.providers`, `openagent_eval.retrievers`, `openagent_eval.dataset_loaders`, and `openagent_eval.report_generators`. Evaluation runs only look up LLM providers and retrievers from these entry points.
 
 The framework currently supports:
 
@@ -38,7 +38,7 @@ class WordCountMetric(BaseMetric):
 
 ### Step 2: Implement the `evaluate()` Method
 
-The `evaluate()` method contains the logic used to calculate the metric score.
+The `evaluate()` method contains the logic used to calculate the metric score. It is called in a worker thread, so it can be slow. One engine (or pipeline) never calls two metrics at the same time, even when its runs overlap, so a metric doesn't need to be thread-safe. This doesn't cover an instance that you share between engines: make that one thread-safe or give each engine its own. If a run ends early, the metric in progress finishes in the background and the remaining metrics don't start.
 
 ```python
 def evaluate(self, **kwargs) -> MetricResult:
@@ -52,6 +52,8 @@ def evaluate(self, **kwargs) -> MetricResult:
         metadata={"word_count": word_count},
     )
 ```
+
+If a lower score is better, as for an error rate, set `higher_is_better = False` on the class. Reports then mark the metric, comparisons and overall scores count it as `1 - score`, and a failed item or a metric that raises scores 1.0 instead of 0.0. Threshold gates still compare the raw score.
 
 ### Step 3: Validate Inputs
 
@@ -76,22 +78,22 @@ The entry-point name is what `llm.provider` refers to in `config.yaml`, and an i
 
 ## Configuring Entry Points
 
-OpenAgent Eval discovers plugins using Python entry points defined in the package configuration.
+OpenAgent Eval discovers plugins using Python entry points defined in the package configuration across five groups:
 
-Add your plugin entry point inside `pyproject.toml`:
+- `openagent_eval.metrics` — Custom evaluation metrics
+- `openagent_eval.providers` — Custom LLM providers
+- `openagent_eval.retrievers` — Custom retrievers
+- `openagent_eval.dataset_loaders` — Custom dataset loaders
+- `openagent_eval.report_generators` — Custom report generators
+
+Add your plugin entry point inside `pyproject.toml` under the group that matches your plugin type. For a custom metric like `WordCountMetric`:
 
 ```toml
-[project.entry-points."openagent_eval.plugins"]
+[project.entry-points."openagent_eval.metrics"]
 word_count = "my_plugin.metrics:WordCountMetric"
 ```
 
-The entry point contains:
-
-- A unique plugin name
-- The Python import path to the plugin class
-- The class that implements the required plugin interface
-
-After installing the package, OpenAgent Eval automatically detects the plugin during startup.
+After installing the package, the plugin is available to entry-point discovery. Evaluation runs only look up LLM providers and retrievers from these entry points.
 
 ## Load-Time Validation
 

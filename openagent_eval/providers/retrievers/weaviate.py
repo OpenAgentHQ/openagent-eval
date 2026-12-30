@@ -9,16 +9,18 @@ query locally instead. Scores come from Weaviate ``certainty`` (already in
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlsplit
 
 from openagent_eval.exceptions.provider import (
     ProviderConnectionError,
     ProviderExecutionError,
 )
+from openagent_eval.providers._api_keys import clean_api_key
 from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document
 from openagent_eval.providers.retrievers._scoring import rank_based_normalize
+from openagent_eval.providers.retrievers._urls import hidden_cause_error, split_url
 
 if TYPE_CHECKING:
     from openagent_eval.providers.embedders.base import Embedder
@@ -29,6 +31,13 @@ class WeaviateRetriever(Retriever):
 
     name: str = "weaviate"
     description: str = "Weaviate vector database retriever"
+
+    #: Setting keys accepted via ``retriever.settings``. Used by the provider
+    #: factory to catch typos/unknown keys early. Note the constructor swallows
+    #: unknown kwargs via ``**_``, so without this a typo would pass silently.
+    SETTINGS_KEYS: frozenset[str] = frozenset(
+        {"collection", "embedder", "url", "api_key"}
+    )
 
     def __init__(
         self,
@@ -47,6 +56,10 @@ class WeaviateRetriever(Retriever):
             url: Weaviate REST URL (omit to read ``WEAVIATE_URL`` env).
             api_key: Weaviate API key (omit to read ``WEAVIATE_API_KEY`` env).
         """
+        url = url or os.environ.get("WEAVIATE_URL")
+        api_key = clean_api_key(
+            api_key or os.environ.get("WEAVIATE_API_KEY"), self.name
+        )
         self._collection = collection
         self._embedder = embedder
 
@@ -58,10 +71,10 @@ class WeaviateRetriever(Retriever):
                 "Install it with: pip install openagent-eval[weaviate]"
             ) from exc
 
+        address = url or "localhost"
+        endpoint = split_url(address, self.name)
+        host = endpoint.hostname
         try:
-            address = url or "localhost"
-            endpoint = urlsplit(address if "://" in address else f"//{address}")
-            host = endpoint.hostname
             # Plain http addresses, such as a Docker service name, are
             # self-hosted too; Weaviate Cloud is always served over https.
             if host in {"localhost", "127.0.0.1", "::1"} or (
@@ -81,7 +94,11 @@ class WeaviateRetriever(Retriever):
                         self._require_cloud_api_key(api_key)
                     ),
                 )
+        except ProviderConnectionError:
+            raise
         except Exception as exc:
+            if "@" in address:
+                raise hidden_cause_error(exc, self.name) from None
             raise ProviderConnectionError(
                 message=f"Failed to connect to Weaviate: {exc}",
                 provider_name=self.name,
@@ -92,7 +109,10 @@ class WeaviateRetriever(Retriever):
         """Return the API key that Weaviate Cloud requires, or raise."""
         if not api_key:
             raise ProviderConnectionError(
-                message="Weaviate Cloud requires an api_key in retriever.settings",
+                message=(
+                    "Weaviate Cloud requires an api_key in retriever.settings "
+                    "or the WEAVIATE_API_KEY environment variable"
+                ),
                 provider_name=self.name,
             )
         return api_key

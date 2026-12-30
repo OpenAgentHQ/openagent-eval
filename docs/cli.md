@@ -11,13 +11,14 @@ OpenAgent Eval ships a [Typer](https://typer.tiangolo.com)-based command line in
 | `--quiet`, `-q` | Suppress non-essential output |
 | `--json` | Output machine-readable JSON |
 | `--no-color` | Disable color output |
-| `--verbose`, `-v` | Enable verbose output |
+| `--verbose`, `-v` | Include debug and info logs from OpenAgent Eval on stderr |
 
 ```bash
 oaeval --version
 oaeval --help
 oaeval --quiet run config.yaml
 oaeval --json run config.yaml
+oaeval --json audit ./docs --checks staleness > audit.json
 ```
 
 ## `oaeval init`
@@ -61,7 +62,7 @@ The validate command checks:
 - YAML syntax validity
 - Configuration schema compliance
 - API key availability
-- Dataset file existence
+- That the dataset loads and its items are valid (Hugging Face Hub datasets are not downloaded or checked)
 - Output directory accessibility
 - Provider configuration
 - Metric configuration
@@ -86,7 +87,7 @@ oaeval run config.yaml --metrics faithfulness,answer_relevancy,latency
 | `--output`, `-o` | Override output format: `terminal`, `markdown`, `html`, `json` |
 | `--verbose`, `-v` | Enable verbose output |
 | `--dry-run` | Validate config and show evaluation plan without running |
-| `--metrics`, `-m` | Comma-separated list of metrics to run (overrides config) |
+| `--metrics`, `-m` | Comma-separated list of metrics to run (overrides config). Unknown names are ignored with a warning; if none is known, the command exits with code 2 |
 
 A config with a `variants` list runs every variant on the same dataset and ranks them. See [`variants`](config-reference.md#variants).
 
@@ -168,6 +169,10 @@ oaeval benchmark submit latest --task general_qa    # confirm, then open the iss
 
 Attribute each failed item in a saved report to the component that caused it: retrieval, generation or chunking for RAG items. For items with tool-call traces (`expected_tool_calls` and `actual_tool_calls`, or the trajectory saved by `pipeline: agent`), it compares the calls step by step and names the first step that went wrong: a wrong tool, wrong arguments, a missing or extra call, a tool error, or the step limit. Those failures are blamed on `tool_call`.
 
+If the model call failed, diagnosis reports a `generation_error` with the saved error message or, for an exception without a message, its type. It skips checks on the placeholder scores and contexts, even when the run did not measure answer relevancy.
+
+If the retriever failed on an item, it gets a `retrieval_error` failure and retrieval is the primary blame. The contexts in that item come from the dataset, so the other retrieval checks and the chunking checks are skipped. The answer is still checked. The report shows the reason of the first `retrieval_error`; `--verbose` shows it for each failure. A wrong tool call stays the primary blame.
+
 ```bash
 oaeval diagnose reports/<report-id>.json
 oaeval diagnose reports/<report-id>.json --verbose     # each failure with its step
@@ -179,6 +184,23 @@ oaeval diagnose reports/<report-id>.json --threshold 0.5
 | `--output`, `-o` | `terminal` (default) or `json` |
 | `--threshold`, `-t` | Minimum confidence for a failure to be reported (default `0.3`) |
 | `--verbose`, `-v` | Show each failure, its step and its reason |
+
+## `oaeval audit`
+
+Run `oaeval audit ./docs --checks staleness` to see the report in the terminal. Add `--output json` to get a JSON report. Any other value for `--output` exits with code 2 before the audit starts. Invalid corpus input (including unsupported single files and empty corpora) also exits with code 2 and a diagnostic on stderr; JSON mode leaves stdout empty on error. Redirected terminal reports omit animated progress; on non-Unicode output streams, characters that cannot be encoded are shown as readable escapes.
+
+## `oaeval synth`
+
+Generate test cases from a corpus (`--corpus`) or from inline text (`--text`). `--adversarial` adds adversarial cases. By default it generates all five types: `unanswerable`, `ambiguous`, `misleading`, `multi_hop` and `counterfactual`. `--types` limits them, and the LLM is only called for the types you list.
+
+```bash
+oaeval synth --corpus ./docs --count 20 --output dataset.json
+oaeval synth --corpus ./docs --adversarial --types unanswerable,misleading
+```
+
+Use `--output` to save the dataset. The file format is `huggingface` by default. Pass `--format json` or `--format jsonl` to change it. An unknown format exits with code 2 before the command calls a model or writes a file.
+
+If no test case is generated, for example because every LLM call failed, the command exits with code 1 and writes nothing. An existing output file is left as it is. The warnings logged above the error give the cause. If only some calls fail, the cases that were generated are saved and the command exits with code 0. The SDK returns an empty dataset instead of raising. The `mock` LLM provider doesn't return questions, so with it this command generates nothing.
 
 ## `oaeval list`
 
@@ -205,17 +227,25 @@ Delete evaluation reports.
 
 ```bash
 oaeval delete exp-001
+oaeval delete latest
+oaeval delete "latest^"
 oaeval delete all --force
 ```
 
 | Argument | Description |
 | --- | --- |
-| `report_id` | Report ID to delete, or `all` to delete all reports |
+| `report_id` | Report ID, `latest` for the newest saved report, `latest^` for the previous report, or `all` |
 
 | Option | Description |
 | --- | --- |
 | `--output-dir`, `-d` | Reports directory (default `./reports`) |
 | `--force`, `-f` | Skip confirmation prompt |
+
+Positional deletion ignores unrelated JSON objects and only selects saved reports with
+a nonempty report ID and a valid creation timestamp. If a report cannot be read or
+dated, or multiple candidates have the selected creation time, the command refuses
+to delete rather than guessing. Inspect the files and specify the report ID explicitly
+if needed. An explicit ID can remove a damaged regular report file after the usual confirmation; its creation time is shown as `unknown` if it cannot be read or dated. `--force` skips confirmation but does not bypass the selection checks.
 
 ## `oaeval doctor`
 
@@ -266,6 +296,16 @@ oaeval completion zsh >> ~/.zshrc
 # Fish
 oaeval completion fish > ~/.config/fish/completions/oaeval.fish
 ```
+
+## `oaeval mcp`
+
+Start a local MCP server so AI assistants can run and explain evaluations. Needs the `mcp` extra.
+
+```bash
+oaeval mcp --project-dir ./my-rag-app --max-items 20
+```
+
+See [MCP server](mcp.md) for client setup, tools and limits.
 
 ## Exit Codes
 

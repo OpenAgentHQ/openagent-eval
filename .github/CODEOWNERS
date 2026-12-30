@@ -21,6 +21,7 @@
 /openagent_eval/diagnosis/          @himanshu231204
 /openagent_eval/exceptions/         @himanshu231204
 /openagent_eval/integrations/       @himanshu231204
+/openagent_eval/mcp/                @himanshu231204
 /openagent_eval/metrics/            @himanshu231204
 /openagent_eval/plugins/            @himanshu231204
 /openagent_eval/providers/          @himanshu231204

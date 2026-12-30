@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from openagent_eval.metrics._embeddings import cosine
 from openagent_eval.metrics.base import BaseMetric, MetricResult
 
 
@@ -14,7 +15,8 @@ class BERTScore(BaseMetric):
     """BERTScore for semantic answer quality evaluation.
 
     Uses the bert-score library when available, falls back to
-    sentence-transformers cosine similarity.
+    sentence-transformers cosine similarity. The evaluation extra does not
+    install bert-score, because it downloads a 1.4 GB model on first use.
     """
 
     name = "bertscore"
@@ -102,18 +104,9 @@ class BERTScore(BaseMetric):
         self, answer: str, ground_truth: str
     ) -> MetricResult:
         """Fallback using sentence-transformers."""
-        from sentence_transformers import SentenceTransformer
-        from sklearn.metrics.pairwise import cosine_similarity
-
-        model = SentenceTransformer("all-MiniLM-L6-v2")
-        embeddings = model.encode([answer, ground_truth])
-        similarity = cosine_similarity(
-            embeddings[0].reshape(1, -1),
-            embeddings[1].reshape(1, -1),
-        )[0][0]
-
+        similarity = cosine(answer, ground_truth)
         return MetricResult(
-            score=float(similarity),
+            score=similarity,
             reason=f"Cosine similarity (fallback): {similarity:.4f}",
             metadata={"method": "sentence_transformers_fallback"},
         )

@@ -12,23 +12,34 @@ registry. Each item is evaluated independently so the loop can run in parallel.
 from __future__ import annotations
 
 import asyncio
+import contextvars
+import functools
 import inspect
 import logging
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 
 from openagent_eval.core.cache import ResponseCache, build_response_cache
 from openagent_eval.core.executor import TokenBucketRateLimiter
-from openagent_eval.exceptions import CacheError
+from openagent_eval.exceptions import CacheError, MetricExecutionError
+from openagent_eval.metrics.nli.judge import nli_item_cache
+from openagent_eval.metrics.retrieval import NDCG, PrecisionAtK, RecallAtK
 from openagent_eval.providers.models import TokenUsage
 from openagent_eval.providers.pricing import get_model_pricing
+from openagent_eval.utils.metric_direction import worst_score
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from openagent_eval.config.models import Config
     from openagent_eval.metrics.base import BaseMetric
 
 logger = logging.getLogger(__name__)
+
+_T = TypeVar("_T")
 
 
 # Usage returned for a cache hit. ``_evaluate_item`` checks for this exact
@@ -36,12 +47,24 @@ logger = logging.getLogger(__name__)
 _CACHE_HIT_USAGE = TokenUsage(prompt_tokens=0, completion_tokens=0, total_tokens=0)
 
 # Metrics that measure the model call itself. A failed item made no usable
-# call, so these give it no score instead of a 0.0 placeholder that a gate
-# would read as a real (very fast, very cheap) measurement. The configured
-# ``performance`` and ``cost`` metrics are treated the same way.
+# call, so these give it no score instead of a placeholder that a gate could
+# read as a real measurement. The configured ``performance`` and ``cost``
+# metrics are treated the same way.
 _CALL_METRICS = frozenset({"latency", "token_count", "cost_estimate"})
 _RETRIEVAL_FAILED_SKIP_REASON = "Not scored: retrieval failed"
 _FAILED_ITEM_SKIP_REASON = "Not scored: item failed"
+
+
+class _ItemTimeoutError(MetricExecutionError):
+    """An item went over ``config.timeout``, which stops the whole run.
+
+    Kept separate so the per-item error handling can let it through.
+    ``Pipeline.execute`` raises it as a plain ``MetricExecutionError``.
+    """
+
+
+class _ScoringStoppedError(MetricExecutionError):
+    """The run ended while an item was being scored, so it has no result."""
 
 
 @dataclass
@@ -74,8 +97,44 @@ class _CacheStats:
     write_warned: bool = False
 
 
+class _RunScorer:
+    """The scoring thread and stop flag of one ``execute`` run."""
+
+    def __init__(self) -> None:
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="oaeval-score")
+        self.stopped = threading.Event()
+
+    def close(self) -> None:
+        """Drop queued items and let no further metric start.
+
+        Doesn't wait for a metric in progress, which can't be interrupted.
+        After a full run nothing is left to stop.
+        """
+        self.stopped.set()
+        self.pool.shutdown(wait=False, cancel_futures=True)
+
+
 class Pipeline:
     """Evaluation pipeline that orchestrates the evaluation process."""
+
+    #: Result metadata keys the pipeline writes itself.
+    _RESERVED_METADATA_KEYS: ClassVar[frozenset[str]] = frozenset(
+        {
+            "failed",
+            "error",
+            "error_type",
+            "retrieval_error",
+            "latency_ms",
+            "prompt_tokens",
+            "completion_tokens",
+            "total_tokens",
+            "estimated_cost_usd",
+            "cached",
+            "metric_errors",
+            "metric_methods",
+            "metric_skipped",
+        }
+    )
 
     def __init__(
         self,
@@ -111,16 +170,25 @@ class Pipeline:
             build_response_cache(config) if config.cache else None
         )
         self._rate_limiter = self._resolve_rate_limiter()
+        # Held while an item is scored, so runs that overlap on this pipeline
+        # never use its metrics at the same time.
+        self._scoring_lock = threading.Lock()
 
     # ------------------------------------------------------------------ #
     # Public API                                                          #
     # ------------------------------------------------------------------ #
 
-    async def execute(self, dataset: list[dict[str, Any]]) -> PipelineResult:
+    async def execute(
+        self,
+        dataset: list[dict[str, Any]],
+        on_item_done: Callable[[int, int], None] | None = None,
+    ) -> PipelineResult:
         """Execute the evaluation pipeline over a dataset.
 
         Args:
             dataset: List of dataset items (dicts) to evaluate.
+            on_item_done: Called after each item with the number of items done
+                and the total. An exception it raises ends the run.
 
         Returns:
             PipelineResult with evaluation results and summary.
@@ -128,6 +196,7 @@ class Pipeline:
         Raises:
             ConfigurationError: If caching was turned on after construction
                 and the cache backend can't be built.
+            MetricExecutionError: If an item goes over ``config.timeout``.
         """
         if self.config.cache:
             # Build a cache enabled after construction once, here, so a bad
@@ -139,12 +208,12 @@ class Pipeline:
         result = PipelineResult()
         items = list(dataset)
 
-        coroutines = [self._evaluate_item(item, result, cache_stats) for item in items]
-
-        if self.config.parallel and self._executor is not None and len(coroutines) > 1:
-            result.results = await self._executor.gather(coroutines)
-        else:
-            result.results = [await coro for coro in coroutines]
+        try:
+            result.results = await self._evaluate_items(
+                items, result, cache_stats, on_item_done
+            )
+        except _ItemTimeoutError as e:
+            raise MetricExecutionError(message=e.message, details=e.details) from None
 
         result.summary = self._compute_summary(
             result.results, result.errors, cache_stats
@@ -155,43 +224,99 @@ class Pipeline:
     # Item evaluation                                                     #
     # ------------------------------------------------------------------ #
 
+    async def _evaluate_items(
+        self,
+        items: list[dict[str, Any]],
+        result: PipelineResult,
+        cache_stats: _CacheStats,
+        on_item_done: Callable[[int, int], None] | None = None,
+    ) -> list[EvaluationResult]:
+        """Evaluate every item, scoring them one at a time on a single thread.
+
+        Metrics are synchronous, so scoring on the event loop would hold up
+        the model calls in flight and add to their latency. One thread for the
+        whole run also keeps metrics that aren't thread-safe working. If the
+        run ends early, the metrics that haven't started yet don't run.
+        """
+        scorer = _RunScorer()
+        done = 0
+
+        async def evaluate(item: dict[str, Any]) -> EvaluationResult:
+            nonlocal done
+            evaluated = await self._evaluate_item(item, result, cache_stats, scorer)
+            done += 1
+            if on_item_done is not None:
+                on_item_done(done, len(items))
+            return evaluated
+
+        try:
+            if self.config.parallel and self._executor is not None and len(items) > 1:
+                # Each item applies the timeout itself, so don't time it twice.
+                results: list[EvaluationResult] = await self._executor.gather(
+                    [evaluate(item) for item in items],
+                    apply_timeout=False,
+                )
+                return results
+            return [await evaluate(item) for item in items]
+        finally:
+            scorer.close()
+
     async def _evaluate_item(
         self,
         item: dict[str, Any],
         result: PipelineResult,
         cache_stats: _CacheStats | None = None,
+        scorer: _RunScorer | None = None,
     ) -> EvaluationResult:
         """Evaluate a single dataset item end-to-end.
 
         Retrieval and generation failures are contained per-item: the item is
         still returned (with empty answer/contexts and zeroed metrics) and the
         failure is recorded in ``result.errors`` rather than aborting the run.
+        Only going over ``config.timeout`` aborts it. The timeout covers
+        retrieval and generation, not scoring or waiting to be scored.
+        ``scorer`` is the run's scoring thread and stop flag.
         """
         question = item.get("question", "")
         ground_truth = item.get("ground_truth")
         context = item.get("context")
         gt_contexts = item.get("ground_truth_contexts", []) or []
         try:
-            # 1. Retrieval
-            contexts, retrieval_error = await self._retrieve(
-                question, context, gt_contexts
-            )
-
-            # 2. Generation
-            answer, token_usage, latency_ms = await self._generate(
-                question, contexts, ground_truth, cache_stats
-            )
-
-            # 3. Metrics
-            cached = token_usage is _CACHE_HIT_USAGE
-            metrics, metric_errors, metric_methods, metric_skipped = self._run_metrics(
-                item,
-                answer,
+            # 1. Retrieval and generation
+            (
                 contexts,
-                latency_ms,
-                token_usage,
-                cached=cached,
-                metrics=self._scorable_metrics(retrieval_error),
+                retrieval_error,
+                (answer, token_usage, latency_ms),
+            ) = await self._with_item_timeout(
+                self._retrieve_and_generate(
+                    question, context, gt_contexts, ground_truth, cache_stats
+                )
+            )
+
+            # 2. Metrics
+            cached = token_usage is _CACHE_HIT_USAGE
+            (
+                metrics,
+                metric_errors,
+                metric_methods,
+                metric_skipped,
+            ) = await self._run_in_scorer(
+                scorer,
+                functools.partial(
+                    self._run_metrics,
+                    item,
+                    answer,
+                    contexts,
+                    latency_ms,
+                    token_usage,
+                    cached=cached,
+                    metrics=self._scorable_metrics(retrieval_error),
+                    retrieval_k=(
+                        self._k
+                        if self._retriever is not None and retrieval_error is None
+                        else None
+                    ),
+                ),
             )
             if retrieval_error is not None:
                 for name in self._retrieval_metric_names():
@@ -217,7 +342,7 @@ class Pipeline:
                 contexts=contexts,
                 metrics=metrics,
                 metadata={
-                    **item.get("metadata", {}),
+                    **self._dataset_metadata(item),
                     # Kept so `oaeval diagnose` can find the failing step.
                     **{
                         trace: item[trace]
@@ -238,18 +363,79 @@ class Pipeline:
                     "retrieval_error": retrieval_error,
                 },
             )
+        except (_ItemTimeoutError, _ScoringStoppedError):
+            raise
         except Exception as e:  # pragma: no cover - defensive boundary
             return self._failed_result(item, result, e)
+
+    async def _with_item_timeout(self, work: Awaitable[_T]) -> _T:
+        """Await ``work``, limited to ``config.timeout`` seconds.
+
+        A ``TimeoutError`` that ``work`` raises itself passes through, so it
+        stays a failure of that item.
+
+        Raises:
+            _ItemTimeoutError: If the time ran out, even if ``work`` hid the
+                cancellation behind another error or a result.
+        """
+        timeout = self.config.timeout
+        scope = asyncio.timeout(timeout)
+        try:
+            async with scope:
+                value = await work
+        except Exception:
+            if not scope.expired():
+                raise
+        if scope.expired():
+            raise _ItemTimeoutError(
+                message=f"Task timed out after {timeout}s",
+                details={"timeout": timeout},
+            )
+        return value
+
+    async def _retrieve_and_generate(
+        self,
+        question: str,
+        context: str | None,
+        gt_contexts: list[str],
+        ground_truth: str | None,
+        cache_stats: _CacheStats | None,
+    ) -> tuple[list[str], str | None, tuple[str, Any, float | None]]:
+        """Return the contexts, the retrieval error and the generation result."""
+        cancels = _cancel_requests()
+        contexts, retrieval_error = await self._retrieve(question, context, gt_contexts)
+        _raise_if_cancelled(since=cancels)
+        generated = await self._generate(question, contexts, ground_truth, cache_stats)
+        return contexts, retrieval_error, generated
+
+    def _dataset_metadata(self, item: dict[str, Any]) -> dict[str, Any]:
+        """Return the item's own metadata, safe to merge into its result.
+
+        Reports read run status from keys such as ``failed``, so a dataset
+        field with a reserved name is kept as ``dataset_<name>``. If the item
+        already has a field with that name, the prefix is repeated.
+        """
+        metadata = item.get("metadata") or {}
+        renamed = {}
+        for key, value in metadata.items():
+            name = key
+            if key in self._RESERVED_METADATA_KEYS:
+                name = f"dataset_{key}"
+                while name in metadata:
+                    name = f"dataset_{name}"
+            renamed[name] = value
+        return renamed
 
     def _failed_result(
         self, item: dict[str, Any], result: PipelineResult, error: Exception
     ) -> EvaluationResult:
         """Record a failed item and return its placeholder result.
 
-        Quality metrics score 0.0 and metrics of the model call itself are
-        skipped, since a failed item made no usable call.
+        Quality metrics get their worst score and metrics of the model call
+        itself are skipped, since a failed item made no usable call.
         """
         call_metrics = self._call_metric_names()
+        lower = self._lower_is_better_metrics()
         result.errors.append(
             {
                 "item": {k: v for k, v in item.items() if k != "metadata"},
@@ -263,12 +449,12 @@ class Pipeline:
             ground_truth=item.get("ground_truth"),
             contexts=[],
             metrics={
-                name: 0.0 for name, _ in self._metrics if name not in call_metrics
+                name: worst_score(name, lower)
+                for name, _ in self._metrics
+                if name not in call_metrics
             },
             metadata={
-                # Item metadata goes first so a dataset field can't hide
-                # the failure markers.
-                **item.get("metadata", {}),
+                **self._dataset_metadata(item),
                 "failed": True,
                 "error": str(error),
                 "error_type": type(error).__name__,
@@ -381,6 +567,8 @@ class Pipeline:
                     docs = await self._retriever.retrieve(question, k=self._k)
                 return [doc.content for doc in docs], None
             except Exception as e:
+                if _is_being_cancelled():
+                    raise
                 # Retrieval failure -> fall back to any dataset-provided context.
                 logger.warning(
                     "Retrieval failed for question %r (%s: %s); "
@@ -478,6 +666,35 @@ class Pipeline:
             )
         return settings
 
+    async def _run_in_scorer(
+        self, scorer: _RunScorer | None, run_metrics: Callable[..., _T]
+    ) -> _T:
+        """Score one item in the scoring thread and return the outcome.
+
+        ``run_metrics`` sees the caller's context variables and is passed the
+        run's stop flag as ``stopped``. Without a ``scorer``, the event loop's
+        default thread pool is used and there is no flag.
+        """
+        context = contextvars.copy_context()
+
+        def score() -> _T:
+            # Waiting for another run happens here, not on the event loop.
+            with self._scoring_lock:
+                return context.run(
+                    run_metrics, stopped=scorer.stopped if scorer else None
+                )
+
+        try:
+            return await asyncio.get_running_loop().run_in_executor(
+                scorer.pool if scorer else None, score
+            )
+        except asyncio.CancelledError:
+            # The run is ending. Stop now: it may still wait a while for other
+            # items to clean up before it closes the scorer.
+            if scorer is not None:
+                scorer.stopped.set()
+            raise
+
     def _run_metrics(
         self,
         item: dict[str, Any],
@@ -490,16 +707,23 @@ class Pipeline:
         provider: str | None = None,
         model: str | None = None,
         metrics: list[tuple[str, Any]] | None = None,
+        retrieval_k: int | None = None,
+        stopped: threading.Event | None = None,
     ) -> tuple[dict[str, float], dict[str, str], dict[str, str], dict[str, str]]:
         """Run every configured metric (or only ``metrics``) and collect scores.
 
         A metric that returns ``metadata["skipped"] = True`` gives no score
         for the item: it is left out of ``scores`` (and so out of the run
         averages and threshold gates) and its reason is kept in ``skipped``.
+        A metric that raises gets its worst score.
 
         Returns:
             Scores, errors, scoring methods and skip reasons keyed by metric
             name.
+
+        Raises:
+            _ScoringStoppedError: If ``stopped`` was set before a metric
+                started. The item's partial scores are dropped.
         """
         scores: dict[str, float] = {}
         errors: dict[str, str] = {}
@@ -518,34 +742,49 @@ class Pipeline:
             if field in item
         }
 
-        for name, metric in self._metrics if metrics is None else metrics:
-            try:
-                result = metric.evaluate(
-                    question=item.get("question", ""),
-                    answer=answer,
-                    ground_truth=item.get("ground_truth"),
-                    contexts=contexts,
-                    retrieved_contexts=contexts,
-                    ground_truth_contexts=item.get("ground_truth_contexts") or [],
-                    latency_ms=latency_ms,
-                    prompt_tokens=prompt_tokens,
-                    completion_tokens=completion_tokens,
-                    provider=provider_name,
-                    model=model_name,
-                    metadata=item.get("metadata", {}),
-                    cached=cached,
-                    **traces,
-                )
-                if result.metadata.get("skipped") is True:
-                    skipped[name] = result.reason or "not scored"
-                    continue
-                scores[name] = result.score
-                method = result.metadata.get("method")
-                if isinstance(method, str):
-                    methods[name] = method
-            except Exception as e:
-                scores[name] = 0.0
-                errors[name] = str(e)
+        with nli_item_cache():
+            for name, metric in self._metrics if metrics is None else metrics:
+                if stopped is not None and stopped.is_set():
+                    raise _ScoringStoppedError(
+                        message="Scoring stopped because the run ended",
+                        metric_name=name,
+                    )
+                try:
+                    # Custom subclasses may supply their own cutoff.
+                    cutoff = {}
+                    if retrieval_k is not None and type(metric) in (
+                        PrecisionAtK,
+                        RecallAtK,
+                        NDCG,
+                    ):
+                        cutoff["k"] = retrieval_k
+                    result = metric.evaluate(
+                        question=item.get("question", ""),
+                        answer=answer,
+                        ground_truth=item.get("ground_truth"),
+                        contexts=contexts,
+                        retrieved_contexts=contexts,
+                        ground_truth_contexts=item.get("ground_truth_contexts") or [],
+                        latency_ms=latency_ms,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        provider=provider_name,
+                        model=model_name,
+                        metadata=item.get("metadata", {}),
+                        cached=cached,
+                        **traces,
+                        **cutoff,
+                    )
+                    if result.metadata.get("skipped") is True:
+                        skipped[name] = result.reason or "not scored"
+                        continue
+                    scores[name] = result.score
+                    method = result.metadata.get("method")
+                    if isinstance(method, str):
+                        methods[name] = method
+                except Exception as e:
+                    scores[name] = worst_score(name, self._lower_is_better_metrics())
+                    errors[name] = str(e)
 
         return scores, errors, methods, skipped
 
@@ -613,6 +852,7 @@ class Pipeline:
                 "metric_errors": {},
                 "retrieval_failures": 0,
                 "retrieval_error": None,
+                "lower_is_better_metrics": self._lower_is_better_metrics(),
             }
 
         metric_sums: dict[str, float] = {}
@@ -682,7 +922,16 @@ class Pipeline:
             "metric_errors": metric_errors,
             "retrieval_failures": len(retrieval_errors),
             "retrieval_error": retrieval_errors[0] if retrieval_errors else None,
+            "lower_is_better_metrics": self._lower_is_better_metrics(),
         }
+
+    def _lower_is_better_metrics(self) -> list[str]:
+        """Names of configured metrics for which 0.0 is the best score."""
+        return sorted(
+            name
+            for name, metric in self._metrics
+            if getattr(metric, "higher_is_better", True) is False
+        )
 
     def _result_cost_usd(self, result: EvaluationResult) -> float | None:
         """Return the item's USD cost, or None when it can't be priced."""
@@ -697,6 +946,31 @@ class Pipeline:
             str(provider_name) if provider_name else None,
             str(model_name) if model_name else None,
         )
+
+
+def _cancel_requests() -> int:
+    """How many times the current task was asked to stop."""
+    task = asyncio.current_task()
+    return task.cancelling() if task is not None else 0
+
+
+def _raise_if_cancelled(*, since: int) -> None:
+    """Stop if a provider, agent or tool swallowed a cancellation.
+
+    Raising it again lets the item timeout report itself, and a caller's
+    cancel end the run. ``since`` is an earlier ``_cancel_requests`` count.
+    """
+    if _cancel_requests() > since:
+        raise asyncio.CancelledError
+
+
+def _is_being_cancelled() -> bool:
+    """Whether the current task was asked to stop, such as by the item timeout.
+
+    Code that catches a provider's or tool's errors checks this, because some
+    of them turn a cancellation into an ordinary exception.
+    """
+    return _cancel_requests() > 0
 
 
 def _estimate_item_cost_usd(

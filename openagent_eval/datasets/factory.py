@@ -51,7 +51,8 @@ def _get_loader(config: DatasetConfig) -> BaseDatasetLoader:
         Instantiated DatasetLoader.
 
     Raises:
-        InvalidDatasetError: If format cannot be determined or is unsupported.
+        InvalidDatasetError: If format cannot be determined or is unsupported,
+            or a split is set for a format other than hf.
         DatasetNotFoundError: If the dataset path does not exist.
     """
     # Early path validation — fail fast with a helpful message.
@@ -73,6 +74,18 @@ def _get_loader(config: DatasetConfig) -> BaseDatasetLoader:
                 ),
             },
         )
+
+    if config.split is not None:
+        if (config.format or "").strip().lower() != "hf":
+            raise InvalidDatasetError(
+                message=(
+                    "dataset.split only applies to Hugging Face datasets. "
+                    "Set dataset.format to 'hf' or remove dataset.split."
+                ),
+                dataset_path=config.path,
+                data_format=config.format,
+            )
+        return HFDatasetLoader(split=config.split)
 
     # Try explicit format first
     if config.format is not None:

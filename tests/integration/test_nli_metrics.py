@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from openagent_eval.metrics.base import MetricResult
+from openagent_eval.metrics.generation._claims import ClaimSupport
 from openagent_eval.metrics.generation.faithfulness import Faithfulness
 from openagent_eval.metrics.generation.relevancy import AnswerRelevancy
 from openagent_eval.metrics.nli import (
@@ -201,10 +202,10 @@ class TestFaithfulnessNLIIntegration:
 
             mock_finder_instance = MagicMock()
             mock_finder_instance.score_faithfulness.return_value = (
-                0.75,
+                0.5,
                 [
                     MagicMock(nli_result=MagicMock(entailed_score=0.9)),
-                    MagicMock(nli_result=MagicMock(entailed_score=0.6)),
+                    MagicMock(nli_result=MagicMock(entailed_score=0.3)),
                 ],
             )
             mock_finder.return_value = mock_finder_instance
@@ -215,10 +216,10 @@ class TestFaithfulnessNLIIntegration:
                 contexts=["The sky is blue and the weather is clear."],
             )
 
-            assert result.score == 0.75
+            assert result.score == 0.5
             assert result.metadata["method"] == "nli"
             assert result.metadata["claims_total"] == 2
-            assert result.metadata["claims_supported"] == 2
+            assert result.metadata["claims_supported"] == 1
 
 
 # ============================================================
@@ -226,8 +227,8 @@ class TestFaithfulnessNLIIntegration:
 # ============================================================
 
 
-class TestAnswerRelevancyNLIIntegration:
-    """Integration tests for AnswerRelevancy metric with NLI fallback."""
+class TestAnswerRelevancyEmbeddingIntegration:
+    """Integration tests for AnswerRelevancy metric with embedding fallback."""
 
     def test_relevancy_empty_question(self):
         metric = AnswerRelevancy()
@@ -245,13 +246,13 @@ class TestAnswerRelevancyNLIIntegration:
         "openagent_eval.metrics.generation.relevancy.AnswerRelevancy._evaluate_with_ragas"
     )
     def test_relevancy_fallback_to_simple(self, mock_ragas):
-        """When Ragas and NLI unavailable, should use simple overlap."""
+        """When Ragas and embeddings unavailable, should use simple overlap."""
         mock_ragas.side_effect = ImportError("No ragas")
 
         metric = AnswerRelevancy()
         with patch(
-            "openagent_eval.metrics.generation.relevancy.AnswerRelevancy._evaluate_with_nli",
-            side_effect=ImportError("No nli"),
+            "openagent_eval.metrics.generation.relevancy.cosine",
+            side_effect=ImportError("No sentence-transformers"),
         ):
             result = metric.evaluate(
                 question="What is Python?",
@@ -263,29 +264,22 @@ class TestAnswerRelevancyNLIIntegration:
     @patch(
         "openagent_eval.metrics.generation.relevancy.AnswerRelevancy._evaluate_with_ragas"
     )
-    def test_relevancy_with_mocked_nli(self, mock_ragas):
-        """Test NLI fallback path when Ragas unavailable."""
+    def test_relevancy_with_mocked_embeddings(self, mock_ragas):
+        """Embedding similarity is used when Ragas is unavailable."""
         mock_ragas.side_effect = ImportError("No ragas")
 
-        with patch("openagent_eval.metrics.nli.judge.get_default_judge") as mock_judge:
-            mock_judge_instance = MagicMock()
-            mock_judge_instance._model_name = "test-model"
-            mock_judge_instance.evaluate.return_value = NLIResult(
-                label=NLILabel.ENTAILMENT,
-                score=0.9,
-                entailed_score=0.88,
-            )
-            mock_judge.return_value = mock_judge_instance
-
-            metric = AnswerRelevancy()
-            result = metric.evaluate(
-                question="What is Python?",
-                answer="Python is a programming language created by Guido van Rossum.",
+        with patch(
+            "openagent_eval.metrics.generation.relevancy.cosine", return_value=0.88
+        ) as mock_cosine:
+            result = AnswerRelevancy().evaluate(
+                question="What is Python?", answer="A programming language."
             )
 
-            assert result.score == 0.88
-            assert result.metadata["method"] == "nli"
-            assert result.metadata["label"] == "entailment"
+        mock_cosine.assert_called_once_with(
+            "What is Python?", "A programming language."
+        )
+        assert result.score == 0.88
+        assert result.metadata["method"] == "embedding"
 
 
 # ============================================================
@@ -339,7 +333,12 @@ class TestNLIPipelineIntegration:
     def test_metric_result_format(self):
         """Ensure all NLI-based metrics return proper MetricResult."""
         metric = Faithfulness()
-        result = metric.evaluate(answer="test", contexts=["test context"])
+        claims = ClaimSupport(supported=1, total=2, model="test-model")
+        with patch(
+            "openagent_eval.metrics.generation.faithfulness.check_claims",
+            return_value=claims,
+        ):
+            result = metric.evaluate(answer="test", contexts=["test context"])
         assert isinstance(result, MetricResult)
         assert 0.0 <= result.score <= 1.0
         assert isinstance(result.reason, str)
@@ -348,7 +347,10 @@ class TestNLIPipelineIntegration:
     def test_relevancy_metric_result_format(self):
         """Ensure relevancy metric returns proper MetricResult."""
         metric = AnswerRelevancy()
-        result = metric.evaluate(question="test question", answer="test answer")
+        with patch(
+            "openagent_eval.metrics.generation.relevancy.cosine", return_value=0.5
+        ):
+            result = metric.evaluate(question="test question", answer="test answer")
         assert isinstance(result, MetricResult)
         assert 0.0 <= result.score <= 1.0
         assert isinstance(result.reason, str)

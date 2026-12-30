@@ -16,6 +16,10 @@ from openagent_eval.exceptions import DatasetValidationError, InvalidDatasetErro
 if TYPE_CHECKING:
     from pathlib import Path
 
+# Keys that may hold the entries when the file is an object, not an array.
+# `oaeval synth` writes "test_cases" (json) and "data" (huggingface).
+_LIST_KEYS = ("items", "data", "test_cases")
+
 
 class JSONDatasetLoader(BaseDatasetLoader):
     """Loader for JSON format datasets.
@@ -60,7 +64,9 @@ class JSONDatasetLoader(BaseDatasetLoader):
         self._validate_path(path)
 
         try:
-            raw_data = json.loads(path.read_text(encoding="utf-8"))
+            raw_data = json.loads(path.read_text(encoding="utf-8-sig"))
+        except UnicodeDecodeError as e:
+            raise self._not_utf8(path, "json") from e
         except json.JSONDecodeError as e:
             raise InvalidDatasetError(
                 message=f"Invalid JSON in file: {e}",
@@ -69,13 +75,11 @@ class JSONDatasetLoader(BaseDatasetLoader):
                 line_number=e.lineno,
             ) from e
 
-        # Support both a top-level array and the common {"items": [...]} wrapper.
-        if (
-            isinstance(raw_data, dict)
-            and "items" in raw_data
-            and isinstance(raw_data["items"], list)
-        ):
-            raw_data = raw_data["items"]
+        if isinstance(raw_data, dict):
+            for key in _LIST_KEYS:
+                if isinstance(raw_data.get(key), list):
+                    raw_data = raw_data[key]
+                    break
 
         return self._parse_data(raw_data, path)
 

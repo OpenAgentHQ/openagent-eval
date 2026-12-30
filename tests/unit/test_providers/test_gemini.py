@@ -103,6 +103,7 @@ class TestGeminiGenerate:
         mock_response.text = "Gemini response"
         mock_response.usage_metadata.prompt_token_count = 10
         mock_response.usage_metadata.candidates_token_count = 20
+        mock_response.usage_metadata.thoughts_token_count = None
         mock_response.usage_metadata.total_token_count = 30
 
         mock_aclient.models.generate_content = AsyncMock(return_value=mock_response)
@@ -118,6 +119,7 @@ class TestGeminiGenerate:
         mock_response.text = "Gemini response"
         mock_response.usage_metadata.prompt_token_count = 10
         mock_response.usage_metadata.candidates_token_count = 20
+        mock_response.usage_metadata.thoughts_token_count = None
         mock_response.usage_metadata.total_token_count = 30
 
         mock_aclient.models.generate_content = AsyncMock(return_value=mock_response)
@@ -126,6 +128,30 @@ class TestGeminiGenerate:
         assert result.content == "Gemini response"
         assert result.provider == "gemini"
         assert result.usage.total_tokens == 30
+
+    async def test_thinking_tokens_count_toward_cost(self, mock_genai):
+        from openagent_eval.metrics import CostEstimateMetric
+        from openagent_eval.providers.llm.gemini import Gemini
+
+        _, _, client = mock_genai
+        provider = Gemini(api_key="test-key", model="gemini-4-neon")
+        response = MagicMock(text="Answer")
+        response.usage_metadata.prompt_token_count = 1000
+        response.usage_metadata.candidates_token_count = 100
+        response.usage_metadata.thoughts_token_count = 900
+        response.usage_metadata.total_token_count = 2000
+        client.models.generate_content = AsyncMock(return_value=response)
+
+        result = await provider.generate_with_usage("Test prompt")
+        cost = CostEstimateMetric().evaluate(
+            provider=result.provider,
+            model=result.model,
+            prompt_tokens=result.usage.prompt_tokens,
+            completion_tokens=result.usage.completion_tokens,
+        )
+        assert cost.metadata["estimated_cost_usd"] == pytest.approx(0.018)
+        assert result.usage.completion_tokens == 1000
+        assert result.usage.total_tokens == 2000
 
     async def test_generate_usage_metadata_none(self, provider_with_key, mock_genai):
         """H8: generate() must not crash when usage_metadata is None."""
@@ -150,6 +176,7 @@ class TestGeminiGenerate:
         mock_response.text = "Gemini response"
         mock_response.usage_metadata.prompt_token_count = 12
         mock_response.usage_metadata.candidates_token_count = None
+        mock_response.usage_metadata.thoughts_token_count = None
         mock_response.usage_metadata.total_token_count = None
 
         mock_aclient.models.generate_content = AsyncMock(return_value=mock_response)
@@ -194,6 +221,7 @@ class TestGeminiGenerate:
         mock_response.text = "ok"
         mock_response.usage_metadata.prompt_token_count = 5
         mock_response.usage_metadata.candidates_token_count = 5
+        mock_response.usage_metadata.thoughts_token_count = None
         mock_response.usage_metadata.total_token_count = 10
 
         mock_aclient.models.generate_content = AsyncMock(return_value=mock_response)

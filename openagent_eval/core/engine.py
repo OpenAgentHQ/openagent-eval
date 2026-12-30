@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
+import inspect
+import logging
 from collections.abc import Callable, Mapping
+from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -45,6 +49,16 @@ class Engine:
     - Report generation
     """
 
+    @classmethod
+    async def create(cls, config: Config) -> Engine:
+        """Build from config and await cleanup before propagating setup errors.
+
+        Prefer this over the synchronous constructor inside an event loop.
+        Call ``await engine.aclose()`` after a successful run or run failure.
+        """
+        async with AsyncExitStack() as rollback:
+            return cls(config, _rollback=rollback)
+
     def __init__(
         self,
         config: Config,
@@ -53,12 +67,15 @@ class Engine:
         metrics: list[tuple[str, BaseMetric]] | None = None,
         agent: Agent | None = None,
         tools: Mapping[str, Callable[..., Any]] | None = None,
+        *,
+        _rollback: AsyncExitStack | None = None,
     ) -> None:
         """Initialize the engine.
 
         Args:
             config: The evaluation configuration.
             retriever: Optional injected ``Retriever`` (overrides config).
+                The caller owns it and must close it, even if setup fails.
             llm: Optional injected ``LLMProvider`` (overrides config).
             metrics: Optional list of ``(name, metric)`` tuples (overrides config).
             agent: Optional injected ``Agent`` for ``pipeline: agent``
@@ -70,6 +87,8 @@ class Engine:
             ConfigurationError: If ``pipeline: agent`` has no agent to run.
         """
         self.config = config
+        self._shutdown = False
+        self._close_task: asyncio.Task[None] | None = None
         self.registry = Registry()
         rate_limits = (
             {config.llm.provider: config.llm.rate_limit}
@@ -84,44 +103,69 @@ class Engine:
         self._agent: Agent | None = None
         self._retriever_error: str | None = None
         self.pipeline: Pipeline
-        if config.pipeline == "agent":
-            # Agent mode needs no retriever or LLM provider of its own.
-            self._retriever = retriever
-            self._llm = llm
-            self._agent = agent if agent is not None else self._build_agent()
+        self._owns_retriever = retriever is None and config.pipeline != "agent"
+        self._retriever = retriever
+        try:
+            if config.pipeline == "agent":
+                # Agent mode needs no retriever or LLM provider of its own.
+                self._llm = llm
+                self._agent = agent if agent is not None else self._build_agent()
+                self._metrics = (
+                    metrics if metrics is not None else self._build_metrics()
+                )
+                self.pipeline = AgentPipeline(
+                    config,
+                    agent=self._agent,
+                    tools=tools if tools is not None else self._build_tools(),
+                    metrics=self._metrics,
+                    executor=self.executor,
+                )
+                return
+            if self._retriever is None:
+                self._retriever = self._build_retriever()
+            self._llm = llm if llm is not None else self._build_llm()
             self._metrics = metrics if metrics is not None else self._build_metrics()
-            self.pipeline = AgentPipeline(
+            self.pipeline = Pipeline(
                 config,
-                agent=self._agent,
-                tools=tools if tools is not None else self._build_tools(),
+                retriever=self._retriever,
+                llm=self._llm,
                 metrics=self._metrics,
                 executor=self.executor,
+                retriever_error=self._retriever_error,
             )
-            return
-        self._retriever = (
-            retriever if retriever is not None else self._build_retriever()
-        )
-        self._llm = llm if llm is not None else self._build_llm()
-        self._metrics = metrics if metrics is not None else self._build_metrics()
-        self.pipeline = Pipeline(
-            config,
-            retriever=self._retriever,
-            llm=self._llm,
-            metrics=self._metrics,
-            executor=self.executor,
-            retriever_error=self._retriever_error,
-        )
+        except Exception:
+            # The caller never receives the engine if setup fails.
+            if _rollback is None:
+                self.shutdown()
+            else:
+                _rollback.push_async_callback(self.aclose)
+            raise
 
-    async def run(self, dataset: list[dict[str, Any]]) -> EvaluationReport:
+    @property
+    def retriever_error(self) -> str | None:
+        """Why the configured retriever couldn't be created, if it couldn't."""
+        return self._retriever_error
+
+    async def run(
+        self,
+        dataset: list[dict[str, Any]],
+        on_item_done: Callable[[int, int], None] | None = None,
+    ) -> EvaluationReport:
         """Run the evaluation engine.
 
         Args:
             dataset: List of dataset items to evaluate.
+            on_item_done: Called after each item with the number of items done
+                and the total.
 
         Returns:
             EvaluationReport with results and summary.
         """
-        result = await self.pipeline.execute(dataset)
+        # Pipelines that override execute() may not take the callback.
+        if on_item_done is None:
+            result = await self.pipeline.execute(dataset)
+        else:
+            result = await self.pipeline.execute(dataset, on_item_done=on_item_done)
 
         summary = {
             "total_items": len(dataset),
@@ -141,6 +185,9 @@ class Engine:
             "metric_errors": result.summary.get("metric_errors", {}),
             "retrieval_failures": result.summary.get("retrieval_failures", 0),
             "retrieval_error": result.summary.get("retrieval_error"),
+            "lower_is_better_metrics": result.summary.get(
+                "lower_is_better_metrics", []
+            ),
         }
 
         return EvaluationReport(
@@ -162,8 +209,43 @@ class Engine:
         )
 
     def shutdown(self) -> None:
-        """Shutdown the engine and clean up resources."""
+        """Stop the executor and close only the retriever built by this engine.
+
+        In a running event loop, use ``await engine.aclose()`` to wait for cleanup.
+        """
+        if self._shutdown:
+            return
+        self._shutdown = True
         self.executor.shutdown()
+        if not self._owns_retriever:
+            return
+        close = getattr(self._retriever, "close", None)
+        if not callable(close):
+            return
+
+        async def close_retriever() -> None:
+            try:
+                result = close()
+                if inspect.isawaitable(result):
+                    await result
+            except Exception as exc:
+                # Do not mask evaluation failures or log connection details.
+                logging.getLogger(__name__).warning(
+                    "Retriever cleanup failed (%s)", type(exc).__name__
+                )
+
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            asyncio.run(close_retriever())
+        else:
+            self._close_task = loop.create_task(close_retriever())
+
+    async def aclose(self) -> None:
+        """Finish cleanup on the event loop that ran the evaluation."""
+        self.shutdown()
+        if self._close_task is not None:
+            await self._close_task
 
     # ------------------------------------------------------------------ #
     # Construction helpers                                                #
@@ -176,8 +258,6 @@ class Engine:
         except Exception as e:  # pragma: no cover - depends on installed deps
             # A missing retriever (e.g. chromadb not installed) should not
             # crash generation-only evaluations; surface a clear warning.
-            import logging
-
             logging.getLogger(__name__).warning(
                 "Retriever unavailable (%s); retrieval metrics will be skipped.", e
             )

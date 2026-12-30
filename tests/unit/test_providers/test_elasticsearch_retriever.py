@@ -17,6 +17,13 @@ from openagent_eval.providers.embedders.base import Embedder
 from openagent_eval.providers.retrievers.elasticsearch import ElasticsearchRetriever
 
 
+@pytest.fixture(autouse=True)
+def _no_elasticsearch_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep a developer's environment variables out of these tests."""
+    monkeypatch.delenv("ELASTICSEARCH_HOSTS", raising=False)
+    monkeypatch.delenv("ELASTICSEARCH_API_KEY", raising=False)
+
+
 class _FakeEmbedder(Embedder):
     name = "fake"
     description = "fake embedder for tests"
@@ -90,6 +97,19 @@ class TestElasticsearchAsyncClient:
         _, kwargs = client.search.call_args
         assert kwargs["knn"]["query_vector"] == [0.1, 0.2, 0.3]
         assert len(docs) == 1
+
+    @pytest.mark.parametrize("mode", ["lexical", "knn"])
+    async def test_search_asks_for_k_hits(self, mode: str) -> None:
+        """Elasticsearch returns only 10 hits unless ``size`` is set."""
+        es_module, client = _make_es_mock()
+
+        with patch.dict("sys.modules", {"elasticsearch": es_module}):
+            retriever = _build_retriever(
+                mode=mode, embedder=_FakeEmbedder(), vector_field="embedding"
+            )
+            await retriever.retrieve("hello", k=12)
+
+        assert client.search.call_args.kwargs["size"] == 12
 
     async def test_construction_failure_raises_typed_error(self):
         es_module = MagicMock()

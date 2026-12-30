@@ -90,6 +90,7 @@ The `dataset` section configures the input dataset used for evaluation. Datasets
 | `format` | `str \| None` | `None` | No | Dataset format (`json`, `jsonl`, `csv`, `hf`). Auto-detected if omitted. |
 | `limit` | `int \| None` | `None` | No | Maximum number of items to load (`>= 1`). |
 | `shuffle` | `bool` | `false` | No | Whether to shuffle dataset items prior to evaluation. |
+| `split` | `str \| None` | `None` | No | Hugging Face split to load (default: train). Only for `format: hf`. |
 
 ### Example
 
@@ -100,6 +101,17 @@ dataset:
   limit: 50
   shuffle: true
 ```
+
+A Hugging Face dataset can be a Hub name or a directory written by `save_to_disk`. Use `split` to choose which split to load:
+
+```yaml
+dataset:
+  path: org/dataset-name
+  format: hf
+  split: test
+```
+
+A dataset saved without splits loads only when `split` is not set.
 
 ---
 
@@ -133,13 +145,13 @@ The `retriever` section configures the document retrieval component. It supports
 
 | Field | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
-| `provider` | `str` | `"chroma"` | Yes | Retriever provider name (e.g., `chroma`, `memory`, `qdrant`, `pinecone`, `weaviate`, `faiss`, `pgvector`, `elasticsearch`, `bm25`, `http`, `mock`). |
+| `provider` | `str` | `"chroma"` | Yes | Retriever provider name (e.g., `chroma`, `memory`, `qdrant`, `pinecone`, `weaviate`, `faiss`, `pgvector`, `elasticsearch`, `opensearch`, `lancedb`, `bm25`, `http`, `mock`). |
 | `settings` | `dict[str, Any]` | `{}` | No | Dictionary of provider-specific configuration settings. |
 | `embedder` | `EmbedderConfig \| None` | `None` | No | Local embedder configuration for retrievers requiring client-side embeddings. Ignored by server-side backends. |
 
 ### `retriever.embedder`
 
-Sub-configuration for local embedding generation used by retrievers such as `memory`, `faiss`, `qdrant`, `pinecone`, and `pgvector`.
+Sub-configuration for local embedding generation used by retrievers such as `memory`, `faiss`, `qdrant`, `pinecone`, `pgvector`, and `lancedb`.
 
 | Field | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -167,6 +179,8 @@ retriever:
 ## `metrics`
 
 The `metrics` section selects retrieval, generation, performance, cost, and agent metrics. Metric names must correspond to registered keys in `openagent_eval.metrics.METRIC_REGISTRY`.
+
+The defaults below apply only when `metrics` is omitted or is an empty mapping (`metrics: {}`). Once any group is explicitly named, omitted groups are disabled. Unknown group names are rejected. Use `[]` to disable an explicitly named group, but `oaeval validate` and `oaeval test` require at least one configured metric across all groups. If no metrics are selected after applying `--metrics`, `oaeval run` warns before execution and continues without scoring.
 
 | Field | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -334,7 +348,7 @@ Set `pipeline: agent` to evaluate a multi-step, tool-calling agent instead of th
 
 A tool that doesn't exist or raises doesn't fail the item: the error is recorded on the step as `tool_error`, and the agent sees it on its next step. An exception from the agent itself fails the item.
 
-Each result's metadata adds `steps`, `stop_reason`, `trajectory` and `actual_tool_calls`.
+Each result's metadata adds `steps`, `stop_reason`, `trajectory` and `actual_tool_calls`. A dataset metadata field with the same name as one OpenAgent Eval writes is kept as `dataset_<name>`.
 
 Sync tools run in a worker thread, so a slow tool doesn't hold up other items when `parallel` is on, and `timeout` still applies to it. An agent that runs a tool itself sets `tool_output` or `tool_error` on its step (even to `null`), and OpenAgent Eval doesn't run that tool again.
 
@@ -372,9 +386,9 @@ Global settings configure overall execution and concurrency behavior. These fiel
 | Field | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
 | `verbose` | `bool` | `false` | No | Enable detailed log output during evaluation. |
-| `parallel` | `bool` | `true` | No | Enable parallel processing of dataset items. |
+| `parallel` | `bool` | `true` | No | Enable parallel processing of dataset items. Items are still scored one at a time, in a separate thread, so slow metrics don't add to the latency of model calls. |
 | `max_workers` | `int` | `4` | No | Maximum worker threads/processes for parallel execution (`>= 1`). |
-| `timeout` | `float` | `300.0` | No | Overall evaluation timeout limit in seconds (`>= 1.0`). |
+| `timeout` | `float` | `300.0` | No | Time limit per item in seconds (`>= 1.0`), whether `parallel` is on or off. It covers retrieval and generation (or the agent's steps and tools), not scoring or waiting to be scored. An item that goes over it stops the whole run with an error. |
 | `cache` | `bool` | `false` | No | Cache LLM responses so a repeated request is answered without calling the provider. Cached answers are priced at $0 and aren't scored by `latency` or `token_count`. |
 | `cache_backend` | `str` | `disk` | No | Where cached responses are stored: `disk` (one file per entry under `cache_dir`) or `redis` (a cache shared by a team or CI fleet; install the `redis` extra). |
 | `cache_dir` | `str` | `.cache/openagent_eval` | No | Directory for the `disk` backend. |

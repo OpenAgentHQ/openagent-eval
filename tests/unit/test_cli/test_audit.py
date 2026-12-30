@@ -145,6 +145,17 @@ class TestAuditArgumentParsing:
         assert result.exit_code == 2
         assert "unknown check" in result.output.lower()
 
+    def test_audit_rejects_unknown_output_before_auditing(self, corpus_dir) -> None:
+        with patch("openagent_eval.cli.commands.audit.CorpusAuditor") as auditor:
+            auditor.return_value.audit = AsyncMock(return_value=make_report())
+            result = runner.invoke(app, ["audit", str(corpus_dir), "--output", "bogus"])
+
+        assert result.exit_code == 2
+        error = strip_ansi(result.output)
+        assert "--output" in error
+        assert "json" in error
+        auditor.assert_not_called()
+
     def test_audit_partial_unknown_check_rejected(self, corpus_dir):
         result = runner.invoke(
             app, ["audit", str(corpus_dir), "--checks", "contradiction,bogus"]
@@ -247,12 +258,7 @@ class TestAuditIntegration:
 
     @patch("openagent_eval.cli.commands.audit.CorpusAuditor")
     def test_audit_empty_corpus_validation_error(self, mock_auditor_cls, corpus_dir):
-        """CorpusValidationError (raised by the real auditor when no readable
-        documents are found) is NOT one of the exception types the command
-        explicitly catches (only CorpusNotFoundError / CorpusAuditError are).
-        This pins down current behavior so a future fix is a visible diff
-        here rather than a silent regression either way.
-        """
+        """Treat an empty corpus as invalid input, rather than an audit failure."""
         mock_auditor = mock_auditor_cls.return_value
         mock_auditor.audit = AsyncMock(
             side_effect=CorpusValidationError(
@@ -263,11 +269,54 @@ class TestAuditIntegration:
 
         result = runner.invoke(app, ["audit", str(corpus_dir)])
 
-        assert result.exit_code != 0
+        assert result.exit_code == 2
+        assert "Error: No readable documents found" in strip_ansi(result.stderr)
 
 
 class TestAuditErrorHandling:
     """Tests for error handling on non-existent or invalid corpus paths."""
+
+    @pytest.mark.parametrize("suffix", [".pdf", ".PDF", ".[red]"])
+    @pytest.mark.parametrize("output_options", [[], ["--output", "json"]])
+    def test_audit_unsupported_single_file(self, tmp_path, suffix, output_options):
+        path = tmp_path / f"unsupported{suffix}"
+        path.write_text("Not a supported corpus file.", encoding="utf-8")
+
+        result = runner.invoke(
+            app,
+            ["audit", str(path), "--checks", "staleness", *output_options],
+            terminal_width=160,
+        )
+
+        assert result.exit_code == 2
+        stderr = strip_ansi(result.stderr)
+        assert f"Error: Unsupported file type: {suffix.lower()}." in stderr
+        assert "Supported file types:" in stderr
+        assert "Traceback" not in stderr
+        if output_options:
+            assert result.stdout == ""
+
+    def test_audit_empty_directory_json(self, tmp_path):
+        result = runner.invoke(
+            app, ["audit", str(tmp_path), "--checks", "staleness", "--output", "json"]
+        )
+
+        assert result.exit_code == 2
+        assert result.stdout == ""
+        assert "Error: No readable documents found" in strip_ansi(result.stderr)
+        assert "Traceback" not in result.stderr
+
+    def test_audit_supported_single_file_json(self, tmp_path):
+        path = tmp_path / "supported.MD"
+        path.write_text("# A supported document\n", encoding="utf-8")
+
+        result = runner.invoke(
+            app, ["audit", str(path), "--checks", "staleness", "--output", "json"]
+        )
+
+        assert result.exit_code == 0
+        assert result.stderr == ""
+        assert json.loads(result.stdout)["total_documents"] == 1
 
     def test_audit_error_message_includes_path(self, tmp_path):
         missing = tmp_path / ("missing_corpus_" + "x" * 64)
@@ -399,19 +448,24 @@ class TestAuditOutputFormatting:
         assert payload["issues"][0]["type"] == "staleness"
         assert "elapsed_seconds" in payload
 
+    @pytest.mark.parametrize(
+        ("global_args", "audit_args"),
+        [(["--json"], []), ([], ["--output", "json"])],
+        ids=["global-json", "audit-output-json"],
+    )
     @patch("openagent_eval.cli.commands.audit.CorpusAuditor")
-    def test_audit_json_output_without_quiet(self, mock_auditor_cls, corpus_dir):
-        """Without --quiet, a banner is printed before the JSON payload.
-        The JSON itself should still be well-formed once you skip past it.
-        """
+    def test_audit_json_output_without_quiet(
+        self, mock_auditor_cls, corpus_dir, global_args, audit_args
+    ):
+        """Both JSON flags must produce parseable stdout without --quiet."""
         mock_auditor = mock_auditor_cls.return_value
         mock_auditor.audit = AsyncMock(return_value=make_report(health_score=0.75))
 
-        result = runner.invoke(app, ["audit", str(corpus_dir), "--output", "json"])
+        result = runner.invoke(
+            app, [*global_args, "audit", str(corpus_dir), *audit_args]
+        )
 
         assert result.exit_code == 0
-        clean_output = strip_ansi(result.output)
-        json_start = clean_output.index("{")
-        payload = json.loads(clean_output[json_start:])
+        payload = json.loads(result.stdout)
         assert payload["status"] == "success"
         assert payload["health_score"] == pytest.approx(0.75)

@@ -14,7 +14,7 @@ Use it when you already run Qdrant in production or need a scalable vector store
   pip install "openagent-eval[qdrant]"
   ```
 - An embedder (e.g. `sentence_transformers`) — **required**.
-- A Qdrant instance (local `:memory:`, Docker, or Cloud).
+- A Qdrant instance (Docker or Cloud).
 
 ## Step 1 — Install
 
@@ -31,7 +31,8 @@ retriever:
     collection_name: my_docs
     url: http://localhost:6333
     # api_key: <your-qdrant-key>     # for Qdrant Cloud
-    distance: Cosine                  # Cosine | Euclid | Dot
+    distance: Cosine                  # Cosine | Euclid | Dot | Manhattan
+    timeout: 30                       # Qdrant request timeout in seconds
   embedder:
     provider: sentence_transformers
     model: all-MiniLM-L6-v2
@@ -53,13 +54,14 @@ from openagent_eval.core.engine import Engine
 
 config = Config(
     dataset={"path": "data/questions.json"},
-    llm={"provider": "mock"},
+    llm={"provider": "mock", "model": "mock"},
     retriever=RetrieverConfig(
         provider="qdrant",
         settings={
             "collection_name": "my_docs",
             "url": "http://localhost:6333",
             "distance": "Cosine",
+            "timeout": 30,
         },
         embedder=EmbedderConfig(
             provider="sentence_transformers", model="all-MiniLM-L6-v2"
@@ -79,10 +81,22 @@ print(report.summary["metrics_summary"])
 |--------|------|---------|-------------|
 | `collection_name` | `str` | — | **Required.** Qdrant collection. |
 | `embedder` | `Embedder` | — | **Required.** Injected automatically from `retriever.embedder`. |
-| `url` | `str \| null` | `null` | Qdrant URL; `null` → in-memory `:memory:`. |
+| `url` | `str \| null` | `null` | Qdrant URL; `null` connects to `http://localhost:6333`. |
 | `api_key` | `str \| null` | `null` | For Qdrant Cloud. |
 | `prefer_grpc` | `bool` | `False` | Use gRPC transport. |
-| `distance` | `str` | `Cosine` | `Cosine`, `Euclid`, or `Dot`. |
+| `distance` | `str \| null` | `Cosine` | Match the collection metric. Accepts `Cosine`, `Dot`, `Euclid` and `Manhattan` in any case. |
+| `timeout` | `int` | `5` | Qdrant client request timeout in whole seconds; must be greater than zero. |
+
+Set `distance` to the metric of the existing collection. The retriever does
+not query the collection for it. An omitted or null setting defaults to
+`Cosine`. Unknown values such as `L2` cause a `ProviderError` at initialization.
+
+The `timeout` setting controls the Qdrant client's request timeout, separately
+from OpenAgent Eval's per-item evaluation timeout. Increase it for slower
+Qdrant deployments or high-latency networks.
+
+`Euclid` and `Manhattan` use `1 / (1 + distance)`. `Cosine` and `Dot` scores
+are clamped to `[0, 1]`.
 
 ## Troubleshooting
 

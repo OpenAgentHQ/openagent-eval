@@ -28,6 +28,7 @@ from openagent_eval.exceptions.provider import (
     ProviderError,
     ProviderExecutionError,
 )
+from openagent_eval.providers._api_keys import clean_api_key
 from openagent_eval.providers.base.llm import LLMProvider
 from openagent_eval.providers.base.retry import retry_with_backoff
 from openagent_eval.providers.llm._streaming import close_async_stream
@@ -38,8 +39,8 @@ class Groq(LLMProvider):
     """Groq LLM provider adapter.
 
     Provides access to high-performance LLM inference through Groq's API.
-    Groq offers fast inference for various models including Llama, Mixtral,
-    and Gemma models.
+    Groq offers fast inference for open-weight models such as GPT-OSS
+    and Qwen.
 
     This adapter implements the LLMProvider interface and handles:
     - API key authentication via constructor or environment variable
@@ -64,7 +65,7 @@ class Groq(LLMProvider):
         async def main():
             provider = Groq(
                 api_key="your-api-key",
-                model="llama-3.3-70b-versatile",
+                model="openai/gpt-oss-120b",
                 temperature=0.7,
                 max_tokens=1000,
             )
@@ -86,7 +87,7 @@ class Groq(LLMProvider):
         self,
         config: Any | None = None,
         api_key: str | None = None,
-        model: str = "llama-3.3-70b-versatile",
+        model: str = "openai/gpt-oss-120b",
         temperature: float = 0.0,
         max_tokens: int | None = None,
         **_: Any,
@@ -98,7 +99,7 @@ class Groq(LLMProvider):
             api_key: Groq API key. If not provided, falls back to
                 GROQ_API_KEY environment variable.
             model: Model identifier for generation. Defaults to
-                "llama-3.3-70b-versatile".
+                "openai/gpt-oss-120b".
             temperature: Temperature for generation (0.0-2.0). Defaults to 0.0.
             max_tokens: Maximum tokens to generate. Defaults to None (model default).
 
@@ -133,6 +134,7 @@ class Groq(LLMProvider):
             if api_key is None:
                 api_key = os.environ.get("GROQ_API_KEY")
 
+        api_key = clean_api_key(api_key, "groq")
         if api_key is None:
             raise ProviderConnectionError(
                 message="Groq API key not provided. Pass api_key parameter or set GROQ_API_KEY environment variable.",
@@ -180,6 +182,25 @@ class Groq(LLMProvider):
         elif self.max_tokens is not None:
             request_params["max_tokens"] = self.max_tokens
         return request_params
+
+    @staticmethod
+    def _extract_content(response: Any) -> str:
+        """Return the answer text, or raise if it was cut off before any text.
+
+        Reasoning models can spend all of ``max_tokens`` thinking.
+        """
+        choice = response.choices[0]
+        content = choice.message.content or ""
+        if not content.strip() and choice.finish_reason == "length":
+            raise ProviderExecutionError(
+                message=(
+                    "Groq returned no answer because the model used up its token "
+                    "limit first. Raise llm.max_tokens"
+                ),
+                provider_name="groq",
+                details={"finish_reason": "length"},
+            )
+        return content
 
     @staticmethod
     def _raise_mapped_error(exc: Exception) -> NoReturn:
@@ -249,7 +270,7 @@ class Groq(LLMProvider):
                     details={"response": response.model_dump()},
                 )
 
-            content = response.choices[0].message.content or ""
+            content = self._extract_content(response)
 
             return content
 
@@ -331,7 +352,7 @@ class Groq(LLMProvider):
                     details={"response": response.model_dump()},
                 )
 
-            content = response.choices[0].message.content or ""
+            content = self._extract_content(response)
             usage = response.usage
             token_usage = TokenUsage(
                 prompt_tokens=usage.prompt_tokens if usage else 0,

@@ -160,7 +160,7 @@ def _aggregate_metrics(results: object) -> dict[str, float]:
     """Mean of each allowlisted metric scored on at least the minimum items.
 
     Failed items and metrics that raised are left out: the pipeline gives them
-    placeholder scores of 0.0, which describe the failure rather than the
+    the worst score as a placeholder, which describes the failure rather than the
     quality of the system. So are items whose retrieval failed, because their
     answers came from the dataset's own context.
     """

@@ -11,16 +11,18 @@ baseline; kNN mode adds semantic search with an embedder.
 
 ## Prerequisites
 
-- A running Elasticsearch cluster
+- A running Elasticsearch 8 or 9 cluster. The extra installs the version 8
+  client, which works with both. The version 9 client can't query version 8
+  servers.
 - Install the client:
   ```bash
-  pip install elasticsearch
+  pip install "openagent-eval[elasticsearch]"
   ```
 
 ## Step 1 — Install
 
 ```bash
-pip install elasticsearch
+pip install "openagent-eval[elasticsearch]"
 ```
 
 ## Step 2 — Configure
@@ -47,8 +49,7 @@ pip install elasticsearch
       provider: elasticsearch
       embedder:
         provider: sentence_transformers
-        settings:
-          model_name: all-MiniLM-L6-v2
+        model: all-MiniLM-L6-v2
       settings:
         index: my_documents
         hosts: http://localhost:9200
@@ -75,7 +76,7 @@ from openagent_eval.core.engine import Engine
 
 config = Config(
     dataset={"path": "data/questions.json"},
-    llm={"provider": "mock"},
+    llm={"provider": "mock", "model": "mock"},
     retriever=RetrieverConfig(
         provider="elasticsearch",
         settings={
@@ -98,7 +99,7 @@ print(report.summary["metrics_summary"])
 |--------|------|---------|-------------|
 | `index` | `str` | — | **Required.** Elasticsearch index name. |
 | `hosts` | `str \| list[str] \| null` | `null` | ES host(s); falls back to `ELASTICSEARCH_HOSTS` env. |
-| `api_key` | `str \| null` | `null` | API key; falls back to `ELASTICSEARCH_API_KEY` env. |
+| `api_key` | `str \| null` | `null` | API key; falls back to `ELASTICSEARCH_API_KEY` env, unless `hosts` contains credentials. |
 | `vector_field` | `str \| null` | `null` | Field holding the dense vector (kNN mode). |
 | `content_field` | `str` | `content` | Field holding document text. |
 | `mode` | `str` | `lexical` | `lexical` (BM25) or `knn`. |
@@ -109,7 +110,7 @@ print(report.summary["metrics_summary"])
   the `hosts` URL is correct.
 - **Missing embedder in kNN mode** — Add a `retriever.embedder` block.
 - **`ImportError: elasticsearch`** — Install with
-  `pip install elasticsearch`.
+  `pip install "openagent-eval[elasticsearch]"`.
 - **Scores seem odd** — Lexical scores are min-max normalized; kNN scores
   come from the embedder cosine similarity.
 

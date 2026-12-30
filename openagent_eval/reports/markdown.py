@@ -11,6 +11,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from openagent_eval.reports.base import ReportGenerator
+from openagent_eval.utils.metric_direction import (
+    average_quality,
+    lower_is_better_metrics,
+    quality,
+)
 
 if TYPE_CHECKING:
     from openagent_eval.core.engine import EvaluationReport
@@ -64,27 +69,36 @@ class MarkdownReport(ReportGenerator):
         if cost_str is not None:
             sections.append(f"| Estimated Cost (USD) | {cost_str} |")
         sections.append("")
+        retrieval_str = self._format_retrieval_failures(summary)
+        if retrieval_str is not None:
+            sections.append(f"**Retrieval failed:** {retrieval_str}")
+            sections.append("")
 
         # Metrics
         metrics = summary.get("metrics_summary", {})
         if metrics:
+            lower = lower_is_better_metrics(summary)
             sections.append("## Metrics")
             sections.append("")
             sections.append("| Metric | Average Score |")
             sections.append("|--------|---------------|")
             for metric_name, avg_score in sorted(metrics.items()):
                 # Add visual indicator
-                if avg_score >= 0.8:
+                goodness = quality(metric_name, avg_score, lower)
+                if goodness >= 0.8:
                     indicator = "🟢"
-                elif avg_score >= 0.5:
+                elif goodness >= 0.5:
                     indicator = "🟡"
                 else:
                     indicator = "🔴"
-                sections.append(f"| {metric_name} | {indicator} {avg_score:.4f} |")
+                note = " (lower is better)" if metric_name in lower else ""
+                sections.append(
+                    f"| {metric_name}{note} | {indicator} {avg_score:.4f} |"
+                )
             sections.append("")
 
             # Overall score
-            overall = sum(metrics.values()) / len(metrics)
+            overall = average_quality(metrics, lower)
             sections.append(f"**Overall Average Score: {overall:.4f}**")
             sections.append("")
         skipped_str = self._format_skipped_metrics(summary)
@@ -96,7 +110,7 @@ class MarkdownReport(ReportGenerator):
             sections.append("")
         errors_str = self._format_metric_errors(summary)
         if errors_str is not None:
-            sections.append(f"Failed, counted as 0.0: {errors_str}.")
+            sections.append(f"Failed, counted as the worst score: {errors_str}.")
             sections.append("")
 
         # Error Analysis

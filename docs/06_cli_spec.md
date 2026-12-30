@@ -29,7 +29,7 @@ These flags are available on all commands:
 | `--quiet` | `-q` | Suppress non-essential output |
 | `--json` | | Output machine-readable JSON |
 | `--no-color` | | Disable color output |
-| `--verbose` | `-v` | Enable verbose output |
+| `--verbose` | `-v` | Include debug and info logs from OpenAgent Eval on stderr |
 | `--version` | `-V` | Show version and exit |
 | `--help` | `-h` | Show help message |
 
@@ -96,9 +96,9 @@ Let's set up your evaluation configuration.
   Select retriever [1]:
 
 5. Metrics
-  1. Quick (3 metrics) - Fast, basic evaluation
-  2. Standard (5 metrics) - Balanced (recommended)
-  3. Comprehensive (9 metrics) - Thorough, slower
+  1. Quick (5 metrics) - Fast, basic evaluation
+  2. Standard (7 metrics) - Balanced (recommended)
+  3. Comprehensive (11 metrics) - Thorough, slower
   Select metric preset [2]:
 
 6. Output Format
@@ -141,7 +141,7 @@ oaeval validate [CONFIG_PATH]
 - Validates YAML syntax
 - Checks configuration schema
 - Verifies API key availability
-- Validates dataset file existence
+- Loads the dataset and reports invalid items (Hugging Face Hub datasets are not downloaded or checked)
 - Shows warnings and recommendations
 
 **Example output:**
@@ -160,8 +160,7 @@ Config: config.yaml
   OK All required API keys configured
 
 4. Checking dataset...
-  OK Dataset found: data/questions.json
-  Size: 12.5 KB
+  OK Dataset loaded: data/questions.json (120 items)
 
 5. Checking output directory...
   OK Output directory exists: ./reports
@@ -171,7 +170,7 @@ Config: config.yaml
   Retriever: chroma
 
 7. Checking metrics...
-  Configured: 5 metrics
+  Configured: 7 metrics
     Retrieval: context_precision, context_recall, mrr
     Generation: faithfulness, answer_relevancy
     Performance: latency
@@ -208,7 +207,7 @@ oaeval run [CONFIG_PATH] [OPTIONS]
 | `--output` | `-o` | Override output format (terminal, markdown, html, json) | None |
 | `--verbose` | `-v` | Enable verbose output | false |
 | `--dry-run` | | Validate config and show evaluation plan without running | false |
-| `--metrics` | `-m` | Comma-separated list of metrics to run (overrides config) | None |
+| `--metrics` | `-m` | Comma-separated list of metrics to run (overrides config). Unknown names are ignored with a warning; if none is known, the command exits with code 2 | None |
 
 **Example:**
 
@@ -400,14 +399,14 @@ Delete evaluation reports.
 **Usage:**
 
 ```bash
-oaeval delete <REPORT_ID|all> [OPTIONS]
+oaeval delete <REPORT_ID|latest|latest^|all> [OPTIONS]
 ```
 
 **Arguments:**
 
 | Argument | Description | Required |
 |----------|-------------|----------|
-| `REPORT_ID` | Report ID to delete, or 'all' to delete all reports | Yes |
+| `REPORT_ID` | Report ID, `latest`, `latest^`, or `all` | Yes |
 
 **Options:**
 
@@ -420,8 +419,14 @@ oaeval delete <REPORT_ID|all> [OPTIONS]
 
 ```bash
 oaeval delete exp_2024_01_15_001
+oaeval delete latest
+oaeval delete "latest^"
 oaeval delete all --force
 ```
+
+Positional deletion selects only regular saved reports with a valid creation
+timestamp. It refuses unreadable or undated reports and ambiguous creation times,
+even with `--force`. Use an explicit report ID after inspecting the files. An explicit ID can remove an unreadable regular report file after the usual confirmation; its creation time is displayed as `unknown`.
 
 **Example output:**
 

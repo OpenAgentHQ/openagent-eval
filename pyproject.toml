@@ -1,6 +1,6 @@
 [project]
 name = "openagent-eval"
-version = "1.0.0"
+version = "2.0.0"
 description = "Open-source CLI framework for evaluating RAG systems and AI Agents"
 readme = "README.md"
 license = {text = "Apache-2.0"}
@@ -8,7 +8,7 @@ requires-python = ">=3.11"
 authors = [
     {name = "Himanshu Kumar"}
 ]
-Maintainers = [
+maintainers = [
     {name = "OpenAgentHQ Team", email = "openagenthq@gmail.com"}
 ]
 keywords = ["rag", "evaluation", "ai", "llm", "metrics", "cli", "nli", "corpus-health", "diagnosis", "synthetic-data"]
@@ -53,12 +53,13 @@ dev = [
     "fakeredis>=2.20.0",
 ]
 evaluation = [
+    # DeepEval stays out: its click pin conflicts with transformers.
     # Ragas remains an optional runtime adapter. Its dependency chain currently
     # requires Pillow and orjson versions with unresolved advisories.
-    "deepeval>=1.0.0",
     "transformers>=5.25.0",
     "sentence-transformers>=2.0.0",
     "evaluate>=0.4.0",
+    "rouge-score>=0.1.2",
     "scikit-learn>=1.0.0",
 ]
 corpus = [
@@ -68,6 +69,7 @@ corpus = [
     "sentence-transformers>=2.0.0",
 ]
 nli = [
+    "sentence-transformers>=2.0.0",
     "transformers>=5.25.0",
     "torch>=2.0.0",
 ]
@@ -94,12 +96,17 @@ pinecone = ["pinecone>=11,<12"]
 weaviate = ["weaviate-client>=4.5.0"]
 faiss = ["faiss-cpu>=1.7.0"]
 pgvector = ["psycopg[binary]>=3.1.0", "pgvector>=0.2.0"]
-elasticsearch = ["elasticsearch>=8.0.0"]
+# Client 9 can't query version 8 servers; client 8 works with both (#469).
+elasticsearch = ["elasticsearch[async]>=8.0.0,<9"]
+opensearch = ["opensearch-py[async]>=2.4,<4"]
 bm25 = ["rank-bm25>=0.2.0"]
+lancedb = ["lancedb>=0.29.0"]
 # --- Response cache backends ----------------------------------------------
 redis = ["redis>=5.0.0"]
+# --- MCP server ------------------------------------------------------------
+mcp = ["fastmcp>=4.2,<5"]
 all = [
-    "openagent-eval[dev,evaluation,corpus,nli,datasets,pdf,providers,qdrant,pinecone,weaviate,faiss,pgvector,elasticsearch,bm25,redis]",
+    "openagent-eval[dev,evaluation,corpus,nli,datasets,pdf,providers,qdrant,pinecone,weaviate,faiss,pgvector,elasticsearch,opensearch,bm25,lancedb,redis,mcp]",
 ]
 
 [project.scripts]
@@ -135,14 +142,6 @@ include = [
     "README.md",
     "CHANGELOG.md",
 ]
-
-[tool.uv]
-# deepeval caps click below 8.4, but huggingface-hub 2.4+ (needed by the
-# patched transformers 5.25) requires click 8.4.2+. Without this override uv
-# backtracks to deepeval 2.x, which drags anthropic, google-genai and rich
-# back several majors. deepeval works with newer click; drop this once its
-# cap is lifted.
-override-dependencies = ["click>=8.4.2,<9"]
 
 [tool.ruff]
 target-version = "py311"
@@ -188,6 +187,36 @@ exclude_lines = [
     "if __name__ == .__main__.",
     "raise NotImplementedError",
 ]
+
+# Changelog entries live in changelog.d/ until a release (see Release.md).
+[tool.towncrier]
+directory = "changelog.d"
+filename = "CHANGELOG.md"
+template = "changelog.d/_template.md"
+start_string = "<!-- towncrier release notes start -->\n"
+title_format = "## [{version}] - {project_date}"
+underlines = ["", "", ""]
+
+[[tool.towncrier.type]]
+name = "Breaking"
+
+[[tool.towncrier.type]]
+name = "Added"
+
+[[tool.towncrier.type]]
+name = "Changed"
+
+[[tool.towncrier.type]]
+name = "Deprecated"
+
+[[tool.towncrier.type]]
+name = "Removed"
+
+[[tool.towncrier.type]]
+name = "Fixed"
+
+[[tool.towncrier.type]]
+name = "Security"
 
 [dependency-groups]
 dev = [
