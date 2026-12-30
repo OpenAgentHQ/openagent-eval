@@ -17,6 +17,7 @@ from typing import Any
 _PYTHON_STYLE = re.compile(r"\{\s*'[^']*'\s*:")
 # A key or value that opens with a single quote. JSON has none.
 _SINGLE_QUOTED = re.compile(r"[\[{,:]\s*'")
+_DOUBLE_QUOTED_STRING = re.compile(r'"(?:[^"\\]|\\.)*"', re.DOTALL)
 
 
 def _load(text: str) -> Any:
@@ -30,7 +31,7 @@ def _load(text: str) -> Any:
     except ValueError:
         # With double quotes only, the patterns in the parser do better: a
         # Python literal would turn the \t of LaTeX's \theta into a tab.
-        if not _SINGLE_QUOTED.search(text):
+        if not _SINGLE_QUOTED.search(_DOUBLE_QUOTED_STRING.sub('""', text)):
             raise
     try:
         return ast.literal_eval(text.strip())
@@ -40,6 +41,20 @@ def _load(text: str) -> Any:
         if not _PYTHON_STYLE.search(text):
             raise ValueError("Neither JSON nor a Python literal") from None
         return json.loads(text.replace("'", '"'))
+
+
+def _text_pairs(item: dict[str, Any]) -> list[dict[str, str]]:
+    """Give the item's question and answer, or nothing if either isn't text.
+
+    A missing value becomes an empty string and a number becomes text.
+    """
+    pair: dict[str, str] = {}
+    for key in ("question", "answer"):
+        value = item.get(key, "")
+        if isinstance(value, bool) or not isinstance(value, str | int | float):
+            return []
+        pair[key] = str(value)
+    return [pair]
 
 
 def parse_question_answer_response(raw_response: str) -> list[dict[str, str]]:
@@ -56,6 +71,7 @@ def parse_question_answer_response(raw_response: str) -> list[dict[str, str]]:
        ``"answer"`` values.
 
     The returned dictionaries have string ``question`` and ``answer`` values.
+    Numbers are converted, and pairs with any other type are dropped.
     Empty strings are preserved so that callers can apply their own validation
     rules (e.g. adversarial generators may keep empty answers).
 
@@ -79,12 +95,7 @@ def parse_question_answer_response(raw_response: str) -> list[dict[str, str]]:
         data = _load(text)
         # A wrapper such as {"questions": [...]} is left to the next strategy.
         if isinstance(data, dict) and "question" in data:
-            return [
-                {
-                    "question": data.get("question", ""),
-                    "answer": data.get("answer", ""),
-                }
-            ]
+            return _text_pairs(data)
     except (json.JSONDecodeError, ValueError):
         pass
 
@@ -106,12 +117,7 @@ def parse_question_answer_response(raw_response: str) -> list[dict[str, str]]:
         if isinstance(data, list):
             for item in data:
                 if isinstance(item, dict):
-                    parsed.append(
-                        {
-                            "question": item.get("question", ""),
-                            "answer": item.get("answer", ""),
-                        }
-                    )
+                    parsed.extend(_text_pairs(item))
         if parsed:
             return parsed
     except (json.JSONDecodeError, ValueError):
@@ -130,12 +136,7 @@ def parse_question_answer_response(raw_response: str) -> list[dict[str, str]]:
 
                 item = _load(obj_str)
                 if isinstance(item, dict):
-                    parsed.append(
-                        {
-                            "question": item.get("question", ""),
-                            "answer": item.get("answer", ""),
-                        }
-                    )
+                    parsed.extend(_text_pairs(item))
             except (json.JSONDecodeError, ValueError):
                 continue
 
