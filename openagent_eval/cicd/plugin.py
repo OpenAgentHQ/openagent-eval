@@ -245,13 +245,18 @@ class OAEvalPlugin:
 
             dataset_items = load_dataset_for_run(eval_config)
 
-            async def run_with_timeout() -> Any:
+            async def run_with_timeout(engine: Engine) -> Any:
                 # Cancel the evaluation on timeout, then finish cleanup on the
                 # same loop before asyncio.run closes it.
-                async with aclosing(await Engine.create(eval_config)) as engine:
+                async with aclosing(engine):
                     return await asyncio.wait_for(
                         engine.run(dataset_items), timeout=timeout
                     )
+
+            def evaluate() -> Any:
+                # Build the engine before the loop starts: a custom retriever,
+                # LLM or agent may call asyncio.run() in its constructor.
+                return asyncio.run(run_with_timeout(Engine(eval_config)))
 
             # Run async evaluation. Use get_running_loop() instead of
             # get_event_loop(): after any completed asyncio.run() in the
@@ -265,14 +270,14 @@ class OAEvalPlugin:
             try:
                 asyncio.get_running_loop()
             except RuntimeError:
-                result = asyncio.run(run_with_timeout())
+                result = evaluate()
             else:
                 # We're already inside a live async context; offload to a
                 # thread and run it there, preserving the timeout.
                 import concurrent.futures
 
                 with concurrent.futures.ThreadPoolExecutor() as pool:
-                    result = pool.submit(asyncio.run, run_with_timeout()).result()
+                    result = pool.submit(evaluate).result()
 
             # Extract metrics from summary
             metrics = result.summary.get("metrics_summary", {})
