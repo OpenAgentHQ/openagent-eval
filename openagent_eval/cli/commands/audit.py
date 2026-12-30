@@ -418,8 +418,8 @@ def _display_report(report: AuditReport, elapsed: float, verbose: bool) -> None:
     # Issues table
     if report.issues:
         table = Table(title="Issues Found", show_lines=True)
-        table.add_column("Severity", style="bold", min_width=8)
-        table.add_column("Type", min_width=8)
+        table.add_column("Severity", style="bold", min_width=8, overflow="fold")
+        table.add_column("Type", min_width=8, overflow="fold")
         table.add_column("Title", overflow="fold")
         table.add_column("Documents", overflow="fold")
 

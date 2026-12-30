@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import re
 from unittest.mock import ANY, AsyncMock, patch
@@ -10,6 +11,7 @@ import pytest
 from rich.console import Console
 from typer.testing import CliRunner
 
+from openagent_eval.cli.commands import audit
 from openagent_eval.cli.context import get_context, reset_context
 from openagent_eval.cli.main import app
 from openagent_eval.corpus.models import (
@@ -495,3 +497,21 @@ def test_audit_rejects_nan_similarity_threshold(tmp_path):
 
     assert result.exit_code == 2
     assert "similarity_threshold" in strip_ansi(result.output)
+
+
+@pytest.mark.parametrize("encoding", ["ascii", "cp437"])
+@pytest.mark.parametrize("width", [20, 30, 40, 50, 80])
+def test_issue_table_fits_narrow_output_without_unicode(monkeypatch, encoding, width):
+    """Rich shortens cells with an ellipsis, which these encodings don't have."""
+    stream = io.TextIOWrapper(io.BytesIO(), encoding=encoding)
+    monkeypatch.setattr(audit, "console", Console(file=stream, width=width))
+    issue = CorpusIssue(
+        issue_type=IssueType.CONTRADICTION,
+        severity=IssueSeverity.CRITICAL,
+        title="Two documents disagree",
+        description="They give different dates",
+        document_ids=["a.md", "b.md"],
+    )
+    report = AuditReport(corpus_path="docs", total_documents=2, issues=[issue])
+    audit._display_report(report, elapsed=0.1, verbose=True)
+    stream.flush()

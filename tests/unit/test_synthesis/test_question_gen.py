@@ -294,3 +294,11 @@ class TestQuestionGenerator:
 
         with pytest.raises(SynthesisExecutionError, match="Failed to parse"):
             await gen.generate(context="Test.", count=1)
+
+    @pytest.mark.asyncio
+    async def test_generate_returns_no_more_than_count(self) -> None:
+        """A model may return more pairs than it was asked for."""
+        pairs = [{"question": f"Q{i}?", "answer": f"A{i}"} for i in range(4)]
+        generator = QuestionGenerator(_make_mock_llm(json.dumps(pairs)))
+        cases = await generator.generate(context="text", count=2)
+        assert [case.question for case in cases] == ["Q0?", "Q1?"]

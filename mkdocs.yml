@@ -164,6 +164,7 @@ nav:
           - API Key Setup: providers/llm/api-key-setup.md
           - OpenAI: providers/llm/openai.md
           - Anthropic: providers/llm/anthropic.md
+          - Amazon Bedrock: providers/llm/bedrock.md
           - Gemini: providers/llm/gemini.md
           - Groq: providers/llm/groq.md
           - OpenRouter: providers/llm/openrouter.md
@@ -195,6 +196,7 @@ nav:
       - Configuration Reference: config-reference.md
       - Report Output Formats: reports-output-formats.md
       - Environment Variables: environment-variables.md
+      - Coding Agent Plugin: coding-agents.md
       - MCP Server: mcp.md
       - Plugin Development: plugin-development.md
       - Community Benchmarks: benchmarks.md

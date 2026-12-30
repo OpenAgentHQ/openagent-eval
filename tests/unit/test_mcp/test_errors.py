@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import pytest
+
+from openagent_eval.datasets.json_loader import JSONDatasetLoader
 from openagent_eval.exceptions import DatasetNotFoundError, DatasetValidationError
 from openagent_eval.mcp.errors import MAX_ITEM_ERROR_CHARS, describe_error
 
@@ -32,3 +35,17 @@ def test_the_link_to_pydantics_docs_is_left_out() -> None:
     error = "Item 0: bad\n    For further information visit https://errors.pydantic.dev"
     text = describe_error(DatasetValidationError("Failed", validation_errors=[error]))
     assert text == "Failed: Item 0: bad"
+
+
+def test_dataset_values_are_left_out(tmp_path):
+    path = tmp_path / "data.json"
+    path.write_text(
+        '[{"question": "q", "metadata": "secret, input_value=x]", "context": 7}]'
+    )
+    with pytest.raises(DatasetValidationError) as caught:
+        JSONDatasetLoader().load(path)
+    text = describe_error(caught.value)
+    assert "metadata Input should be a valid dictionary [type=dict_type]" in text
+    assert "context Input should be a valid string [type=string_type]" in text
+    assert "secret" not in text
+    assert "input_value" not in text

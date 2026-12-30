@@ -1,7 +1,7 @@
 # LLM Providers
 
 LLM providers generate the answers that OpenAgent Eval scores. Choose the one you
-already use in production, set its API key, and you are ready to evaluate.
+already use in production and configure its credentials.
 
 ## Which one should a beginner pick?
 
@@ -16,6 +16,7 @@ already use in production, set its API key, and you are ready to evaluate.
 |----------|---------------|----------------|---------------|-----------|
 | [OpenAI](openai.md) | `openagent-eval[providers]` | `OPENAI_API_KEY` | `gpt-4o` | ✅ |
 | [Anthropic](anthropic.md) | `openagent-eval[providers]` | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` | ✅ |
+| [Amazon Bedrock](bedrock.md) | `openagent-eval[bedrock]` | AWS credential chain | Supply a model or inference profile | ❌ |
 | [Gemini](gemini.md) | `openagent-eval[providers]` | `GEMINI_API_KEY` | `gemini-2.5-flash` | ✅ |
 | [Groq](groq.md) | `openagent-eval[providers]` | `GROQ_API_KEY` | `openai/gpt-oss-120b` | ✅ |
 | [OpenRouter](openrouter.md) | *(none — uses `httpx`)* | `OPENROUTER_API_KEY` | `openai/gpt-4o-mini` | ✅ |
@@ -24,7 +25,8 @@ already use in production, set its API key, and you are ready to evaluate.
 
 ## Common configuration
 
-All LLM providers share the same four settings:
+Choose a provider and model, then set the options that provider supports.
+The following example uses OpenAI.
 
 ```yaml title="config.yaml"
 llm:
@@ -38,8 +40,8 @@ llm:
 |---------|------|---------|-------|
 | `provider` | `str` | — | Required. One of the names in the matrix. |
 | `model` | `str` | provider-specific | Model id, e.g. `gpt-4o-mini`, `claude-sonnet-5-5`. |
-| `temperature` | `float` | `0.0` | Range `0.0`–`2.0`. Use `0.0` for reproducible eval. Ignored for Anthropic. |
-| `api_key` | `str \| null` | `null` | If omitted, read from the env var. Must be ≥ 10 chars if set. |
+| `temperature` | `float` \| `null` | `null` for Bedrock, otherwise `0.0` | Bedrock uses the model default when omitted or `null`. Set `0.0` to `1.0` only if the model supports it. Other providers accept `0.0` to `2.0`. Anthropic ignores this setting. |
+| `api_key` | `str` \| `null` | `null` | Key-based providers read their environment variable if omitted. A supplied key needs at least 10 characters. Leave this unset for [Bedrock](bedrock.md), which uses AWS credentials. |
 | `max_tokens` | `int \| null` | provider-specific | Caps completion length. Anthropic requires it (default 16000). |
 
 ## Next steps

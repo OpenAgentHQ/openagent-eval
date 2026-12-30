@@ -80,6 +80,7 @@ pdf = [
     "pypdf>=4.0.0",
 ]
 # --- LLM provider extras ------------------------------------------------
+bedrock = ["boto3>=1.39.0"]
 # These SDKs are imported unconditionally by their respective provider
 # adapters (openagent_eval/providers/llm/*), so they must be installed to
 # use that provider.
@@ -106,7 +107,7 @@ redis = ["redis>=5.0.0"]
 # --- MCP server ------------------------------------------------------------
 mcp = ["fastmcp>=4.2,<5"]
 all = [
-    "openagent-eval[dev,evaluation,corpus,nli,datasets,pdf,providers,qdrant,pinecone,weaviate,faiss,pgvector,elasticsearch,opensearch,bm25,lancedb,redis,mcp]",
+    "openagent-eval[dev,evaluation,corpus,nli,datasets,pdf,providers,bedrock,qdrant,pinecone,weaviate,faiss,pgvector,elasticsearch,opensearch,bm25,lancedb,redis,mcp]",
 ]
 
 [project.scripts]
