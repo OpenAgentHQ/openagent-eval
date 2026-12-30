@@ -57,6 +57,7 @@ def make_retriever(provider: str, *, overlap: bool = False, error: bool = False)
         retriever = QdrantRetriever.__new__(QdrantRetriever)
         retriever._collection = "test"
         retriever._embedder = embedder
+        retriever._score_space = "similarity"
         response = SimpleNamespace(
             points=[
                 SimpleNamespace(
