@@ -118,9 +118,8 @@ def test_run_evaluation_cancels_on_timeout(tmp_path, monkeypatch, running_loop):
     events = []
 
     class SlowEngine:
-        @classmethod
-        async def create(cls, _config):
-            return cls()
+        def __init__(self, _config):
+            pass
 
         async def run(self, _items):
             nonlocal cancelled
@@ -179,6 +178,42 @@ def test_run_evaluation_closes_retriever(tmp_path, monkeypatch):
     close.assert_awaited_once_with()
 
 
+@pytest.mark.parametrize("running_loop", [False, True])
+def test_retriever_may_start_a_loop_in_its_constructor(
+    tmp_path, monkeypatch, running_loop
+):
+    import asyncio
+
+    from openagent_eval.providers.retrievers.mock import MockRetriever
+
+    class LoopStartingRetriever(MockRetriever):
+        def __init__(self):
+            super().__init__()
+            asyncio.run(asyncio.sleep(0))
+
+    config = tmp_path / "config.yaml"
+    data = tmp_path / "data.json"
+    data.write_text('[{"question":"q","ground_truth":"a"}]')
+    config.write_text(
+        f"dataset: {{path: '{data.as_posix()}'}}\n"
+        "llm: {provider: mock, model: mock}\n"
+        "retriever: {provider: mock}\n"
+        "metrics: {generation: [exact_match], retrieval: []}\n"
+    )
+    monkeypatch.setattr(
+        "openagent_eval.core.engine.get_retriever", lambda _: LoopStartingRetriever()
+    )
+
+    async def inside_loop():
+        return OAEvalPlugin.run_evaluation(config_path=config)
+
+    if running_loop:
+        result = asyncio.run(inside_loop())
+    else:
+        result = OAEvalPlugin.run_evaluation(config_path=config)
+    assert result.passed, result.summary
+
+
 @pytest.fixture
 def evaluation_config(tmp_path, monkeypatch):
     from types import SimpleNamespace
@@ -187,9 +222,8 @@ def evaluation_config(tmp_path, monkeypatch):
     config_file.write_text("")
 
     class StubEngine:
-        @classmethod
-        async def create(cls, _config):
-            return cls()
+        def __init__(self, _config):
+            pass
 
         async def run(self, _items):
             return SimpleNamespace(summary=summary)

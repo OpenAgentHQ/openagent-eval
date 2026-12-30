@@ -110,3 +110,38 @@ def test_list_inside_an_object_is_read() -> None:
     assert parse_question_answer_response(response) == [
         {"question": "q", "answer": "a"}
     ]
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        "[{'question': 'A?', 'answer': None}, {'question': 'B?', 'answer': 'b'}]",
+        "[{'question': 'A?', 'answer': True}, {'question': 'B?', 'answer': 'b'}]",
+        '[{"question": "A?", "answer": null}, {"question": "B?", "answer": "b"}]',
+        '{"question": "A?", "answer": null} {"question": "B?", "answer": "b"}',
+    ],
+)
+def test_pair_without_a_text_answer_is_dropped(response: str) -> None:
+    """One unusable answer doesn't cost the other pairs."""
+    assert parse_question_answer_response(response) == [
+        {"question": "B?", "answer": "b"}
+    ]
+
+
+def test_single_object_without_a_text_answer_is_dropped() -> None:
+    assert parse_question_answer_response('{"question": "A?", "answer": null}') == []
+
+
+def test_numeric_answer_becomes_text() -> None:
+    response = '[{"question": "How many?", "answer": 42}]'
+    assert parse_question_answer_response(response) == [
+        {"question": "How many?", "answer": "42"}
+    ]
+
+
+def test_backslashes_are_kept_when_a_string_contains_single_quotes() -> None:
+    """Quotes inside a JSON string don't make the response Python style."""
+    response = r"""[{"question": "What does config['path'] hold?", "answer": "C:\temp\data"}]"""
+    assert parse_question_answer_response(response) == [
+        {"question": "What does config['path'] hold?", "answer": r"C:\temp\data"}
+    ]

@@ -190,15 +190,16 @@ def execute_evaluation(
     """
     import asyncio
 
-    async def run() -> engine.EvaluationReport:
-        evaluator = await engine.Engine.create(config)
+    async def run(evaluator: engine.Engine) -> engine.EvaluationReport:
         try:
             return await evaluator.run(dataset_items)
         finally:
             await evaluator.aclose()
 
     try:
-        return asyncio.run(run())
+        # Build the engine before the loop starts: a custom retriever, LLM or
+        # agent may call asyncio.run() in its constructor.
+        return asyncio.run(run(engine.Engine(config)))
     except Exception as e:
         raise ConfigurationError(
             message=f"Evaluation failed: {e}",
