@@ -105,6 +105,16 @@ class TestF1Score:
         result = self.metric.evaluate(answer="", ground_truth="")
         assert result.score == 1.0
 
+    @pytest.mark.parametrize(
+        "kwargs", [{"ground_truth": None}, {}], ids=["none", "omitted"]
+    )
+    def test_empty_answer_without_reference(self, kwargs):
+        """A missing reference cannot match an empty answer."""
+        result = self.metric.evaluate(answer="", **kwargs)
+        assert result.score == 0.0
+        assert result.reason == "No ground truth provided"
+        assert result.metadata == {"precision": 0.0, "recall": 0.0}
+
     # --- L19 regression: F1 uses Counter (multiset) not set ---
     def test_repeated_words_counted(self):
         """L19: Repeated words are counted, not deduplicated."""
