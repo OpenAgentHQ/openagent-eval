@@ -8,7 +8,10 @@ Scores are min-max normalized into ``[0, 1]``.
 
 from __future__ import annotations
 
+import functools
 import re
+import sys
+import unicodedata
 from typing import Any
 
 import numpy as np
@@ -23,7 +26,27 @@ from openagent_eval.providers.retrievers._documents import document_id, load_doc
 from openagent_eval.providers.retrievers._scoring import minmax_normalize
 
 VALID_TOKENIZERS: tuple[str, ...] = ("whitespace", "simple", "word")
-_WORD_TOKEN_RE = re.compile(r"\w+(?:[\'\u2019.](?=\w)\w+)*", re.UNICODE)
+
+
+@functools.lru_cache(maxsize=1)
+def _word_token_regex() -> re.Pattern[str]:
+    """Compile a Unicode word tokenizer regex lazily (includes combining marks).
+
+    Built on first use of ``tokenizer="word"`` so importing ``bm25`` pays zero
+    Unicode-table scan overhead. Matches word characters plus Unicode combining
+    marks (categories ``Mn``, ``Mc``, ``Me``) so scripts such as Hindi, Tamil,
+    and Thai preserve vowel signs and diacritics.
+    """
+    combining_marks = "".join(
+        re.escape(chr(cp))
+        for cp in range(sys.maxunicode + 1)
+        if unicodedata.category(chr(cp)).startswith("M")
+    )
+    word_char = rf"[\w{combining_marks}]"
+    return re.compile(
+        rf"{word_char}+(?:['.](?={word_char}){word_char}+)*",
+        re.UNICODE,
+    )
 
 
 class BM25Retriever(Retriever):
@@ -78,7 +101,10 @@ class BM25Retriever(Retriever):
     def _tokenize(self, text: str) -> list[str]:
         """Tokenize text for BM25 indexing/querying."""
         if self._tokenizer == "word":
-            return _WORD_TOKEN_RE.findall(text.lower())
+            normalized = (
+                unicodedata.normalize("NFC", text).replace("\u2019", "'").lower()
+            )
+            return _word_token_regex().findall(normalized)
         if self._tokenizer == "simple":
             return text.lower().split()
         return text.split()
