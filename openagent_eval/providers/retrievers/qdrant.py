@@ -44,7 +44,15 @@ class QdrantRetriever(Retriever):
     #: factory to catch typos/unknown keys early. Note the constructor swallows
     #: unknown kwargs via ``**_``, so without this a typo would pass silently.
     SETTINGS_KEYS: frozenset[str] = frozenset(
-        {"collection_name", "embedder", "url", "api_key", "prefer_grpc", "distance"}
+        {
+            "collection_name",
+            "embedder",
+            "url",
+            "api_key",
+            "prefer_grpc",
+            "distance",
+            "timeout",
+        }
     )
 
     def __init__(
@@ -55,6 +63,7 @@ class QdrantRetriever(Retriever):
         api_key: str | None = None,
         prefer_grpc: bool = False,
         distance: str | None = "Cosine",
+        timeout: int = 5,
         **_: Any,
     ) -> None:
         """Initialize the Qdrant retriever.
@@ -67,15 +76,22 @@ class QdrantRetriever(Retriever):
             prefer_grpc: Use gRPC transport.
             distance: Metric of the existing collection, case-insensitive.
                 Defaults to Cosine when omitted or None.
+            timeout: Qdrant client request timeout in seconds. Defaults to 5.
 
         Raises:
-            ProviderError: If the distance metric is unknown.
+            ProviderError: If the distance metric or timeout is invalid.
         """
         if embedder is None:
             raise ProviderConnectionError(
                 message="QdrantRetriever requires an embedder (set retriever.embedder)",
                 provider_name=self.name,
             )
+        if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout <= 0:
+            raise ProviderError(
+                message="Qdrant timeout must be a positive integer number of seconds",
+                provider_name=self.name,
+            )
+
         api_key = clean_api_key(api_key, self.name)
         self._collection = collection_name
         self._embedder = embedder
@@ -100,7 +116,10 @@ class QdrantRetriever(Retriever):
 
         try:
             self._client = QdrantClient(
-                url=url, api_key=api_key, prefer_grpc=prefer_grpc
+                url=url,
+                api_key=api_key,
+                prefer_grpc=prefer_grpc,
+                timeout=timeout,
             )
         except Exception as exc:
             raise ProviderConnectionError(
