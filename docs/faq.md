@@ -7,12 +7,12 @@ Frequently asked questions about OpenAgent Eval.
     become the `pytest` of AI evaluation — a familiar, composable way to measure quality.
 
 ??? question "Do I need an API key?"
-    Only if you use a hosted LLM provider (OpenAI, Gemini, Anthropic, Groq, OpenRouter). You can run
-    fully locally with [Ollama](https://ollama.com), or use the built-in `mock` providers for CI and
-    dry-runs — no API key required.
+    OpenAI, Gemini, Anthropic, Groq and OpenRouter use API keys.
+    [Amazon Bedrock](providers/llm/bedrock.md) uses AWS credentials and a region.
+    [Ollama](https://ollama.com) and the built-in `mock` providers can run locally without a key.
 
 ??? question "Which LLM providers are supported?"
-    OpenAI, Google Gemini, Anthropic, Groq, OpenRouter, Ollama, and a `mock` provider. See
+    OpenAI, Google Gemini, Anthropic, Amazon Bedrock, Groq, OpenRouter, Ollama, and a `mock` provider. See
     [Architecture](architecture.md#providers-openagent_evalproviders) for the base classes and how to
     add your own.
 

@@ -35,7 +35,8 @@ retriever:
     model: all-MiniLM-L6-v2
 ```
 
-- **LLM providers** read `model`, `api_key`, `temperature`, and `max_tokens`.
+- **LLM providers** use `model` and provider-specific options such as `temperature`
+  and `max_tokens`. [Bedrock](llm/bedrock.md) uses AWS credentials. Leave `api_key` unset.
 - **Retriever providers** read their options from the `settings:` dict.
 - **Embedder providers** are attached under `retriever.embedder` and are injected
   automatically into retrievers that embed locally.
