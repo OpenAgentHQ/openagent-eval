@@ -15,7 +15,8 @@ if TYPE_CHECKING:
 
 T = TypeVar("T")
 
-# Refilling adds up fractions, which can end just below a whole token.
+# Refilling adds up fractions, which can end just below the requested amount.
+# This is a share of the request, so that a tiny request still has to wait.
 _TOKEN_ROUNDING = 1e-9
 
 
@@ -67,7 +68,7 @@ class TokenBucketRateLimiter:
             self._tokens = min(self.capacity, self._tokens + elapsed * self.rate)
             self._last_refill = now
             missing = tokens - self._tokens
-            if missing > _TOKEN_ROUNDING:
+            if missing > tokens * _TOKEN_ROUNDING:
                 return missing / self.rate
             self._tokens = max(0.0, self._tokens - tokens)
             return 0.0

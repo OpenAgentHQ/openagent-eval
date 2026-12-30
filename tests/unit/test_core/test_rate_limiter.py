@@ -6,6 +6,7 @@ import asyncio
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -65,6 +66,23 @@ class TestTokenBucketRateLimiter:
         elapsed = time.monotonic() - start
         # First call consumes the initial token; 4 subsequent calls wait >= 4/20s.
         assert elapsed >= 0.16
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("tokens", [1.0, 1e-3, 1e-9, 1e-12])
+    async def test_empty_bucket_grants_nothing_until_it_refills(
+        self, monkeypatch: pytest.MonkeyPatch, tokens: float
+    ) -> None:
+        now = 100.0
+        clock = SimpleNamespace(monotonic=lambda: now)
+        monkeypatch.setattr("openagent_eval.core.executor.time", clock)
+        limiter = TokenBucketRateLimiter(rate=1.0)
+        await limiter.acquire()
+
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(limiter.acquire(tokens), timeout=0.05)
+
+        now += 2.0
+        await asyncio.wait_for(limiter.acquire(tokens), timeout=5)
 
 
 class TestPipelineAndEngineRateLimiting:
@@ -139,16 +157,20 @@ class TestPipelineAndEngineRateLimiting:
 
 
 def _run_in_two_threads(main: Callable[[], Coroutine[Any, Any, None]]) -> None:
-    """Run ``main`` in two event loops at the same time."""
+    """Run ``main`` in two event loops at the same time.
+
+    The timeout is inside each loop, so it cancels a stuck coroutine. A timeout
+    on the future would leave the pool waiting for its thread.
+    """
     barrier = threading.Barrier(2, timeout=5)
 
     def run() -> None:
         barrier.wait()
-        asyncio.run(main())
+        asyncio.run(asyncio.wait_for(main(), timeout=20))
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         for future in [pool.submit(run), pool.submit(run)]:
-            future.result(timeout=20)
+            future.result()
 
 
 def test_rate_limit_is_shared_by_simultaneous_event_loops() -> None:
