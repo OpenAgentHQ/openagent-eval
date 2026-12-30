@@ -81,6 +81,8 @@ class Executor:
             timeout: Timeout for individual tasks in seconds.
             rate_limits: Optional per-provider request-per-second caps.
         """
+        if max_workers < 0:
+            raise ValueError("max_workers must be >= 0")
         self.max_workers = max_workers
         self.timeout = timeout
         self._semaphore: asyncio.Semaphore | None = None

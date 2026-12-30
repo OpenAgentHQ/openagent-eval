@@ -13,6 +13,20 @@ from openagent_eval.core.executor import Executor, TokenBucketRateLimiter
 from openagent_eval.exceptions import MetricExecutionError
 
 
+class TestConstructorValidation:
+    """Regression tests for eager max_workers validation."""
+
+    def test_negative_max_workers_raises_in_constructor(self) -> None:
+        """Negative max_workers must fail at construction, not on gather()."""
+        with pytest.raises(ValueError, match=">= 0"):
+            Executor(max_workers=-1)
+
+    def test_valid_max_workers_constructs(self) -> None:
+        """Positive max_workers values still construct normally."""
+        executor = Executor(max_workers=2)
+        assert executor.max_workers == 2
+
+
 class TestRunInThread:
     """Regression tests for issue #49 (event loop handling)."""
 
