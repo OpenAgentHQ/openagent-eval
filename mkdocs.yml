@@ -201,6 +201,7 @@ nav:
   - Examples:
       - examples/index.md
       - Colab Quickstart: examples/colab.md
+      - Local RAG lab: examples/rag-lab.md
       - RAG Evaluation: examples/rag.md
       - Corpus Health Auditor: examples/corpus.md
       - LanceDB Retriever: examples/lancedb.md
