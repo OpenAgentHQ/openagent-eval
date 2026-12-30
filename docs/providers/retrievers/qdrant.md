@@ -94,7 +94,9 @@ are clamped to `[0, 1]`.
 ## Troubleshooting
 
 - **`ProviderConnectionError: embedder is required`** — add `retriever.embedder`.
-- **Connection failed** — verify `url` and `api_key` (Cloud).
+- If the embedder fails, its original error propagates before the retriever contacts Qdrant.
+- A connection failure or timeout raises `ProviderConnectionError`. Check the URL and whether the service is reachable.
+- A failed query, such as a missing collection, raises `ProviderExecutionError`. Check the collection name and vector configuration.
 
 ## Related
 

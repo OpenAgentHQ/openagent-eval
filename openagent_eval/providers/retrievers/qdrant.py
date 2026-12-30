@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+import httpx
+
 from openagent_eval.exceptions.provider import (
     ProviderConnectionError,
     ProviderError,
@@ -32,6 +34,22 @@ _SCORE_SPACES = {
     "euclid": "l2",
     "manhattan": "l2",
 }
+
+
+def _is_connection_error(exc: Exception) -> bool:
+    # Keep the Qdrant extra optional for users of other retrievers.
+    import grpc
+    from qdrant_client.http.exceptions import ResponseHandlingException
+
+    # The REST client wraps both transport and response validation failures.
+    if isinstance(exc, ResponseHandlingException):
+        exc = exc.source
+    if isinstance(exc, grpc.RpcError) and hasattr(exc, "code"):
+        return exc.code() in (
+            grpc.StatusCode.UNAVAILABLE,
+            grpc.StatusCode.DEADLINE_EXCEEDED,
+        )
+    return isinstance(exc, (httpx.TransportError, ConnectionError, TimeoutError))
 
 
 class QdrantRetriever(Retriever):
@@ -118,8 +136,8 @@ class QdrantRetriever(Retriever):
     ) -> list[Document]:
         """Embed the query and search the Qdrant collection."""
         self.validate_inputs(query=query, k=k)
+        vector = await self._embedder.embed_query(query)
         try:
-            vector = await self._embedder.embed_query(query)
             # ``search`` was removed from qdrant-client; ``query_points``
             # replaces it and returns the hits under ``.points``.
             hits = self._client.query_points(
@@ -129,6 +147,12 @@ class QdrantRetriever(Retriever):
                 with_payload=True,
             ).points
         except Exception as exc:
+            if _is_connection_error(exc):
+                raise ProviderConnectionError(
+                    message=f"Qdrant connection failed: {exc}",
+                    provider_name=self.name,
+                    original_error=exc,
+                ) from exc
             raise ProviderExecutionError(
                 message=f"Qdrant search failed: {exc}",
                 provider_name=self.name,
