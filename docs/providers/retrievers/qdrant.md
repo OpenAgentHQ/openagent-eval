@@ -85,7 +85,7 @@ print(report.summary["metrics_summary"])
 | `api_key` | `str \| null` | `null` | For Qdrant Cloud. |
 | `prefer_grpc` | `bool` | `False` | Use gRPC transport. |
 | `distance` | `str \| null` | `Cosine` | Match the collection metric. Accepts `Cosine`, `Dot`, `Euclid` and `Manhattan` in any case. |
-| `timeout` | `float` | `5.0` | Qdrant client request timeout in seconds; must be finite and greater than zero. |
+| `timeout` | `int` | `5` | Qdrant client request timeout in whole seconds; must be greater than zero. |
 
 Set `distance` to the metric of the existing collection. The retriever does
 not query the collection for it. An omitted or null setting defaults to
