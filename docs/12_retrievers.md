@@ -1,5 +1,10 @@
 # Retriever Providers
 
+> Qdrant, Pinecone, Chroma and Weaviate run synchronous query calls in worker
+> threads, so the evaluation event loop remains responsive. An item timeout
+> or cancellation stops waiting for the result; it does not forcibly interrupt
+> an SDK call already running in a worker.
+
 OpenAgent Eval ships with a pluggable retriever layer so you can evaluate RAG
 systems against whatever vector store or search engine you actually use in
 production. Every retriever implements the same
