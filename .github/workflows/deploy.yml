@@ -7,6 +7,8 @@ on:
     paths:
       - "docs/**"
       - "mkdocs.yml"
+      - "llms.txt"
+      - "scripts/mkdocs_hooks.py"
       - ".github/workflows/deploy.yml"
   # Allow manual runs from the Actions tab
   workflow_dispatch:

@@ -70,7 +70,7 @@ Building RAG systems is easy. Knowing whether they actually works is hard.
 
 **LLMs**: OpenAI, Anthropic, Gemini, Groq, Ollama, OpenRouter
 
-**Retrievers**: ChromaDB, Qdrant, Pinecone, Weaviate, FAISS, pgvector, Elasticsearch, BM25, HTTP, Memory, Mock
+**Retrievers**: ChromaDB, Qdrant, Pinecone, Weaviate, FAISS, pgvector, Elasticsearch, LanceDB, BM25, HTTP, Memory, Mock
 
 **Datasets**: JSON, JSONL, CSV, HuggingFace, PDF
 

@@ -10,7 +10,7 @@ The roadmap below reflects our current plans — priorities may shift based on c
 - [x] Plugin architecture
 - [x] Multiple report formats (terminal, markdown, html, json)
 - [x] Retrieval, generation, performance, and cost metrics
-- [x] 11 retriever providers (Chroma, Qdrant, Pinecone, Weaviate, FAISS, pgvector, Elasticsearch, BM25, HTTP, Memory, Mock)
+- [x] 12 retriever providers (Chroma, Qdrant, Pinecone, Weaviate, FAISS, pgvector, Elasticsearch, LanceDB, BM25, HTTP, Memory, Mock)
 - [x] Corpus Health Auditor (contradiction, staleness, duplicates, coverage)
 - [x] Component Diagnosis (blame attribution, failure modes)
 - [x] Synthetic Test Data (question generation, adversarial cases)
