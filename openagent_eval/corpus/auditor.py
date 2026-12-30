@@ -73,6 +73,19 @@ class CorpusAuditor:
             embedding_model: Embedding model for duplicate/coverage detection.
             max_documents: Maximum documents to load.
         """
+
+        if staleness_days < 1:
+            raise CorpusValidationError(
+                message=f"staleness_days must be at least 1, got {staleness_days}"
+            )
+        if not 0.0 <= similarity_threshold <= 1.0:
+            raise CorpusValidationError(
+                message=f"similarity_threshold must be between 0.0 and 1.0, got {similarity_threshold}"
+            )
+        if max_documents < 1:
+            raise CorpusValidationError(
+                message=f"max_documents must be at least 1, got {max_documents}"
+            )
         self.llm_provider = llm_provider
         self.checks = checks
         self.staleness_days = staleness_days

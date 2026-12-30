@@ -473,6 +473,32 @@ class TestAuditOutputFormatting:
         assert payload["health_score"] == pytest.approx(0.75)
 
 
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [
+        ("--staleness-days", "-10"),
+        ("--similarity-threshold", "2.5"),
+        ("--max-documents", "0"),
+    ],
+)
+def test_audit_rejects_out_of_range_options(tmp_path, option, value):
+    """Out-of-range tuning options exit with code 2."""
+    result = runner.invoke(app, ["audit", str(tmp_path), option, value])
+
+    assert result.exit_code == 2
+    assert option in strip_ansi(result.output)
+
+
+def test_audit_rejects_nan_similarity_threshold(tmp_path):
+    """NaN passes Typer's range check, so the auditor's own error must exit 2."""
+    result = runner.invoke(
+        app, ["audit", str(tmp_path), "--similarity-threshold", "nan"]
+    )
+
+    assert result.exit_code == 2
+    assert "similarity_threshold" in strip_ansi(result.output)
+
+
 @pytest.mark.parametrize("encoding", ["ascii", "cp437"])
 @pytest.mark.parametrize("width", [20, 30, 40, 50, 80])
 def test_issue_table_fits_narrow_output_without_unicode(monkeypatch, encoding, width):

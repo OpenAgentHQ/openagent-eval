@@ -7,7 +7,11 @@ description: Add OpenAgent Eval (oaeval) quality gates to CI so a build fails wh
 
 ## 1. Start from a run that works
 
-You need a config that already gives trustworthy scores. If there isn't one, use the `oaeval-setup` and `oaeval-run` skills first. Run the evaluation more than once to see how much the scores move.
+You need a config that already gives trustworthy scores. If there isn't one, use the `oaeval-setup` and `oaeval-run` skills first.
+
+The steps below run the evaluation several times. If a run uses a paid model, including one that the app calls itself, tell the user how many runs you plan and wait for their approval.
+
+Run the evaluation more than once to see how much the scores move.
 
 ## 2. Choose thresholds
 
@@ -34,7 +38,7 @@ Don't add `--no-fail-on-error` to turn a build green. It ignores broken retrieve
 
 ## 3. Prove the gate can fail
 
-Before you hand it over, run it once with a threshold that can't be met and check that it exits 1. A gate nobody has seen fail isn't a gate.
+Before you hand it over, run it once with a threshold that can't be met and check that it exits 1. A gate nobody has seen fail isn't a gate. This is a full run too, so with a paid model, make sure the user's approval covers it.
 
 ```bash
 oaeval test config.yaml -t hit_rate:gt:1
