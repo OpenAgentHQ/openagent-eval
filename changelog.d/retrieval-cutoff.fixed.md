@@ -1,0 +1,1 @@
+Use the requested cutoff for built-in precision@k, recall@k and nDCG after successful retrieval. Scores can drop on short results. With the default k=5, returning one relevant passage and nothing else now gives precision@5 of 0.2 instead of 1.0. Existing `oaeval test` gates may fail, so review your thresholds or adjust `retriever.settings.k`. (@Harshit-2118)
