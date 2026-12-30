@@ -8,17 +8,45 @@ Scores are min-max normalized into ``[0, 1]``.
 
 from __future__ import annotations
 
+import functools
+import re
+import sys
+import unicodedata
 from typing import Any
 
 import numpy as np
 
 from openagent_eval.exceptions.provider import (
+    ProviderError,
     ProviderExecutionError,
 )
 from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document
 from openagent_eval.providers.retrievers._documents import document_id, load_documents
 from openagent_eval.providers.retrievers._scoring import minmax_normalize
+
+VALID_TOKENIZERS: tuple[str, ...] = ("whitespace", "simple", "word")
+
+
+@functools.lru_cache(maxsize=1)
+def _word_token_regex() -> re.Pattern[str]:
+    """Compile a Unicode word tokenizer regex lazily (includes combining marks).
+
+    Built on first use of ``tokenizer="word"`` so importing ``bm25`` pays zero
+    Unicode-table scan overhead. Matches word characters plus Unicode combining
+    marks (categories ``Mn``, ``Mc``, ``Me``) so scripts such as Hindi, Tamil,
+    and Thai preserve vowel signs and diacritics.
+    """
+    combining_marks = "".join(
+        re.escape(chr(cp))
+        for cp in range(sys.maxunicode + 1)
+        if unicodedata.category(chr(cp)).startswith("M")
+    )
+    word_char = rf"[\w{combining_marks}]"
+    return re.compile(
+        rf"{word_char}+(?:['.](?={word_char}){word_char}+)*",
+        re.UNICODE,
+    )
 
 
 class BM25Retriever(Retriever):
@@ -50,8 +78,14 @@ class BM25Retriever(Retriever):
             documents_path: Optional path to a JSON list or JSONL file of
                 documents (used when ``documents`` is not supplied).
             k: Default number of results to return.
-            tokenizer: ``"whitespace"`` (default) or ``"simple"`` lowercasing.
+            tokenizer: ``"whitespace"`` (default), ``"simple"`` (lowercased whitespace), or ``"word"`` (lowercased, punctuation-aware).
         """
+        if tokenizer not in VALID_TOKENIZERS:
+            valid = ", ".join(VALID_TOKENIZERS)
+            raise ProviderError(
+                message=f"Unknown BM25 tokenizer {tokenizer!r}. Expected one of: {valid}.",
+                provider_name=self.name,
+            )
         self._raw_docs = documents or load_documents(documents_path)
         self._k = k
         self._tokenizer = tokenizer
@@ -66,6 +100,11 @@ class BM25Retriever(Retriever):
 
     def _tokenize(self, text: str) -> list[str]:
         """Tokenize text for BM25 indexing/querying."""
+        if self._tokenizer == "word":
+            normalized = (
+                unicodedata.normalize("NFC", text).replace("\u2019", "'").lower()
+            )
+            return _word_token_regex().findall(normalized)
         if self._tokenizer == "simple":
             return text.lower().split()
         return text.split()
@@ -91,6 +130,13 @@ class BM25Retriever(Retriever):
                 self._indexed = True
                 return
             corpus = [self._tokenize(d.get("content", "")) for d in self._raw_docs]
+            if not any(corpus):
+                # Every document produced zero tokens (e.g. punctuation/emoji-only
+                # content under tokenizer="word"); BM25Okapi divides by zero avgdl.
+                self._bm25 = None
+                self._docs = []
+                self._indexed = True
+                return
             self._bm25 = BM25Okapi(corpus)
             self._docs = [
                 Document(
