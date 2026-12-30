@@ -113,11 +113,6 @@ def variant_configs(config: Config) -> list[tuple[str, Config]]:
     return built
 
 
-def _default_engine(name: str, config: Config) -> Engine:
-    del name
-    return Engine(config)
-
-
 class VariantRunError(OpenAgentEvalError):
     """A variant couldn't be set up or failed while it ran.
 
@@ -135,13 +130,18 @@ class VariantRunError(OpenAgentEvalError):
 
 
 async def _build_engines(
-    configs: list[tuple[str, Config]], engine_factory: EngineFactory
+    configs: list[tuple[str, Config]], engine_factory: EngineFactory | None
 ) -> list[tuple[str, Engine]]:
     """Build every variant's engine, shutting down the built ones on failure."""
     engines: list[tuple[str, Engine]] = []
     for name, variant_config in configs:
         try:
-            engines.append((name, engine_factory(name, variant_config)))
+            engine = (
+                await Engine.create(variant_config)
+                if engine_factory is None
+                else engine_factory(name, variant_config)
+            )
+            engines.append((name, engine))
         except Exception as e:
             for _, engine in engines:
                 await engine.aclose()
@@ -157,7 +157,7 @@ async def run_variants(
     config: Config,
     dataset: list[dict[str, Any]],
     *,
-    engine_factory: EngineFactory = _default_engine,
+    engine_factory: EngineFactory | None = None,
 ) -> VariantRun:
     """Evaluate every variant on *dataset* and rank them.
 

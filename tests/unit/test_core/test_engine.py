@@ -202,9 +202,41 @@ def test_invalid_metric_closes_constructed_retriever(sample_config, monkeypatch)
     retriever.close.assert_awaited_once_with()
 
 
-def test_shutdown_closes_retriever_once(sample_config):
+@pytest.mark.parametrize("fail_setup", [False, True])
+def test_injected_retriever_stays_open(sample_config, fail_setup):
+    shared = AsyncMock()
+    if fail_setup:
+        sample_config.metrics.retrieval = ["missing_metric"]
+        with pytest.raises(MetricNotFoundError):
+            Engine(sample_config, retriever=shared)
+    else:
+        Engine(sample_config, retriever=shared).shutdown()
+    shared.close.assert_not_called()
+
+
+def test_cli_awaits_cleanup_on_setup_failure(sample_config, monkeypatch):
+    finished = False
+
+    async def close():
+        nonlocal finished
+        await asyncio.sleep(0)
+        finished = True
+
     retriever = AsyncMock()
-    engine = Engine(sample_config, retriever=retriever)
+    retriever.close.side_effect = close
+    monkeypatch.setattr("openagent_eval.core.engine.get_retriever", lambda _: retriever)
+    sample_config.metrics.retrieval = ["missing_metric"]
+    with pytest.raises(ConfigurationError) as error:
+        execute_evaluation(sample_config, [])
+    assert isinstance(error.value.__cause__, MetricNotFoundError)
+    assert finished
+    retriever.close.assert_awaited_once_with()
+
+
+def test_shutdown_closes_retriever_once(sample_config, monkeypatch):
+    retriever = AsyncMock()
+    monkeypatch.setattr("openagent_eval.core.engine.get_retriever", lambda _: retriever)
+    engine = Engine(sample_config)
     engine.shutdown()
     engine.shutdown()
     retriever.close.assert_awaited_once_with()
@@ -214,7 +246,7 @@ def test_shutdown_closes_retriever_once(sample_config):
 def test_cli_closes_retriever_on_evaluation_loop(sample_config, monkeypatch, fail):
     loops = []
 
-    async def run(items):
+    async def run(self, items):
         loops.append(asyncio.get_running_loop())
         if fail:
             raise RuntimeError("evaluation error")
@@ -226,11 +258,8 @@ def test_cli_closes_retriever_on_evaluation_loop(sample_config, monkeypatch, fai
 
     retriever = AsyncMock()
     retriever.close.side_effect = close
-    engine = Engine(sample_config, retriever=retriever)
-    monkeypatch.setattr(engine, "run", run)
-    monkeypatch.setattr(
-        "openagent_eval.cli.utils.helpers.engine.Engine", lambda _: engine
-    )
+    monkeypatch.setattr("openagent_eval.core.engine.get_retriever", lambda _: retriever)
+    monkeypatch.setattr(Engine, "run", run)
     if fail:
         with pytest.raises(ConfigurationError, match="evaluation error"):
             execute_evaluation(sample_config, [])

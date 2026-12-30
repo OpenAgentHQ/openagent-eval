@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import os
 from typing import TYPE_CHECKING, Any
@@ -110,7 +111,8 @@ class OpenSearchRetriever(Retriever):
             # Filter before scaling so a malformed hit cannot skew valid scores.
             valid_hits = []
             raw_scores = []
-            for hit in response["hits"]["hits"][:k]:
+            hits = response["hits"]["hits"][:k]
+            for hit in hits:
                 if not isinstance(hit, dict):
                     continue
                 source = hit.get("_source")
@@ -128,6 +130,11 @@ class OpenSearchRetriever(Retriever):
                 valid_hits.append((str(hit["_id"]), content, source))
                 raw_scores.append(score)
 
+            if hits and not valid_hits:
+                logging.getLogger(__name__).warning(
+                    "Skipped all %d OpenSearch hits. Check content_field, IDs and scores.",
+                    len(hits),
+                )
             scores = minmax_normalize(raw_scores)
             return [
                 Document(id=doc_id, content=text, metadata=metadata, score=score)

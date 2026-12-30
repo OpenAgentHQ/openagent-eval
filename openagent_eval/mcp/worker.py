@@ -104,7 +104,7 @@ async def _evaluate(request: RunRequest, run_dir: Path) -> None:
 
     # A run that can't be saved, or measured, shouldn't cost anything.
     _check_can_save(request.reports_dir)
-    async with aclosing(Engine(config)) as engine:
+    async with aclosing(await Engine.create(config)) as engine:
         if engine.retriever_error and uses_retriever(config):
             raise RunRefusedError(
                 f"The retriever isn't available: {engine.retriever_error}"

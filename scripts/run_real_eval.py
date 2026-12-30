@@ -69,7 +69,7 @@ async def main() -> None:
         parallel=False,
     )
 
-    engine = Engine(config)
+    engine = await Engine.create(config)
     try:
         report = await engine.run(dataset)
     finally:

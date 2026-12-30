@@ -191,7 +191,7 @@ def execute_evaluation(
     import asyncio
 
     async def run() -> engine.EvaluationReport:
-        evaluator = engine.Engine(config)
+        evaluator = await engine.Engine.create(config)
         try:
             return await evaluator.run(dataset_items)
         finally:

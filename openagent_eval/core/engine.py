@@ -6,6 +6,7 @@ import asyncio
 import inspect
 import logging
 from collections.abc import Callable, Mapping
+from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -48,6 +49,16 @@ class Engine:
     - Report generation
     """
 
+    @classmethod
+    async def create(cls, config: Config) -> Engine:
+        """Build from config and await cleanup before propagating setup errors.
+
+        Prefer this over the synchronous constructor inside an event loop.
+        Call ``await engine.aclose()`` after a successful run or run failure.
+        """
+        async with AsyncExitStack() as rollback:
+            return cls(config, _rollback=rollback)
+
     def __init__(
         self,
         config: Config,
@@ -56,12 +67,15 @@ class Engine:
         metrics: list[tuple[str, BaseMetric]] | None = None,
         agent: Agent | None = None,
         tools: Mapping[str, Callable[..., Any]] | None = None,
+        *,
+        _rollback: AsyncExitStack | None = None,
     ) -> None:
         """Initialize the engine.
 
         Args:
             config: The evaluation configuration.
             retriever: Optional injected ``Retriever`` (overrides config).
+                The caller owns it and must close it, even if setup fails.
             llm: Optional injected ``LLMProvider`` (overrides config).
             metrics: Optional list of ``(name, metric)`` tuples (overrides config).
             agent: Optional injected ``Agent`` for ``pipeline: agent``
@@ -89,6 +103,7 @@ class Engine:
         self._agent: Agent | None = None
         self._retriever_error: str | None = None
         self.pipeline: Pipeline
+        self._owns_retriever = retriever is None and config.pipeline != "agent"
         self._retriever = retriever
         try:
             if config.pipeline == "agent":
@@ -120,7 +135,10 @@ class Engine:
             )
         except Exception:
             # The caller never receives the engine if setup fails.
-            self.shutdown()
+            if _rollback is None:
+                self.shutdown()
+            else:
+                _rollback.push_async_callback(self.aclose)
             raise
 
     @property
@@ -191,7 +209,7 @@ class Engine:
         )
 
     def shutdown(self) -> None:
-        """Stop the executor and close the retriever once.
+        """Stop the executor and close only the retriever built by this engine.
 
         In a running event loop, use ``await engine.aclose()`` to wait for cleanup.
         """
@@ -199,6 +217,8 @@ class Engine:
             return
         self._shutdown = True
         self.executor.shutdown()
+        if not self._owns_retriever:
+            return
         close = getattr(self._retriever, "close", None)
         if not callable(close):
             return

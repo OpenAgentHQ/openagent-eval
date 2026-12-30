@@ -118,8 +118,9 @@ def test_run_evaluation_cancels_on_timeout(tmp_path, monkeypatch, running_loop):
     events = []
 
     class SlowEngine:
-        def __init__(self, _config):
-            pass
+        @classmethod
+        async def create(cls, _config):
+            return cls()
 
         async def run(self, _items):
             nonlocal cancelled
@@ -186,8 +187,9 @@ def evaluation_config(tmp_path, monkeypatch):
     config_file.write_text("")
 
     class StubEngine:
-        def __init__(self, _config):
-            pass
+        @classmethod
+        async def create(cls, _config):
+            return cls()
 
         async def run(self, _items):
             return SimpleNamespace(summary=summary)

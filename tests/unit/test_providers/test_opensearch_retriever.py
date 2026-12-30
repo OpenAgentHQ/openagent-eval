@@ -140,7 +140,7 @@ async def test_client_errors(client_factory, hosts):
 
 
 @pytest.mark.parametrize("mode", ["lexical", "knn"])
-async def test_invalid_hits_do_not_affect_valid_scores(client_factory, mode):
+async def test_invalid_hits_do_not_affect_valid_scores(client_factory, mode, caplog):
     retriever = OpenSearchRetriever(
         index="docs", mode=mode, embedder=MockEmbedder(), content_field="text"
     )
@@ -161,5 +161,12 @@ async def test_invalid_hits_do_not_affect_valid_scores(client_factory, mode):
     }
     docs = await retriever.retrieve("topic", k=20)
     assert [(d.id, d.score) for d in docs] == [("a", 1.0), ("b", 0.0)]
+    client.search.return_value = {"hits": {"hits": []}}
+    assert await retriever.retrieve("topic", k=20) == []
+    assert not caplog.records
     client.search.return_value = {"hits": {"hits": malformed}}
     assert await retriever.retrieve("topic", k=20) == []
+    assert len(caplog.records) == 1
+    assert caplog.records[0].levelname == "WARNING"
+    assert "content_field" in caplog.text
+    assert "topic" not in caplog.text

@@ -295,7 +295,6 @@ For vector search, set `mode: knn` and configure `retriever.embedder` with
 the model used to index the documents. See the
 [OpenSearch guide](providers/retrievers/opensearch.md) for both modes.
 
-
 ### `lancedb` — LanceDB
 - **Install:** `pip install openagent-eval[lancedb]`
 - **Embedder:** required

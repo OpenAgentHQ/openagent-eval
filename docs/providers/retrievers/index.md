@@ -9,7 +9,7 @@ retrieval quality (context precision, recall, MRR, …). Every retriever returns
 - **Just learning / no infra?** Use [`mock`](mock.md) — zero setup, offline.
 - **Local, no external service?** Use [`memory`](memory.md) with the
   `sentence_transformers` embedder — pure NumPy, no server.
-- **Already have a vector DB?** Use its adapter (chroma, qdrant, pinecone, weaviate, faiss, pgvector, lancedb).
+- **Already have a vector DB?** Use its adapter (chroma, qdrant, pinecone, weaviate, faiss, pgvector, lancedb, opensearch).
 - **Want a keyword baseline?** Use [`bm25`](bm25.md) — no embeddings needed.
 - **Have a custom search API?** Use [`http`](http.md) to point at any REST endpoint.
 

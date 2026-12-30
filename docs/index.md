@@ -230,7 +230,7 @@ title: OpenAgent Eval — The pytest of AI evaluation
     <div class="wm-stat__sub">RAG &middot; safety &middot; cost &middot; agent</div>
   </div>
   <div class="wm-stat">
-    <div class="wm-stat__value">12</div>
+    <div class="wm-stat__value">13</div>
     <div class="wm-stat__label">Retriever providers</div>
     <div class="wm-stat__sub">chroma &middot; qdrant &middot; faiss &middot; bm25</div>
   </div>
@@ -374,7 +374,7 @@ title: OpenAgent Eval — The pytest of AI evaluation
   <div class="wm-filters" data-wm-filter="#provider-grid" role="group" aria-label="Filter providers">
     <button type="button" class="wm-filter-btn is-active" data-filter="all" aria-pressed="true">All</button>
     <button type="button" class="wm-filter-btn" data-filter="llm" aria-pressed="false">LLMs (7)</button>
-    <button type="button" class="wm-filter-btn" data-filter="retriever" aria-pressed="false">Retrievers (12)</button>
+    <button type="button" class="wm-filter-btn" data-filter="retriever" aria-pressed="false">Retrievers (13)</button>
     <button type="button" class="wm-filter-btn" data-filter="embedder" aria-pressed="false">Embedders (2)</button>
   </div>
   <div class="wm-provider-grid" id="provider-grid">

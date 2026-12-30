@@ -248,7 +248,7 @@ class OAEvalPlugin:
             async def run_with_timeout() -> Any:
                 # Cancel the evaluation on timeout, then finish cleanup on the
                 # same loop before asyncio.run closes it.
-                async with aclosing(Engine(eval_config)) as engine:
+                async with aclosing(await Engine.create(eval_config)) as engine:
                     return await asyncio.wait_for(
                         engine.run(dataset_items), timeout=timeout
                     )

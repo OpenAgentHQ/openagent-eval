@@ -39,7 +39,7 @@ config = Config(
 
 
 async def main() -> None:
-    engine = Engine(config)
+    engine = await Engine.create(config)
     try:
         report = await engine.run(dataset)
     finally:
@@ -104,7 +104,7 @@ def test_faithfulness():
     dataset = load_dataset(config.dataset)
 
     async def evaluate():
-        engine = Engine(config)
+        engine = await Engine.create(config)
         try:
             return await engine.run(dataset)
         finally:
@@ -163,7 +163,7 @@ from openagent_eval.datasets.factory import load_dataset
 
 
 async def score_model(config: Config, dataset: list) -> dict:
-    engine = Engine(config)
+    engine = await Engine.create(config)
     try:
         report = await engine.run(dataset)
     finally:
@@ -299,7 +299,7 @@ from openagent_eval.datasets.factory import load_dataset
 
 
 async def evaluate(config_path: str, dataset: list) -> dict:
-    engine = Engine(load_config(config_path))
+    engine = await Engine.create(load_config(config_path))
     try:
         report = await engine.run(dataset)
     finally:
