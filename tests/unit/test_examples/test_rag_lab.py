@@ -69,3 +69,28 @@ def test_comparison_rejects_swapped_scores_with_identical_means():
     first["metrics"], second["metrics"] = second["metrics"], first["metrics"]
     with pytest.raises(AssertionError, match="metrics"):
         scope["compare"](report, cli, 1)
+
+
+@pytest.mark.parametrize(
+    ("answer", "context", "expected"),
+    [
+        ("It takes 7 days", "It takes 5 days", 0.0),
+        ("The fee is -2.5", "The fee is 2.5", 0.0),
+        ("Shipping is free", "Shipping is not free", 0.0),
+        ("Shipping is not free", "Shipping is free", 0.0),
+        ("Delivery takes 5 days", "Shipping takes 5 days", 0.75),
+        ("", "Shipping is free", 0.0),
+    ],
+)
+def test_lab_faithfulness_fallback(answer, context, expected, tmp_path, monkeypatch):
+    import runpy
+
+    monkeypatch.chdir(tmp_path)
+    source = next(
+        "".join(cell["source"])
+        for cell in code_cells()
+        if "Path('checks.py').write_text" in "".join(cell["source"])
+    )
+    exec(source, {"Path": Path})
+    checks = runpy.run_path("checks.py")
+    assert checks["expected_faithfulness"](answer, [context]) == expected
