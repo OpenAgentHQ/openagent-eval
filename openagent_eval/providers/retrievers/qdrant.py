@@ -86,11 +86,7 @@ class QdrantRetriever(Retriever):
                 message="QdrantRetriever requires an embedder (set retriever.embedder)",
                 provider_name=self.name,
             )
-        if (
-            isinstance(timeout, bool)
-            or not isinstance(timeout, int)
-            or timeout <= 0
-        ):
+        if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout <= 0:
             raise ProviderError(
                 message="Qdrant timeout must be a positive integer number of seconds",
                 provider_name=self.name,
