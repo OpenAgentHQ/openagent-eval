@@ -1,0 +1,1 @@
+The coding-agent plugin's `oaeval-ci` and `oaeval-diagnose` skills tell the agent to ask before it runs or reruns an evaluation that uses a paid model, as `docs/coding-agents.md` promises. (@himanshu231204)

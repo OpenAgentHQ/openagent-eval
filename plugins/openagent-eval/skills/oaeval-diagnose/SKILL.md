@@ -44,4 +44,6 @@ oaeval audit PATH_TO_DOCUMENTS --checks staleness,duplicate,coverage
 
 ## 5. Prove the fix
 
+If the run uses a paid model, including one that the app calls itself, ask before each rerun.
+
 Change one thing, rerun the same dataset, and compare the two reports with `oaeval compare`. Its improved and regressed counts already treat a lower `hallucination` as better, but the delta column is the plain difference. Report what improved and what got worse. If a fix only helps the questions you looked at, say so.
