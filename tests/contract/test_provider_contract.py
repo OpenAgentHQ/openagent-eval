@@ -5,7 +5,7 @@ from __future__ import annotations
 import inspect
 import sys
 from typing import TYPE_CHECKING
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -14,6 +14,7 @@ from openagent_eval.providers.factory import _LLM_PROVIDERS, _resolve
 from openagent_eval.providers.llm.mock import MockLLMProvider
 from openagent_eval.providers.retrievers.lancedb import LanceDBRetriever
 from openagent_eval.providers.retrievers.mock import MockRetriever
+from openagent_eval.providers.retrievers.opensearch import OpenSearchRetriever
 from tests.contract.provider_contracts import LLMProviderContract, RetrieverContract
 
 if TYPE_CHECKING:
@@ -34,6 +35,21 @@ class TestMockRetrieverContract(RetrieverContract):
     @pytest.fixture
     def retriever(self) -> Iterator[Retriever]:
         yield MockRetriever()
+
+
+class TestOpenSearchRetrieverContract(RetrieverContract):
+    @pytest.fixture
+    def retriever(self) -> Iterator[Retriever]:
+        sdk = MagicMock()
+        client = AsyncMock()
+        client.search.return_value = {
+            "hits": {
+                "hits": [{"_id": "1", "_score": 2.0, "_source": {"content": "example"}}]
+            }
+        }
+        sdk.AsyncOpenSearch.return_value = client
+        with patch.dict("sys.modules", {"opensearchpy": sdk}):
+            yield OpenSearchRetriever(index="docs", hosts="http://localhost:9200")
 
 
 class TestLanceDBRetrieverContract(RetrieverContract):

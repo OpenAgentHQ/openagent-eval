@@ -113,11 +113,6 @@ def variant_configs(config: Config) -> list[tuple[str, Config]]:
     return built
 
 
-def _default_engine(name: str, config: Config) -> Engine:
-    del name
-    return Engine(config)
-
-
 class VariantRunError(OpenAgentEvalError):
     """A variant couldn't be set up or failed while it ran.
 
@@ -134,17 +129,22 @@ class VariantRunError(OpenAgentEvalError):
         self.run = run
 
 
-def _build_engines(
-    configs: list[tuple[str, Config]], engine_factory: EngineFactory
+async def _build_engines(
+    configs: list[tuple[str, Config]], engine_factory: EngineFactory | None
 ) -> list[tuple[str, Engine]]:
     """Build every variant's engine, shutting down the built ones on failure."""
     engines: list[tuple[str, Engine]] = []
     for name, variant_config in configs:
         try:
-            engines.append((name, engine_factory(name, variant_config)))
+            engine = (
+                await Engine.create(variant_config)
+                if engine_factory is None
+                else engine_factory(name, variant_config)
+            )
+            engines.append((name, engine))
         except Exception as e:
             for _, engine in engines:
-                engine.shutdown()
+                await engine.aclose()
             raise VariantRunError(
                 f"Variant {name!r} could not be set up: {e}",
                 variant=name,
@@ -157,7 +157,7 @@ async def run_variants(
     config: Config,
     dataset: list[dict[str, Any]],
     *,
-    engine_factory: EngineFactory = _default_engine,
+    engine_factory: EngineFactory | None = None,
 ) -> VariantRun:
     """Evaluate every variant on *dataset* and rank them.
 
@@ -180,13 +180,13 @@ async def run_variants(
         VariantRunError: If a variant's engine can't be built, or a variant
             fails while running. Its ``run`` holds the variants that finished.
     """
-    engines = _build_engines(variant_configs(config), engine_factory)
+    engines = await _build_engines(variant_configs(config), engine_factory)
     run = VariantRun()
     try:
         for name, engine in engines:
             try:
                 report = await engine.run(dataset)
-                engine.shutdown()
+                await engine.aclose()
             except Exception as e:
                 raise VariantRunError(
                     f"Variant {name!r} failed: {e}", variant=name, run=run
@@ -197,7 +197,7 @@ async def run_variants(
         # Shutting down twice is harmless; this covers the engines that
         # never ran because an earlier variant failed.
         for _, engine in engines:
-            engine.shutdown()
+            await engine.aclose()
     from openagent_eval.reports.comparison import ComparisonReport
 
     run.ranking = ComparisonReport().rank(run.comparison)

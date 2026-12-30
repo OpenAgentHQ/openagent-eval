@@ -33,6 +33,15 @@ class TestQuestionGenerator:
         assert gen._llm is mock_llm
 
     @pytest.mark.asyncio
+    async def test_generate_preserves_braces_in_context(self) -> None:
+        mock_llm = _make_mock_llm('[{"question": "Which port?", "answer": "80"}]')
+        context = 'config: {"port": 80, "label": "{count}"}'
+
+        await QuestionGenerator(mock_llm).generate(context=context, count=1)
+
+        assert context in mock_llm.generate.await_args.args[0]
+
+    @pytest.mark.asyncio
     async def test_generate_empty_context(self) -> None:
         """Test that empty context returns empty list."""
         mock_llm = _make_mock_llm()
@@ -285,3 +294,11 @@ class TestQuestionGenerator:
 
         with pytest.raises(SynthesisExecutionError, match="Failed to parse"):
             await gen.generate(context="Test.", count=1)
+
+    @pytest.mark.asyncio
+    async def test_generate_returns_no_more_than_count(self) -> None:
+        """A model may return more pairs than it was asked for."""
+        pairs = [{"question": f"Q{i}?", "answer": f"A{i}"} for i in range(4)]
+        generator = QuestionGenerator(_make_mock_llm(json.dumps(pairs)))
+        cases = await generator.generate(context="text", count=2)
+        assert [case.question for case in cases] == ["Q0?", "Q1?"]

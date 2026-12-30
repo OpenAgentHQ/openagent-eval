@@ -56,6 +56,55 @@ class TestJSONReport:
         assert "precision" in data["summary"]["metrics_summary"]
         assert data["summary"]["metrics_summary"]["precision"] == 0.85
 
+    def test_generate_preserves_average_latency_ms(
+        self, evaluation_report: Any
+    ) -> None:
+        """generate() keeps saved summary.average_latency_ms."""
+        evaluation_report.summary["average_latency_ms"] = 3500.0
+        report = JSONReport()
+        result = report.generate(evaluation_report)
+        data = json.loads(result)
+        assert data["summary"].get("average_latency_ms", 0) == 3500.0
+
+    def test_generate_preserves_explicit_summary_details(
+        self, evaluation_report: Any
+    ) -> None:
+        """generate() keeps explicit zero, empty, and None summary details."""
+        evaluation_report.summary.update(
+            {
+                "unpriced_items": 0,
+                "skipped_metrics": {},
+                "metric_errors": {},
+                "retrieval_failures": 0,
+                "retrieval_error": None,
+            }
+        )
+        report = JSONReport()
+        result = report.generate(evaluation_report)
+        summary = json.loads(result)["summary"]
+        assert summary["unpriced_items"] == 0
+        assert summary["skipped_metrics"] == {}
+        assert summary["metric_errors"] == {}
+        assert summary["retrieval_failures"] == 0
+        assert summary["retrieval_error"] is None
+
+    def test_generate_omits_absent_summary_details(
+        self, evaluation_report: Any
+    ) -> None:
+        """generate() leaves fields absent when the saved summary lacks them."""
+        report = JSONReport()
+        result = report.generate(evaluation_report)
+        summary = json.loads(result)["summary"]
+        for key in (
+            "average_latency_ms",
+            "unpriced_items",
+            "skipped_metrics",
+            "metric_errors",
+            "retrieval_failures",
+            "retrieval_error",
+        ):
+            assert key not in summary
+
     def test_generate_contains_results(self, evaluation_report: Any) -> None:
         """generate() includes individual results."""
         report = JSONReport()

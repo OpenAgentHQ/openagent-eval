@@ -88,6 +88,22 @@ class CoverageAnalyzer(BaseCorpusAnalyzer):
         """
         self.validate_inputs(documents)
 
+        # At least two clusters are made, so with fewer documents one of them is
+        # always too small, whatever the documents say.
+        min_documents = 2 * self.min_cluster_size
+        if len(documents) < min_documents:
+            reason = (
+                f"It needs at least {min_documents} documents, "
+                f"the corpus has {len(documents)}"
+            )
+            return AuditReport(
+                corpus_path="",
+                total_documents=len(documents),
+                skipped_checks={self.name: reason},
+                summary=f"Coverage analysis was skipped. {reason}.",
+                metadata={"num_topics": 0, "clusters": []},
+            )
+
         issues: list[CorpusIssue] = []
         topic_info: dict[str, Any] = {}
 
@@ -141,9 +157,6 @@ class CoverageAnalyzer(BaseCorpusAnalyzer):
         Raises:
             ImportError: If sentence-transformers is not installed.
         """
-        if len(documents) < self.min_cluster_size:
-            return [], {"num_topics": 0, "clusters": []}
-
         embedder = self._get_embedder()
 
         # Generate embeddings

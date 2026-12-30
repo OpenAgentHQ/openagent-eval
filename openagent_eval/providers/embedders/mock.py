@@ -19,6 +19,8 @@ class MockEmbedder(Embedder):
 
     name: str = "mock"
     description: str = "Deterministic hash-based embedder for testing"
+    #: Settings accepted from ``settings:``. Declared so typos are reported.
+    SETTINGS_KEYS: frozenset[str] = frozenset({"dimension"})
 
     def __init__(self, dimension: int = 32, **_: Any) -> None:
         """Initialize the mock embedder.

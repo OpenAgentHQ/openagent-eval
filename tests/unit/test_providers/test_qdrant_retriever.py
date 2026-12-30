@@ -100,3 +100,34 @@ def test_missing_collection_raises_provider_error(retriever: QdrantRetriever) ->
     retriever._collection = "absent"
     with pytest.raises(ProviderExecutionError, match="Qdrant search failed"):
         asyncio.run(retriever.retrieve("anything", k=1))
+
+
+def test_timeout_is_forwarded_to_qdrant_client() -> None:
+    with patch.object(qdrant_client, "QdrantClient") as client:
+        QdrantRetriever("docs", embedder=MockEmbedder(), timeout=30)
+    assert client.call_args.kwargs["timeout"] == 30
+
+
+@pytest.mark.parametrize("timeout", [0, -1, float("inf"), float("nan"), True])
+def test_invalid_timeout_fails_before_connecting(timeout: float) -> None:
+    with patch.object(qdrant_client, "QdrantClient") as client:
+        with pytest.raises(ProviderError, match="Qdrant timeout"):
+            QdrantRetriever("docs", embedder=MockEmbedder(), timeout=timeout)
+        client.assert_not_called()
+
+
+def test_factory_passes_timeout_setting() -> None:
+    from openagent_eval.config.models import EmbedderConfig, RetrieverConfig
+    from openagent_eval.providers.factory import get_retriever
+
+    with patch.object(qdrant_client, "QdrantClient") as client:
+        client.return_value.query_points.return_value.points = []
+        retriever = get_retriever(
+            RetrieverConfig(
+                provider="qdrant",
+                settings={"collection_name": "docs", "timeout": 30},
+                embedder=EmbedderConfig(provider="mock"),
+            )
+        )
+    assert isinstance(retriever, QdrantRetriever)
+    assert client.call_args.kwargs["timeout"] == 30

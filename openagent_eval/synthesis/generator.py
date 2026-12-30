@@ -92,6 +92,27 @@ def _chunk_text(
     return chunks
 
 
+def _spread_questions(count: int, chunk_count: int) -> list[int]:
+    """Decide how many questions to ask about each chunk.
+
+    The numbers add up to ``count`` and differ by at most one. With fewer
+    questions than chunks, the chunks that get one are spread evenly over the
+    corpus, so a small count doesn't only cover the first documents.
+
+    Args:
+        count: Total number of questions.
+        chunk_count: Number of chunks to spread them over.
+
+    Returns:
+        Number of questions for each chunk, in chunk order.
+    """
+    count = max(count, 0)
+    return [
+        (i + 1) * count // chunk_count - i * count // chunk_count
+        for i in range(chunk_count)
+    ]
+
+
 def _read_corpus(corpus_path: str | Path) -> list[tuple[str, str]]:
     """Read all text files from a corpus directory.
 
@@ -188,13 +209,16 @@ class SyntheticDataGenerator:
             llm_provider: LLM provider for question generation.
             chunk_size: Maximum chunk size in characters.
             chunk_overlap: Overlap between consecutive chunks.
-            max_concurrent: Maximum concurrent LLM calls.
+            max_concurrent: Maximum concurrent LLM calls per generation (positive).
 
         Raises:
-            ValueError: If chunk_size is not positive, chunk_overlap is negative,
-                or chunk_overlap is greater than or equal to chunk_size.
+            ValueError: If chunk_size or max_concurrent is not positive,
+                chunk_overlap is negative, or chunk_overlap is greater than
+                or equal to chunk_size.
         """
         _validate_chunk_params(chunk_size, chunk_overlap)
+        if max_concurrent < 1:
+            raise ValueError("max_concurrent must be at least 1")
         self._llm = llm_provider
         self._chunk_size = chunk_size
         self._chunk_overlap = chunk_overlap
@@ -205,16 +229,15 @@ class SyntheticDataGenerator:
     async def _generate_standard_cases(
         self,
         chunks: list[tuple[str, int, str]],
-        questions_per_chunk: int,
-        remaining: int,
+        question_counts: list[int],
         semaphore: asyncio.Semaphore,
     ) -> list[TestCase]:
         """Generate standard test cases for a list of chunks.
 
         Args:
             chunks: List of (source_document, chunk_index, chunk_text) tuples.
-            questions_per_chunk: Base number of questions per chunk.
-            remaining: Extra questions to distribute across the first chunks.
+            question_counts: Number of questions for each chunk. Chunks with
+                zero are skipped.
             semaphore: Bounds concurrent LLM calls.
 
         Returns:
@@ -236,8 +259,9 @@ class SyntheticDataGenerator:
                 )
 
         tasks: list[asyncio.Task[list[TestCase]]] = []
-        for i, (filename, chunk_idx, chunk) in enumerate(chunks):
-            n = questions_per_chunk + (1 if i < remaining else 0)
+        for (filename, chunk_idx, chunk), n in zip(
+            chunks, question_counts, strict=True
+        ):
             if n > 0:
                 task = asyncio.create_task(_generate_one(filename, chunk_idx, chunk, n))
                 tasks.append(task)
@@ -279,14 +303,17 @@ class SyntheticDataGenerator:
             chunk_idx: int,
             chunk: str,
         ) -> list[TestCase]:
-            async with semaphore:
-                return await self._adversarial_gen.generate_all_types(
-                    context=chunk,
-                    count_per_type=count_per_type,
-                    source_document=filename,
-                    chunk_index=chunk_idx,
-                    test_types=test_types,
-                )
+            # Each adversarial type makes its own LLM call. Pass the same
+            # per-generation limiter to the fan-out rather than holding one
+            # permit for the entire chunk.
+            return await self._adversarial_gen.generate_all_types(
+                context=chunk,
+                count_per_type=count_per_type,
+                source_document=filename,
+                chunk_index=chunk_idx,
+                test_types=test_types,
+                semaphore=semaphore,
+            )
 
         tasks: list[asyncio.Task[list[TestCase]]] = []
         for filename, chunk_idx, chunk in chunks:
@@ -346,14 +373,10 @@ class SyntheticDataGenerator:
                 details={"document_count": len(documents)},
             )
 
-        # Calculate standard questions per chunk
-        questions_per_chunk = max(1, count // len(all_chunks))
-        remaining = count - (questions_per_chunk * len(all_chunks))
-
         # Generate standard test cases
         semaphore = asyncio.Semaphore(self._max_concurrent)
         all_test_cases = await self._generate_standard_cases(
-            all_chunks, questions_per_chunk, remaining, semaphore
+            all_chunks, _spread_questions(count, len(all_chunks)), semaphore
         )
 
         # Generate adversarial test cases if requested
@@ -414,12 +437,9 @@ class SyntheticDataGenerator:
             (source_name, i, chunk) for i, chunk in enumerate(chunks)
         ]
 
-        questions_per_chunk = max(1, count // len(chunks))
-        remaining = count - (questions_per_chunk * len(chunks))
-
         semaphore = asyncio.Semaphore(self._max_concurrent)
         all_test_cases = await self._generate_standard_cases(
-            chunk_tuples, questions_per_chunk, remaining, semaphore
+            chunk_tuples, _spread_questions(count, len(chunk_tuples)), semaphore
         )
 
         if adversarial:
