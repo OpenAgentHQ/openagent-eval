@@ -23,7 +23,7 @@ Every built-in metric inherits from `BaseMetric`, returns a `MetricResult` with 
 
 ## Retrieval Metrics (7)
 
-All retrieval metrics compare ordered `retrieved_contexts` against `ground_truth_contexts` after normalization. Higher scores are better for all 7 metrics.
+All retrieval metrics compare ordered `retrieved_contexts` against `ground_truth_contexts` after normalization. Higher scores are better for all 7 metrics. Empty or whitespace-only references are ignored. A blank retrieved passage still occupies its rank and cannot count as a hit.
 
 | Metric | Class | Direction | What it measures | Inputs & notes |
 | --- | --- | --- | --- | --- |
