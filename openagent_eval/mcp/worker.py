@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import traceback
+from contextlib import aclosing
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from typing import Any
@@ -103,17 +104,19 @@ async def _evaluate(request: RunRequest, run_dir: Path) -> None:
 
     # A run that can't be saved, or measured, shouldn't cost anything.
     _check_can_save(request.reports_dir)
-    engine = Engine(config)
-    if engine.retriever_error and uses_retriever(config):
-        raise RunRefusedError(
-            f"The retriever isn't available: {engine.retriever_error}"
-        )
+    async with aclosing(await Engine.create(config)) as engine:
+        if engine.retriever_error and uses_retriever(config):
+            raise RunRefusedError(
+                f"The retriever isn't available: {engine.retriever_error}"
+            )
 
-    _write_event(run_dir, done=0, total=len(items))
-    report = await engine.run(
-        items,
-        on_item_done=lambda done, total: _write_event(run_dir, done=done, total=total),
-    )
+        _write_event(run_dir, done=0, total=len(items))
+        report = await engine.run(
+            items,
+            on_item_done=lambda done, total: _write_event(
+                run_dir, done=done, total=total
+            ),
+        )
     ReportManager().save_report(report, request.reports_dir, request.run_id)
 
 

@@ -112,7 +112,7 @@ internally.
 ## Score normalization
 
 Different backends report relevance in incompatible scales (cosine distance,
-L2, inner product, raw BM25/Elasticsearch `_score`). All retrievers funnel raw
+L2, inner product, raw BM25/Elasticsearch/OpenSearch `_score`). All retrievers funnel raw
 scores through the shared helpers in `providers/retrievers/_scoring.py`
 (`normalize_distance`, `minmax_normalize`, `rank_based_normalize`) so every
 `Document.score` lands in `[0.0, 1.0]`.
@@ -276,6 +276,24 @@ retriever:
     provider: sentence_transformers
     model: all-MiniLM-L6-v2
 ```
+
+### `opensearch` — OpenSearch
+
+Install with `pip install "openagent-eval[opensearch]"`. The default lexical
+mode searches the `content` field without an embedder.
+
+```yaml
+retriever:
+  provider: opensearch
+  settings:
+    hosts: ["http://localhost:9200"]
+    index: my-index
+    mode: lexical
+```
+
+For vector search, set `mode: knn` and configure `retriever.embedder` with
+the model used to index the documents. See the
+[OpenSearch guide](providers/retrievers/opensearch.md) for both modes.
 
 ### `lancedb` — LanceDB
 - **Install:** `pip install openagent-eval[lancedb]`

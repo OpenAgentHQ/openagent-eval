@@ -1143,6 +1143,14 @@ wheels = [
 ]
 
 [[package]]
+name = "events"
+version = "0.5"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/25/ed/e47dec0626edd468c84c04d97769e7ab4ea6457b7f54dcb3f72b17fcd876/Events-0.5-py3-none-any.whl", hash = "sha256:a7286af378ba3e46640ac9825156c93bdba7502174dd696090fdfcd4d80a1abd", size = 6758, upload-time = "2023-07-31T08:23:13.645Z" },
+]
+
+[[package]]
 name = "exceptiongroup"
 version = "1.3.2"
 source = { registry = "https://pypi.org/simple" }
@@ -2929,6 +2937,7 @@ all = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "openai" },
+    { name = "opensearch-py", extra = ["async"] },
     { name = "pgvector" },
     { name = "pinecone" },
     { name = "psycopg", extra = ["binary"] },
@@ -2995,6 +3004,9 @@ nli = [
     { name = "torch" },
     { name = "transformers" },
 ]
+opensearch = [
+    { name = "opensearch-py", extra = ["async"] },
+]
 pdf = [
     { name = "pypdf" },
 ]
@@ -3053,9 +3065,10 @@ requires-dist = [
     { name = "loguru", specifier = ">=0.7.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10.0" },
     { name = "numpy", marker = "extra == 'corpus'", specifier = ">=1.24.0" },
-    { name = "openagent-eval", extras = ["dev", "evaluation", "corpus", "nli", "datasets", "pdf", "providers", "qdrant", "pinecone", "weaviate", "faiss", "pgvector", "elasticsearch", "bm25", "lancedb", "redis", "mcp"], marker = "extra == 'all'" },
+    { name = "openagent-eval", extras = ["dev", "evaluation", "corpus", "nli", "datasets", "pdf", "providers", "qdrant", "pinecone", "weaviate", "faiss", "pgvector", "elasticsearch", "opensearch", "bm25", "lancedb", "redis", "mcp"], marker = "extra == 'all'" },
     { name = "openai", marker = "extra == 'dev'", specifier = ">=1.0.0" },
     { name = "openai", marker = "extra == 'providers'", specifier = ">=1.0.0" },
+    { name = "opensearch-py", extras = ["async"], marker = "extra == 'opensearch'", specifier = ">=2.4,<4" },
     { name = "pgvector", marker = "extra == 'pgvector'", specifier = ">=0.2.0" },
     { name = "pinecone", marker = "extra == 'pinecone'", specifier = ">=11,<12" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'pgvector'", specifier = ">=3.1.0" },
@@ -3085,7 +3098,7 @@ requires-dist = [
     { name = "typer", specifier = ">=0.19.2" },
     { name = "weaviate-client", marker = "extra == 'weaviate'", specifier = ">=4.5.0" },
 ]
-provides-extras = ["dev", "evaluation", "corpus", "nli", "datasets", "pdf", "providers", "qdrant", "pinecone", "weaviate", "faiss", "pgvector", "elasticsearch", "bm25", "lancedb", "redis", "mcp", "all"]
+provides-extras = ["dev", "evaluation", "corpus", "nli", "datasets", "pdf", "providers", "qdrant", "pinecone", "weaviate", "faiss", "pgvector", "elasticsearch", "opensearch", "bm25", "lancedb", "redis", "mcp", "all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -3130,6 +3143,40 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/2b/32/0c9bd3e4e847cd6117b64dbef4cf810faa9cdbd6689323b811569cc8a1b8/openapi_pydantic-0.6.0.tar.gz", hash = "sha256:11f3ac6ad41521fc156381ec587246b0c0ecea523bd9565ed74d3e7fac9d91cd", size = 1667049, upload-time = "2026-10-02T12:20:00.508Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/31/57/9d3eb823a03c33e9d4c810e6a3276e3a6dc820a7fdc0961db2c04e613817/openapi_pydantic-0.6.0-py3-none-any.whl", hash = "sha256:8bd6d548a250da37db96f461bcd52b3468e8834ad7d6db14b00a6b2ebbd163a3", size = 96931, upload-time = "2026-10-02T12:19:58.917Z" },
+]
+
+[[package]]
+name = "opensearch-protobufs"
+version = "1.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "grpcio" },
+    { name = "protobuf" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d8/2f/e0cc165af7bb7b44cb00023b9fcaa01a28d1755a059ede28d0cd970c3cec/opensearch_protobufs-1.2.0-py3-none-any.whl", hash = "sha256:e806730894d0a0c8cdaa3cdbe07e4b7c46e1823f453777b36caf39e9cba28e2c", size = 54751, upload-time = "2026-01-22T18:51:56.805Z" },
+]
+
+[[package]]
+name = "opensearch-py"
+version = "3.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "certifi" },
+    { name = "events" },
+    { name = "opensearch-protobufs" },
+    { name = "python-dateutil" },
+    { name = "requests" },
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/82/9e/e77844cb2d625ca32331bfdd28930113b3778399c01dd5f1c350ceb55e65/opensearch_py-3.2.0.tar.gz", hash = "sha256:f40fb3a295275422df2ad6d9459f667af94472d5a9e567072e9ecf163eb22613", size = 259927, upload-time = "2026-04-27T18:17:50.467Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ef/63/7abb96bf2e3619acbd27de99e60619bfacfb7c55b68c4792a258e6d92871/opensearch_py-3.2.0-py3-none-any.whl", hash = "sha256:721a0d3b13fbed9e82278aed748285cf63a1855354ab7e73e3d4992d1b93418b", size = 387286, upload-time = "2026-04-27T18:17:48.658Z" },
+]
+
+[package.optional-dependencies]
+async = [
+    { name = "aiohttp" },
 ]
 
 [[package]]
