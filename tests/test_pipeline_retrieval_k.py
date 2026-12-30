@@ -6,12 +6,12 @@ import math
 
 import pytest
 
-from openagent_eval.config.schema import EvalConfig
+from openagent_eval.config.models import Config
 from openagent_eval.core.pipeline import Pipeline
 
 
 def test_run_metrics_uses_retriever_cutoff_k_for_short_results():
-    config = EvalConfig(
+    config = Config(
         dataset={"path": "data.json"},
         llm={"provider": "mock", "model": "mock"},
         retriever={"provider": "bm25", "settings": {"documents_path": "docs.json", "k": 5}},
@@ -38,7 +38,7 @@ def test_run_metrics_uses_retriever_cutoff_k_for_short_results():
 
 
 def test_run_metrics_uses_k_1_when_configured():
-    config = EvalConfig(
+    config = Config(
         dataset={"path": "data.json"},
         llm={"provider": "mock", "model": "mock"},
         retriever={"provider": "bm25", "settings": {"documents_path": "docs.json", "k": 1}},
