@@ -6,6 +6,7 @@ into a single AuditReport.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -26,12 +27,14 @@ from openagent_eval.exceptions.corpus import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from openagent_eval.corpus.base import BaseCorpusAnalyzer
 
 # Supported file extensions for document loading
 _SUPPORTED_EXTENSIONS = {".txt", ".md", ".rst", ".html", ".json", ".jsonl"}
+# Line numbers listed in the warning about skipped JSONL lines
+_MAX_SHOWN_LINES = 5
 
 
 class CorpusAuditor:
@@ -108,12 +111,14 @@ class CorpusAuditor:
             progress_callback("Scanning documents...", 0, total_steps)
 
         # Load documents
-        documents = self._load_documents(path)
+        warnings: list[str] = []
+        documents = self._load_documents(path, warnings)
 
         if not documents:
             raise CorpusValidationError(
                 message=f"No readable documents found at {corpus_path}",
                 corpus_path=corpus_path,
+                validation_errors=warnings,
             )
 
         # Run analyzers
@@ -138,7 +143,7 @@ class CorpusAuditor:
             progress_callback("Audit complete!", total_steps, total_steps)
 
         # Merge reports
-        return self._merge_reports(reports, corpus_path, len(documents))
+        return self._merge_reports(reports, corpus_path, len(documents), warnings)
 
     def _build_analyzers(self) -> list[BaseCorpusAnalyzer]:
         """Build the list of analyzers based on configuration.
@@ -178,17 +183,47 @@ class CorpusAuditor:
 
         return [all_analyzers[name] for name in self.checks]
 
-    def _load_documents(self, path: Path) -> list[CorpusDocument]:
-        """Load documents from a directory or single file.
+    def _load_documents(
+        self, path: Path, warnings: list[str] | None = None
+    ) -> list[CorpusDocument]:
+        """Load at most ``max_documents`` documents from a directory or file.
 
         Args:
             path: Path to corpus directory or file.
+            warnings: Optional list that gets a message for skipped JSONL lines
+                and for documents left out by ``max_documents``.
 
         Returns:
             List of CorpusDocument instances.
         """
+        warnings = warnings if warnings is not None else []
         documents: list[CorpusDocument] = []
+        total = 0
+        # Documents over the limit are read too, but only counted (#660).
+        for document in self._iter_documents(path, warnings):
+            total += 1
+            if total <= self.max_documents:
+                documents.append(document)
 
+        if total > self.max_documents:
+            warnings.append(
+                f"audited {len(documents)} of {total} documents, "
+                f"the limit is {self.max_documents} (max_documents)"
+            )
+        return documents
+
+    def _iter_documents(
+        self, path: Path, warnings: list[str]
+    ) -> Iterator[CorpusDocument]:
+        """Yield every document of a directory or single file.
+
+        Args:
+            path: Path to corpus directory or file.
+            warnings: Gets a message for skipped JSONL lines.
+
+        Yields:
+            CorpusDocument instances, in the sorted order of their files.
+        """
         if path.is_file():
             extension = path.suffix.lower()
             if extension not in _SUPPORTED_EXTENSIONS:
@@ -202,34 +237,18 @@ class CorpusAuditor:
                     corpus_path=str(path),
                     validation_errors=[f"unsupported file type: {file_type}"],
                 )
-            if extension == ".jsonl":
-                documents.extend(self._load_jsonl_documents(path))
-            else:
-                doc = self._load_single_file(path)
-                if doc:
-                    documents.append(doc)
-        elif path.is_dir():
+            files = [path]
+        else:
             files = sorted(path.rglob("*"))
-            for file_path in files:
-                if (
-                    file_path.is_file()
-                    and file_path.suffix.lower() in _SUPPORTED_EXTENSIONS
-                ):
-                    if file_path.suffix.lower() == ".jsonl":
-                        documents.extend(self._load_jsonl_documents(file_path))
-                    else:
-                        doc = self._load_single_file(file_path)
-                        if doc:
-                            documents.append(doc)
-                    # Enforce the cumulative max_documents cap across every
-                    # parsed file. _load_jsonl_documents only caps within a
-                    # single file, so without trimming here a directory of
-                    # .jsonl files would blow past the limit (#224).
-                    if len(documents) >= self.max_documents:
-                        documents = documents[: self.max_documents]
-                        break
 
-        return documents
+        for file_path in files:
+            extension = file_path.suffix.lower()
+            if not file_path.is_file() or extension not in _SUPPORTED_EXTENSIONS:
+                continue
+            if extension == ".jsonl":
+                yield from self._iter_jsonl_documents(file_path, warnings)
+            elif doc := self._load_single_file(file_path):
+                yield doc
 
     def _load_single_file(self, file_path: Path) -> CorpusDocument | None:
         """Load a single file as a CorpusDocument.
@@ -260,53 +279,60 @@ class CorpusAuditor:
         except (OSError, UnicodeDecodeError):
             return None
 
-    def _load_jsonl_documents(self, file_path: Path) -> list[CorpusDocument]:
-        """Load a JSONL file as one CorpusDocument per line.
+    def _iter_jsonl_documents(
+        self, file_path: Path, warnings: list[str]
+    ) -> Iterator[CorpusDocument]:
+        """Yield one CorpusDocument per JSON object in a JSONL file.
 
         Args:
             file_path: Path to the JSONL file.
+            warnings: Gets one message with the lines that were skipped because
+                they are not JSON objects.
 
-        Returns:
-            List of CorpusDocument instances (one per line).
+        Yields:
+            CorpusDocument instances (one per line).
         """
-        import json
-
-        documents: list[CorpusDocument] = []
         try:
             text = file_path.read_text(encoding="utf-8", errors="ignore")
         except (OSError, UnicodeDecodeError):
-            return documents
+            return
 
+        skipped: list[int] = []
         for line_num, line in enumerate(text.splitlines(), start=1):
             stripped = line.strip()
             if not stripped:
                 continue
             try:
-                json.loads(stripped)  # validate JSON
+                record = json.loads(stripped)
             except json.JSONDecodeError:
+                record = None
+            if not isinstance(record, dict):
+                skipped.append(line_num)
                 continue
-            doc_id = f"{file_path}:L{line_num}"
-            documents.append(
-                CorpusDocument(
-                    doc_id=doc_id,
-                    content=stripped,
-                    metadata={
-                        "filename": file_path.name,
-                        "extension": ".jsonl",
-                        "line_number": line_num,
-                    },
-                )
+            yield CorpusDocument(
+                doc_id=f"{file_path}:L{line_num}",
+                content=stripped,
+                metadata={
+                    "filename": file_path.name,
+                    "extension": ".jsonl",
+                    "line_number": line_num,
+                },
             )
-            if len(documents) >= self.max_documents:
-                break
 
-        return documents
+        if skipped:
+            shown = ", ".join(map(str, skipped[:_MAX_SHOWN_LINES]))
+            more = ", ..." if len(skipped) > _MAX_SHOWN_LINES else ""
+            warnings.append(
+                f"{file_path}: skipped {len(skipped)} line(s) that are not "
+                f"JSON objects (line {shown}{more})"
+            )
 
     def _merge_reports(
         self,
         reports: list[AuditReport],
         corpus_path: str,
         total_documents: int,
+        load_warnings: list[str],
     ) -> AuditReport:
         """Merge multiple analyzer reports into one.
 
@@ -314,6 +340,7 @@ class CorpusAuditor:
             reports: List of individual analyzer reports.
             corpus_path: Original corpus path.
             total_documents: Total number of documents.
+            load_warnings: Problems found while loading the documents.
 
         Returns:
             Merged AuditReport.
@@ -348,7 +375,7 @@ class CorpusAuditor:
             health_score=round(avg_score, 3),
             checks_performed=all_checks,
             skipped_checks=skipped,
-            warnings=[w for r in reports for w in r.warnings],
+            warnings=[*load_warnings, *(w for r in reports for w in r.warnings)],
             summary=summary,
             metadata=all_metadata,
         )
