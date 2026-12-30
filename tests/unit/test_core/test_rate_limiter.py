@@ -90,9 +90,20 @@ class TestPipelineAndEngineRateLimiting:
 
     @pytest.mark.asyncio
     async def test_engine_respects_configured_rate_limit_under_parallel_load(
-        self,
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         dataset = [{"question": f"Q{i}", "ground_truth": f"A{i}"} for i in range(6)]
+        acquire = TokenBucketRateLimiter.acquire
+        limited_calls = 0
+
+        async def counting_acquire(
+            limiter: TokenBucketRateLimiter, tokens: float = 1.0
+        ) -> None:
+            nonlocal limited_calls
+            limited_calls += 1
+            await acquire(limiter, tokens)
+
+        monkeypatch.setattr(TokenBucketRateLimiter, "acquire", counting_acquire)
 
         unthrottled_cfg = Config(
             dataset=DatasetConfig(path="unused.json"),
@@ -104,11 +115,10 @@ class TestPipelineAndEngineRateLimiting:
         unthrottled_engine = Engine(
             unthrottled_cfg, retriever=None, llm=unthrottled_llm, metrics=[]
         )
-        t0 = time.monotonic()
         unthrottled_report = await unthrottled_engine.run(dataset)
-        unthrottled_elapsed = time.monotonic() - t0
         assert len(unthrottled_report.result.results) == 6
-        assert unthrottled_elapsed < 0.15
+        # Count calls instead of timing them: a busy CI runner can be slow too.
+        assert limited_calls == 0
 
         throttled_cfg = Config(
             dataset=DatasetConfig(path="unused.json"),
@@ -120,15 +130,15 @@ class TestPipelineAndEngineRateLimiting:
         throttled_engine = Engine(
             throttled_cfg, retriever=None, llm=throttled_llm, metrics=[]
         )
-        t1 = time.monotonic()
+        start = time.monotonic()
         throttled_report = await throttled_engine.run(dataset)
-        throttled_elapsed = time.monotonic() - t1
+        throttled_elapsed = time.monotonic() - start
 
         assert throttled_report.summary["successful_evaluations"] == 6
         assert throttled_report.summary["failed_evaluations"] == 0
+        assert limited_calls == 6
         # At 10 req/s (capacity=1), 6 calls require at least 5 intervals = 0.50s.
         assert throttled_elapsed >= 0.42
-        assert throttled_elapsed > unthrottled_elapsed
 
     @pytest.mark.asyncio
     async def test_pipeline_standalone_without_executor_applies_rate_limit(
