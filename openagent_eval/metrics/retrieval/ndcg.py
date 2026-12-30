@@ -8,7 +8,10 @@ from __future__ import annotations
 from typing import Any
 
 from openagent_eval.metrics.base import BaseMetric, MetricResult
-from openagent_eval.metrics.retrieval._normalize import normalize_context
+from openagent_eval.metrics.retrieval._normalize import (
+    normalize_context,
+    normalize_ground_truth,
+)
 
 
 def _dcg(relevances: list[int], k: int) -> float:
@@ -83,9 +86,7 @@ class NDCG(BaseMetric):
             MetricResult with NDCG score.
         """
         retrieved = [normalize_context(c) for c in kwargs.get("retrieved_contexts", [])]
-        ground_truth = [
-            normalize_context(c) for c in kwargs.get("ground_truth_contexts", [])
-        ]
+        ground_truth = normalize_ground_truth(kwargs.get("ground_truth_contexts", []))
         k = kwargs.get("k", len(retrieved))
 
         if not ground_truth:
