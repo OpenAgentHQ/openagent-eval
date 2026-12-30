@@ -8,7 +8,6 @@ locally with the configured
 
 from __future__ import annotations
 
-import math
 from typing import TYPE_CHECKING, Any
 
 from openagent_eval.exceptions.provider import (
@@ -64,7 +63,7 @@ class QdrantRetriever(Retriever):
         api_key: str | None = None,
         prefer_grpc: bool = False,
         distance: str | None = "Cosine",
-        timeout: float = 5.0,
+        timeout: int = 5,
         **_: Any,
     ) -> None:
         """Initialize the Qdrant retriever.
@@ -77,7 +76,7 @@ class QdrantRetriever(Retriever):
             prefer_grpc: Use gRPC transport.
             distance: Metric of the existing collection, case-insensitive.
                 Defaults to Cosine when omitted or None.
-            timeout: Qdrant client request timeout in seconds. Defaults to 5.0.
+            timeout: Qdrant client request timeout in seconds. Defaults to 5.
 
         Raises:
             ProviderError: If the distance metric or timeout is invalid.
@@ -89,12 +88,11 @@ class QdrantRetriever(Retriever):
             )
         if (
             isinstance(timeout, bool)
-            or not isinstance(timeout, (int, float))
-            or not math.isfinite(timeout)
+            or not isinstance(timeout, int)
             or timeout <= 0
         ):
             raise ProviderError(
-                message="Qdrant timeout must be a finite number greater than 0 seconds",
+                message="Qdrant timeout must be a positive integer number of seconds",
                 provider_name=self.name,
             )
 
