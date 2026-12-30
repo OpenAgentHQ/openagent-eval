@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, NoReturn
 
 from jsonschema import Draft202012Validator, SchemaError
 from referencing.exceptions import Unresolvable
 
 from openagent_eval.metrics.base import BaseMetric, MetricResult
+
+
+def _reject_constant(token: str) -> NoReturn:
+    # Python accepts NaN and signed infinities by default, but JSON does not.
+    raise ValueError(f"Invalid JSON constant: {token}")
 
 
 class SchemaConformance(BaseMetric):
@@ -30,8 +35,8 @@ class SchemaConformance(BaseMetric):
             )
 
         try:
-            data = json.loads(answer)
-        except (json.JSONDecodeError, TypeError):
+            data = json.loads(answer, parse_constant=_reject_constant)
+        except (ValueError, TypeError):
             return MetricResult(
                 score=0.0,
                 reason="Answer is not valid JSON",

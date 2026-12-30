@@ -444,6 +444,33 @@ class TestSchemaConformance:
         assert result.metadata["valid"] is False
         assert result.metadata["json_parseable"] is False
 
+    @pytest.mark.parametrize("token", ["NaN", "Infinity", "-Infinity"])
+    def test_non_json_constants_are_invalid(self, token):
+        result = self.metric.evaluate(
+            answer=f'{{"readings": [0, {token}]}}',
+            metadata={
+                "json_schema": {
+                    "type": "object",
+                    "properties": {
+                        "readings": {"type": "array", "items": {"type": "number"}}
+                    },
+                }
+            },
+        )
+
+        assert result.score == 0.0
+        assert result.reason == "Answer is not valid JSON"
+        assert result.metadata == {"valid": False, "json_parseable": False}
+
+    def test_quoted_constants_are_valid_strings(self):
+        result = self.metric.evaluate(
+            answer='["NaN", "Infinity", "-Infinity"]',
+            metadata={"json_schema": {"type": "array", "items": {"type": "string"}}},
+        )
+
+        assert result.score == 1.0
+        assert result.metadata == {"valid": True, "json_parseable": True}
+
     def test_partial_schema_violation(self):
         """Valid JSON with one invalid field receives a partial score."""
         result = self.metric.evaluate(
