@@ -428,3 +428,46 @@ def test_reply_without_a_score_is_an_error(reply: str) -> None:
         judge.evaluate(premise="Q?", hypothesis="A.")
     with pytest.raises(MetricExecutionError, match="no score"):
         asyncio.run(judge.evaluate_async(premise="Q?", hypothesis="A."))
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        '{"score": 0.0, "example": {"score": 1.0}}',
+        '{"example": {"score": 1.0}, "Score": 0.0}',
+        '```json\n{"score": 0.0, "example": {"score": 1.0}}\n```',
+        'Verdict: {"score": 0.0, "example": {"score": 1.0}}.',
+    ],
+)
+async def test_judge_uses_outer_score(reply: str) -> None:
+    judge = AsyncLLMJudgeMetric(provider=_AsyncProvider(reply))
+    assert judge.evaluate(premise="Q?", hypothesis="A.").score == 0.0
+    result = await judge.evaluate_async(premise="Q?", hypothesis="A.")
+    assert result.score == 0.0
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        '[{"score": 1.0}]',
+        '```json\n[{"score": 1.0}]\n```',
+        '{"score": true}',
+        '{"score": false}',
+        '{"example": {"score": 1.0}}',
+        '{"score": null, "example": {"score": 1.0}}',
+        '{"score": false, "reason": "Example score: 1.0"}',
+        '```json\n{"example": {"score": 1.0}}\n```',
+    ],
+)
+async def test_judge_rejects_unusable_outer_score(reply: str) -> None:
+    judge = AsyncLLMJudgeMetric(provider=_AsyncProvider(reply))
+    with pytest.raises(MetricExecutionError, match="no score"):
+        judge.evaluate(premise="Q?", hypothesis="A.")
+    with pytest.raises(MetricExecutionError, match="no score"):
+        await judge.evaluate_async(premise="Q?", hypothesis="A.")
+
+
+def test_judge_falls_back_only_to_labels_outside_json() -> None:
+    reply = '{"score": null, "reason": "Example score: 1.0"}\nScore: 0.4'
+    result = _judge(_AsyncProvider(reply)).evaluate(premise="Q?", hypothesis="A.")
+    assert result.score == 0.4

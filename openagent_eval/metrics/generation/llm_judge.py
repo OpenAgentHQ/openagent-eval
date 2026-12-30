@@ -24,9 +24,8 @@ if TYPE_CHECKING:
 
 _JSON_SCORE_INSTRUCTION = 'Respond with ONLY a JSON object on a single line: {{"score": <number from 0.0 to 1.0>}}'
 _JSON_FENCE_RE = re.compile(
-    r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE
+    r"```(?:json)?\s*(\{.*?\}|\[.*?\])\s*```", re.DOTALL | re.IGNORECASE
 )
-_JSON_OBJECT_RE = re.compile(r"\{[^{}]*\}")
 _SCORE_LABEL_RE = re.compile(r"score\s*[:=]\s*(\d+\.?\d*(?:e[+-]?\d+)?)", re.IGNORECASE)
 _BARE_DECIMAL_RE = re.compile(r"^\s*(\d+\.?\d*)\s*$")
 
@@ -253,27 +252,22 @@ class LLMJudgeMetric(BaseMetric):
         """
         text = response.strip()
 
-        for candidate in self._json_score_candidates(text):
-            try:
-                payload = json.loads(candidate)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(payload, dict):
-                normalized = {str(key).lower(): value for key, value in payload.items()}
-                if "score" in normalized:
-                    try:
-                        score = float(normalized["score"])
-                    except (TypeError, ValueError):
-                        logger.warning(
-                            "LLM judge: invalid JSON score value in response: {}",
-                            response[:200],
-                        )
-                        continue
-                    if not math.isfinite(score):
-                        continue
-                    return self._clamp_normalized_score(score)
+        payload, prose = self._extract_json(text)
+        if isinstance(payload, dict):
+            normalized = {str(key).lower(): value for key, value in payload.items()}
+            if "score" in normalized and not isinstance(normalized["score"], bool):
+                try:
+                    score = float(normalized["score"])
+                except (TypeError, ValueError, OverflowError):
+                    logger.warning(
+                        "LLM judge: invalid JSON score value in response: {}",
+                        response[:200],
+                    )
+                else:
+                    if math.isfinite(score):
+                        return self._clamp_normalized_score(score)
 
-        label_match = _SCORE_LABEL_RE.search(text)
+        label_match = _SCORE_LABEL_RE.search(prose)
         if label_match:
             score = float(label_match.group(1))
             if math.isfinite(score):
@@ -294,16 +288,32 @@ class LLMJudgeMetric(BaseMetric):
         raise ValueError(f"the reply has no score: {text[:200]!r}")
 
     @staticmethod
-    def _json_score_candidates(text: str) -> list[str]:
-        candidates: list[str] = []
-        fence_match = _JSON_FENCE_RE.search(text)
-        if fence_match:
-            candidates.append(fence_match.group(1))
-        obj_match = _JSON_OBJECT_RE.search(text)
-        if obj_match:
-            candidates.append(obj_match.group())
-        candidates.append(text)
-        return candidates
+    def _extract_json(text: str) -> tuple[Any, str]:
+        """Keep nested examples and labels inside JSON out of the prose fallback."""
+        # A complete JSON reply takes precedence over any examples it contains.
+        try:
+            return json.loads(text), ""
+        except json.JSONDecodeError:
+            pass
+
+        fence = _JSON_FENCE_RE.search(text)
+        if fence:
+            try:
+                payload = json.loads(fence.group(1))
+                return payload, text[: fence.start()] + " " + text[fence.end() :]
+            except json.JSONDecodeError:
+                pass
+
+        # Decode the outer object even when surrounded by explanatory prose.
+        start = text.find("{")
+        if start >= 0:
+            try:
+                payload, end = json.JSONDecoder().raw_decode(text, start)
+            except json.JSONDecodeError:
+                pass
+            else:
+                return payload, text[:start] + " " + text[end:]
+        return None, text
 
     @staticmethod
     def _clamp_normalized_score(score: float) -> float:
