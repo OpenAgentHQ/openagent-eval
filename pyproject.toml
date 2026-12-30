@@ -99,12 +99,13 @@ pgvector = ["psycopg[binary]>=3.1.0", "pgvector>=0.2.0"]
 # Client 9 can't query version 8 servers; client 8 works with both (#469).
 elasticsearch = ["elasticsearch[async]>=8.0.0,<9"]
 bm25 = ["rank-bm25>=0.2.0"]
+lancedb = ["lancedb>=0.29.0"]
 # --- Response cache backends ----------------------------------------------
 redis = ["redis>=5.0.0"]
 # --- MCP server ------------------------------------------------------------
 mcp = ["fastmcp>=4.2,<5"]
 all = [
-    "openagent-eval[dev,evaluation,corpus,nli,datasets,pdf,providers,qdrant,pinecone,weaviate,faiss,pgvector,elasticsearch,bm25,redis,mcp]",
+    "openagent-eval[dev,evaluation,corpus,nli,datasets,pdf,providers,qdrant,pinecone,weaviate,faiss,pgvector,elasticsearch,bm25,lancedb,redis,mcp]",
 ]
 
 [project.scripts]

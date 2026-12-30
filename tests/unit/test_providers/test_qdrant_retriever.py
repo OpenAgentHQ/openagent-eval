@@ -1,27 +1,35 @@
-"""Query the Qdrant retriever against qdrant-client's in-process local mode."""
+"""Exercise Qdrant retrieval and metric-specific score normalization."""
 
 from __future__ import annotations
 
 import asyncio
+from unittest.mock import patch
 
 import pytest
 
 qdrant_client = pytest.importorskip("qdrant_client")
 from qdrant_client.models import Distance, PointStruct, VectorParams  # noqa: E402
 
-from openagent_eval.exceptions.provider import ProviderExecutionError  # noqa: E402
+from openagent_eval.exceptions.provider import (  # noqa: E402
+    ProviderError,
+    ProviderExecutionError,
+)
 from openagent_eval.providers.embedders.mock import MockEmbedder  # noqa: E402
 from openagent_eval.providers.retrievers.qdrant import QdrantRetriever  # noqa: E402
 
 
-@pytest.fixture
-def retriever() -> QdrantRetriever:
+@pytest.fixture(
+    params=[Distance.COSINE, Distance.DOT, Distance.EUCLID, Distance.MANHATTAN]
+)
+def retriever(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> QdrantRetriever:
+    distance: Distance = request.param
     embedder = MockEmbedder(dimension=8)
-    retriever = QdrantRetriever(collection_name="docs", embedder=embedder)
     client = qdrant_client.QdrantClient(location=":memory:")
     client.create_collection(
         collection_name="docs",
-        vectors_config=VectorParams(size=8, distance=Distance.COSINE),
+        vectors_config=VectorParams(size=8, distance=distance),
     )
     texts = ["Paris is the capital of France.", "The Nile is a river."]
     vectors = asyncio.run(embedder.embed(texts))
@@ -32,8 +40,10 @@ def retriever() -> QdrantRetriever:
             for i, (text, vector) in enumerate(zip(texts, vectors, strict=True))
         ],
     )
-    retriever._client = client
-    return retriever
+    monkeypatch.setattr(qdrant_client, "QdrantClient", lambda **kwargs: client)
+    return QdrantRetriever(
+        collection_name="docs", embedder=embedder, distance=distance.value
+    )
 
 
 def test_retrieve_returns_documents_with_payload(retriever: QdrantRetriever) -> None:
@@ -42,7 +52,44 @@ def test_retrieve_returns_documents_with_payload(retriever: QdrantRetriever) -> 
     assert docs[0].content == "Paris is the capital of France."
     assert docs[0].metadata == {"source": 0}
     assert docs[0].id == "0"
+    assert docs[0].score == pytest.approx(1.0)
+    assert docs[0].score > docs[1].score
     assert all(0.0 <= doc.score <= 1.0 for doc in docs)
+
+
+@pytest.mark.parametrize("distance", ["Euclidean", "L2", ""])
+def test_unknown_distance_fails_before_connecting(distance: str) -> None:
+    with patch.object(qdrant_client, "QdrantClient") as client:
+        with pytest.raises(ProviderError, match="Qdrant distance") as exc:
+            QdrantRetriever("docs", embedder=MockEmbedder(), distance=distance)
+        assert exc.value.provider_name == "qdrant"
+        client.assert_not_called()
+
+
+def test_null_distance_uses_cosine_similarity() -> None:
+    with patch.object(qdrant_client, "QdrantClient") as client:
+        client.return_value.query_points.return_value.points = [
+            qdrant_client.models.ScoredPoint(id=1, version=1, score=0.75)
+        ]
+        adapter = QdrantRetriever("docs", embedder=MockEmbedder(), distance=None)
+        docs = asyncio.run(adapter.retrieve("runbook", k=1))
+
+    assert docs[0].score == 0.75
+
+
+@pytest.mark.parametrize("distance", ["Euclid", "Manhattan", "eUcLiD"])
+def test_distances_above_one_remain_distinct(distance: str) -> None:
+    with patch.object(qdrant_client, "QdrantClient") as client:
+        client.return_value.query_points.return_value.points = [
+            qdrant_client.models.ScoredPoint(id=i, version=1, score=score)
+            for i, score in enumerate([1.1, 7.0])
+        ]
+        adapter = QdrantRetriever(
+            collection_name="docs", embedder=MockEmbedder(), distance=distance
+        )
+        docs = asyncio.run(adapter.retrieve("runbook", k=2))
+
+    assert [doc.score for doc in docs] == pytest.approx([1 / 2.1, 1 / 8])
 
 
 def test_retrieve_honours_k(retriever: QdrantRetriever) -> None:

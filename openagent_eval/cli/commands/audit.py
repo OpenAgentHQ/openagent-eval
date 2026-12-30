@@ -247,7 +247,8 @@ def audit_command(
         raise typer.Exit(code=2)
 
     # JSON mode prints the report alone, so its output can be piped to a parser.
-    quiet = ctx.quiet or output == "json"
+    json_output = ctx.json_output or output == "json"
+    quiet = ctx.quiet or json_output
     if not quiet:
         console.print(f"[bold blue]OpenAgent Eval[/bold blue] v{__version__}")
         console.print(f"[dim]Corpus: {corpus_path}[/dim]\n")
@@ -320,7 +321,7 @@ def audit_command(
     elapsed = time.time() - start_time
 
     # Output results
-    if output == "json":
+    if json_output:
         _output_json(report, elapsed)
     else:
         _display_report(report, elapsed, verbose)

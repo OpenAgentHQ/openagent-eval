@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 
 _ZERO_COST_PROVIDERS = frozenset({"mock", "ollama"})
 
@@ -39,6 +40,20 @@ class ModelPricing:
             "input": self.prompt_per_1k * 1000.0,
             "output": self.completion_per_1k * 1000.0,
         }
+
+
+def _effective_pricing(
+    provider: str, model: str, standard: ModelPricing
+) -> ModelPricing:
+    # Check the temporary rate at lookup time so long-running workers see the change.
+    # https://aistudio.google.com/docs/pricing#gemini-3.6-flash
+    if (
+        provider == "gemini"
+        and model == "gemini-3.6-flash"
+        and datetime.now(UTC).date() < date(2027, 1, 1)
+    ):
+        return ModelPricing(prompt_per_1k=0.00075, completion_per_1k=0.00375)
+    return standard
 
 
 # Maintained pricing table: (provider, model) -> USD per 1K tokens.
@@ -98,6 +113,15 @@ MODEL_PRICING: dict[tuple[str, str], ModelPricing] = {
         prompt_per_1k=0.00025, completion_per_1k=0.00125
     ),
     # Google Gemini (USD per 1K tokens)
+    ("gemini", "gemini-4-neon"): ModelPricing(
+        prompt_per_1k=0.003, completion_per_1k=0.015
+    ),
+    ("gemini", "gemini-3.6-flash"): ModelPricing(
+        prompt_per_1k=0.0015, completion_per_1k=0.0075
+    ),
+    ("gemini", "gemini-3.5-flash-lite"): ModelPricing(
+        prompt_per_1k=0.0003, completion_per_1k=0.0025
+    ),
     ("gemini", "gemini-2.5-pro"): ModelPricing(
         prompt_per_1k=0.00125, completion_per_1k=0.01
     ),
@@ -158,6 +182,9 @@ MODEL_PRICING: dict[tuple[str, str], ModelPricing] = {
     ("openrouter", "openai/gpt-4o-mini"): ModelPricing(
         prompt_per_1k=0.00015, completion_per_1k=0.0006
     ),
+    ("openrouter", "anthropic/claude-sonnet-4.6"): ModelPricing(
+        prompt_per_1k=0.003, completion_per_1k=0.015
+    ),
     ("openrouter", "anthropic/claude-sonnet-4-20250514"): ModelPricing(
         prompt_per_1k=0.003, completion_per_1k=0.015
     ),
@@ -192,7 +219,7 @@ def get_model_pricing(
 
     direct = MODEL_PRICING.get((norm_provider, norm_model))
     if direct is not None:
-        return direct
+        return _effective_pricing(norm_provider, norm_model, direct)
 
     if norm_provider == "openrouter" and "/" in norm_model:
         routed_vendor, routed_model = norm_model.split("/", 1)
@@ -209,7 +236,7 @@ def get_model_pricing(
             and norm_model.startswith(known_model)
             and _SNAPSHOT_SUFFIX.match(norm_model[len(known_model) :])
         ):
-            return pricing
+            return _effective_pricing(known_provider, known_model, pricing)
 
     return None
 
@@ -235,5 +262,6 @@ def pricing_as_per_1m_table() -> dict[str, dict[str, dict[str, float]]]:
     """Return :data:`MODEL_PRICING` grouped as ``provider -> model -> per-1M USD``."""
     table: dict[str, dict[str, dict[str, float]]] = {}
     for (provider, model), pricing in MODEL_PRICING.items():
-        table.setdefault(provider, {})[model] = pricing.to_per_1m()
+        rate = _effective_pricing(provider, model, pricing)
+        table.setdefault(provider, {})[model] = rate.to_per_1m()
     return table
