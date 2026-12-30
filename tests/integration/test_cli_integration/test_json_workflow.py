@@ -71,7 +71,7 @@ def test_report_reads_prior_json_exports(runner, config):
     result = runner.invoke(app, ["--json", "report", "prior.json"])
     assert result.exit_code == 0, result.exception
     payload = json.loads(result.stdout)
-    assert payload["config"]["llm"]["provider"] == "mock"
+    assert payload["configuration"]["llm"]["provider"] == "mock"
     assert payload["created_at"] == export["metadata"]["timestamp"]
 
 
