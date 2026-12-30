@@ -25,7 +25,16 @@ class TokenBucketRateLimiter:
         self.capacity = capacity
         self._tokens = capacity
         self._last_refill = time.monotonic()
-        self._lock = asyncio.Lock()
+        self._lock: asyncio.Lock | None = None
+        self._lock_loop: asyncio.AbstractEventLoop | None = None
+
+    def _get_lock(self) -> asyncio.Lock:
+        """Return a lock bound to the running event loop."""
+        loop = asyncio.get_running_loop()
+        if self._lock is None or self._lock_loop is not loop:
+            self._lock = asyncio.Lock()
+            self._lock_loop = loop
+        return self._lock
 
     async def acquire(self, tokens: float = 1.0) -> None:
         """Wait until ``tokens`` are available in the bucket, then consume them."""
@@ -34,7 +43,8 @@ class TokenBucketRateLimiter:
         if tokens > self.capacity:
             raise ValueError("requested tokens exceed bucket capacity")
 
-        async with self._lock:
+        lock = self._get_lock()
+        async with lock:
             now = time.monotonic()
             elapsed = max(0.0, now - self._last_refill)
             self._tokens = min(self.capacity, self._tokens + elapsed * self.rate)
@@ -71,14 +81,25 @@ class Executor:
             timeout: Timeout for individual tasks in seconds.
             rate_limits: Optional per-provider request-per-second caps.
         """
+        if max_workers < 0:
+            raise ValueError("max_workers must be >= 0")
         self.max_workers = max_workers
         self.timeout = timeout
-        self._semaphore = asyncio.Semaphore(max_workers)
+        self._semaphore: asyncio.Semaphore | None = None
+        self._semaphore_loop: asyncio.AbstractEventLoop | None = None
         self._thread_pool: ThreadPoolExecutor | None = None
         self._rate_limiters: dict[str, TokenBucketRateLimiter] = {}
         if rate_limits:
             for provider, rate in rate_limits.items():
                 self.configure_rate_limit(provider, rate)
+
+    def _get_semaphore(self) -> asyncio.Semaphore:
+        """Return a semaphore bound to the running event loop."""
+        loop = asyncio.get_running_loop()
+        if self._semaphore is None or self._semaphore_loop is not loop:
+            self._semaphore = asyncio.Semaphore(self.max_workers)
+            self._semaphore_loop = loop
+        return self._semaphore
 
     def configure_rate_limit(
         self, provider: str, rate: float, capacity: float = 1.0
@@ -110,8 +131,10 @@ class Executor:
                 failure cancels the remaining coroutines.
         """
 
+        semaphore = self._get_semaphore()
+
         async def _run(coro: Any) -> Any:
-            async with self._semaphore:
+            async with semaphore:
                 if not apply_timeout:
                     return await coro
                 try:

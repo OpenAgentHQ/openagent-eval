@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 
 import pytest
@@ -158,6 +159,35 @@ class TestEngine:
         assert report.summary["total_items"] == len(sample_dataset)
         assert report.metadata["version"] == __version__
         engine.shutdown()
+
+    def test_parallel_engine_reused_across_event_loops(self) -> None:
+        """A parallel Engine can run under consecutive asyncio.run() calls."""
+        from openagent_eval.config.models import (
+            Config,
+            DatasetConfig,
+            LLMConfig,
+            RetrieverConfig,
+        )
+
+        config = Config(
+            dataset=DatasetConfig(path="d.json"),
+            llm=LLMConfig(provider="mock", model="mock"),
+            retriever=RetrieverConfig(provider="mock"),
+            parallel=True,
+            max_workers=1,
+            metrics={"generation": ["exact_match"]},
+        )
+        engine = Engine(config)
+        items = [
+            {"question": "q1", "ground_truth": "a1"},
+            {"question": "q2", "ground_truth": "a2"},
+        ]
+
+        first = asyncio.run(engine.run(items))
+        second = asyncio.run(engine.run(items))
+
+        assert first.summary["total_items"] == 2
+        assert second.summary["successful_evaluations"] == 2
 
     @pytest.mark.asyncio
     async def test_run_summary_counts_success_and_failure(
