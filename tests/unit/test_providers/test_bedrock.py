@@ -139,9 +139,13 @@ async def test_generation_settings_and_reuse(sdk):
     assert provider.model_name == MODEL
     assert [part async for part in provider.generate_stream("third")] == ["answer two"]
     sdk.assert_called_once()
-    assert sdk.return_value.client.call_args.kwargs["config"].retries == {
-        "total_max_attempts": 1
-    }
+
+
+async def test_read_timeout_covers_the_default_item_window(sdk):
+    await Bedrock(model=MODEL).generate("question")
+    config = sdk.return_value.client.call_args.kwargs["config"]
+    assert config.read_timeout == 300
+    assert config.retries == {"total_max_attempts": 1}
 
 
 @pytest.mark.parametrize("options", [{}, {"temperature": 0.0}, {"temperature": 0.5}])

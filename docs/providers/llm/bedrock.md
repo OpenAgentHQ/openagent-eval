@@ -80,10 +80,16 @@ print(result.content, result.usage.total_tokens)
 
 Generation uses the token counts returned by Converse. The evaluator
 scores the assistant's answer without any separate reasoning blocks.
-Incomplete answers and unsupported output blocks fail the item. For
-transient errors, the shared retry policy respects Bedrock's retry delay
-up to 60 seconds. The separate
-`get_token_count` helper estimates standalone text locally. There is no
+Incomplete answers and unsupported output blocks fail the item.
+
+The SDK waits up to 300 seconds for a read, matching the default
+evaluation item timeout. The item timeout covers retrieval and generation
+together. Changing it does not change the SDK read timeout. The SDK makes
+one attempt per call. The evaluator can retry transient failures and
+waits up to 60 seconds when Bedrock asks it to delay a retry. A repeated
+request can incur another charge.
+
+The `get_token_count` helper estimates standalone text locally. There is no
 built-in Bedrock price table. The streaming interface returns the complete
 answer in one chunk. To use an OpenAI-compatible Bedrock endpoint instead,
 keep the existing [OpenAI provider](openai.md).

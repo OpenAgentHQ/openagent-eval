@@ -123,6 +123,8 @@ class Bedrock(LLMProvider):
                         config=Config(
                             signature_version="v4",
                             ignore_configured_endpoint_urls=True,
+                            # Allow the default evaluation window before a read timeout.
+                            read_timeout=300,
                             retries={"total_max_attempts": 1},
                         ),
                     )
