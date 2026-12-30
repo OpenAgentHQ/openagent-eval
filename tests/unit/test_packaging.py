@@ -1,4 +1,4 @@
-"""Checks on the optional dependencies declared in ``pyproject.toml``."""
+"""Checks on the package metadata declared in ``pyproject.toml``."""
 
 from __future__ import annotations
 
@@ -27,3 +27,9 @@ def test_elasticsearch_extra_works_with_version_8_servers() -> None:
 
     assert requirement.specifier.contains("8.19.3")
     assert not requirement.specifier.contains("9.0.0")
+
+
+def test_project_declares_maintainers() -> None:
+    """The PEP 621 key is case-sensitive; a capitalized key is ignored."""
+    project = tomllib.loads(_PYPROJECT.read_text(encoding="utf-8"))["project"]
+    assert project.get("maintainers")
