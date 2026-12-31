@@ -1,1 +1,1 @@
-Use the outer JSON score in LLM judge replies and reject boolean scores. (@Harshit-2118)
+LLM judge now reads top-level JSON scores and rejects booleans. A score found only in a nested object such as `{"result": {"score": 0.9}}` now raises a metric error. (#710) (@Harshit-2118)
