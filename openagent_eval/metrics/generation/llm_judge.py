@@ -33,6 +33,7 @@ _JSON_START_RE = re.compile(
     re.IGNORECASE | re.VERBOSE,
 )
 _OBJECT_START_RE = re.compile(r'\{\s*"[^"]*"\s*:')
+_VERDICT_BOUNDARY_RE = re.compile(r"[.`!?][ \t]*(?:final[ \t]+)?verdict\s*:\s*$", re.I)
 _FENCE_END_RE = re.compile(r"\s*```")
 _SCORE_LABEL_RE = re.compile(r"score\s*[:=]\s*(\d+\.?\d*(?:e[+-]?\d+)?)", re.IGNORECASE)
 _BARE_DECIMAL_RE = re.compile(r"^\s*(\d+\.?\d*)\s*$")
@@ -51,14 +52,21 @@ def _fragment_end(text: str, start: int) -> int:
         elif char == '"':
             quoted = not quoted
         elif char in "[{":
-            # A truncated draft may precede a new, independent verdict.
-            # Never restart at an object in a value or array element position.
-            if (
-                depth == 1
-                and _OBJECT_START_RE.match(text, i)
-                and (quoted or text[start:i].rstrip()[-1] not in ":,[{")
-            ):
-                return i
+            if depth == 1 and _JSON_START_RE.match(text, i):
+                # Resume at the container itself, never at an array's first
+                # object. A prose verdict label is distinct from a JSON key.
+                if not quoted and _VERDICT_BOUNDARY_RE.search(text, start, i):
+                    return i
+                if (
+                    quoted
+                    and char == "["
+                    and text[start:i].rstrip(" \t").endswith(("\n", ":", "`"))
+                ):
+                    return i
+                if _OBJECT_START_RE.match(text, i) and (
+                    quoted or text[start:i].rstrip()[-1] not in ":,[{"
+                ):
+                    return i
             if not quoted:
                 depth += 1
         elif not quoted and char in "]}":

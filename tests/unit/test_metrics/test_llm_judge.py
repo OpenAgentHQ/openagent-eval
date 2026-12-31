@@ -476,6 +476,9 @@ async def test_judge_uses_outer_score(reply: str) -> None:
         'Examples: ["Score: 1.0"]',
         '{"example": {"score": 1.0},}',
         'Verdict: [{"score": 1.0}]',
+        '{"Verdict": {"score": 1.0}, "score": }',
+        '{verdict: {"score": 1.0}, "score": }',
+        '{"note": 0,\nverdict: {"score": 1.0}, "score": }',
         'See [1]. Verdict: [[{"score": 1.0}]]',
         '[{"score": 1.0}]',
         '```json\n[{"score": 1.0}]\n```',
@@ -506,6 +509,7 @@ def test_judge_falls_back_only_to_labels_outside_json() -> None:
     [
         ('[{"score": 1.0}]\nScore: 0.4', 0.4),
         ('Verdict: [{"reason": "Score: 1.0"}] Score: 0.4', 0.4),
+        ('{"score": 0.3, "reason": "[", }', 0.3),
         ('Citation [1]: {"score": 0.8}', 0.8),
         ('Examples: ["Score: 1.0"]\nFinal score: 0.25', 0.25),
         ('See [1] and ["Score: 1.0"] before ["score: 0.9"]. Score: 0.3', 0.3),
@@ -521,3 +525,27 @@ async def test_judge_distinguishes_arrays_from_prose_brackets(
     assert judge.evaluate(premise="Q?", hypothesis="A.").score == expected
     result = await judge.evaluate_async(premise="Q?", hypothesis="A.")
     assert result.score == expected
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        (
+            'Passing score: 0.8. The answer is cut off at `{"name": "Al"`. Verdict: {"score": 0.0}',
+            0.0,
+        ),
+        (
+            'Passing score: 0.2. The answer is cut off at `{"name": "Al"`. Verdict: {"score": 1.0}',
+            1.0,
+        ),
+        ('Draft {"name":"Al\nVerdict: [{"score": 1.0}]\nScore: 0.4', 0.4),
+        ('Draft {"name":"Al\nVerdict: [[{"score": 1.0}]]\nScore: 0.4', 0.4),
+        ('Draft {"name":"Al\nVerdict: ["Score: 1.0"]\nScore: 0.4', 0.4),
+    ],
+)
+async def test_judge_recovers_after_truncated_draft(
+    reply: str, expected: float
+) -> None:
+    judge = AsyncLLMJudgeMetric(provider=_AsyncProvider(reply))
+    assert judge.evaluate(premise="Q?", hypothesis="A.").score == expected
+    assert (await judge.evaluate_async(premise="Q?", hypothesis="A.")).score == expected
