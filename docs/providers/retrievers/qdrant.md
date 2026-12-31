@@ -37,6 +37,26 @@ retriever:
     model: all-MiniLM-L6-v2
 ```
 
+### Point payload
+
+Each returned point must have a top-level string field containing the passage
+to evaluate. By default the retriever reads `content`. For example, a point
+can have this payload:
+
+```json
+{"content": "Paris is the capital of France.", "source": "geography", "page": 4}
+```
+
+If your collection stores the passage under `text`, set `content_field: text`
+under `retriever.settings`. The retriever uses the selected field verbatim
+as the document text and keeps the other fields as metadata.
+
+If any returned point lacks that field or contains null, a number, a boolean,
+an object or a list instead of a string, the retriever raises
+`ProviderExecutionError` for the query. The error identifies the point and
+field so you can correct the payload or configuration. The retriever never
+drops a hit and shifts the ranks of the remaining passages.
+
 ## Step 3 — Run
 
 ```bash
@@ -78,6 +98,7 @@ print(report.summary["metrics_summary"])
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `collection_name` | `str` | — | **Required.** Qdrant collection. |
+| `content_field` | `str` | `content` | Non-blank name of the top-level payload field containing passage text. |
 | `embedder` | `Embedder` | — | **Required.** Injected automatically from `retriever.embedder`. |
 | `url` | `str \| null` | `null` | Qdrant URL; `null` connects to `http://localhost:6333`. |
 | `api_key` | `str \| null` | `null` | For Qdrant Cloud. |

@@ -44,7 +44,15 @@ class QdrantRetriever(Retriever):
     #: factory to catch typos/unknown keys early. Note the constructor swallows
     #: unknown kwargs via ``**_``, so without this a typo would pass silently.
     SETTINGS_KEYS: frozenset[str] = frozenset(
-        {"collection_name", "embedder", "url", "api_key", "prefer_grpc", "distance"}
+        {
+            "collection_name",
+            "embedder",
+            "url",
+            "api_key",
+            "prefer_grpc",
+            "distance",
+            "content_field",
+        }
     )
 
     def __init__(
@@ -55,6 +63,7 @@ class QdrantRetriever(Retriever):
         api_key: str | None = None,
         prefer_grpc: bool = False,
         distance: str | None = "Cosine",
+        content_field: str = "content",
         **_: Any,
     ) -> None:
         """Initialize the Qdrant retriever.
@@ -67,9 +76,10 @@ class QdrantRetriever(Retriever):
             prefer_grpc: Use gRPC transport.
             distance: Metric of the existing collection, case-insensitive.
                 Defaults to Cosine when omitted or None.
+            content_field: Top-level payload key containing the document text.
 
         Raises:
-            ProviderError: If the distance metric is unknown.
+            ProviderError: If the distance metric or content field is invalid.
         """
         if embedder is None:
             raise ProviderConnectionError(
@@ -77,6 +87,12 @@ class QdrantRetriever(Retriever):
                 provider_name=self.name,
             )
         api_key = clean_api_key(api_key, self.name)
+        if not isinstance(content_field, str) or not content_field.strip():
+            raise ProviderError(
+                message="Qdrant content_field must be a non-empty string.",
+                provider_name=self.name,
+            )
+        self._content_field = content_field
         self._collection = collection_name
         self._embedder = embedder
         metric = "cosine" if distance is None else str(distance).lower()
@@ -138,10 +154,22 @@ class QdrantRetriever(Retriever):
         documents: list[Document] = []
         for hit in hits:
             payload = hit.payload or {}
+            content = payload.get(self._content_field)
+            if not isinstance(content, str):
+                raise ProviderExecutionError(
+                    message=(
+                        f"Qdrant point {hit.id} must have a top-level payload field "
+                        f"{self._content_field!r} containing a string. "
+                        "Check retriever.settings.content_field."
+                    ),
+                    provider_name=self.name,
+                )
             documents.append(
                 Document(
-                    content=str(payload.get("content", "")),
-                    metadata={k: v for k, v in payload.items() if k != "content"},
+                    content=content,
+                    metadata={
+                        k: v for k, v in payload.items() if k != self._content_field
+                    },
                     score=normalize_distance(float(hit.score), space=self._score_space),
                     id=str(hit.id),
                 )

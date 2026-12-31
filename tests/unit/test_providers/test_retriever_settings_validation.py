@@ -94,6 +94,7 @@ class TestFactorySettingsValidation:
                 "url": "http://localhost:6333",
                 "prefer_grpc": True,
                 "distance": "Cosine",
+                "content_field": "text",
             },
         )
         with (
