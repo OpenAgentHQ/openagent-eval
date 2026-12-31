@@ -44,6 +44,7 @@ _LLM_PROVIDERS: dict[str, str] = {
     "openai": "openagent_eval.providers.llm.openai:OpenAIProvider",
     "gemini": "openagent_eval.providers.llm.gemini:Gemini",
     "anthropic": "openagent_eval.providers.llm.anthropic:Anthropic",
+    "bedrock": "openagent_eval.providers.llm.bedrock:Bedrock",
     "groq": "openagent_eval.providers.llm.groq:Groq",
     "openrouter": "openagent_eval.providers.llm.openrouter:OpenRouter",
     "ollama": "openagent_eval.providers.llm.ollama:Ollama",

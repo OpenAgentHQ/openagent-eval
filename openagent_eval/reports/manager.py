@@ -152,7 +152,7 @@ class ReportManager:
                 }
             )
 
-        reports.sort(key=lambda r: _created_sort_key(r["created_at"]), reverse=True)
+        reports.sort(key=lambda r: created_sort_key(r["created_at"]), reverse=True)
         return reports
 
     def metric_history(self, metric: str, output_dir: Path) -> list[MetricHistoryPoint]:
@@ -233,7 +233,7 @@ class ReportManager:
         # current newest report in memory, not the whole history.
         newest = max(
             self._stored_reports(output_dir),
-            key=lambda entry: _created_sort_key(entry[1].get("created_at")),
+            key=lambda entry: created_sort_key(entry[1].get("created_at")),
             default=None,
         )
         if newest is None:
@@ -328,6 +328,6 @@ def parse_report_created_at(created_at: object) -> datetime | None:
     return None
 
 
-def _created_sort_key(created_at: object) -> datetime:
+def created_sort_key(created_at: object) -> datetime:
     """Order reports by creation time, treating invalid timestamps as oldest."""
     return parse_report_created_at(created_at) or datetime.min.replace(tzinfo=UTC)

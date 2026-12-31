@@ -235,7 +235,7 @@ title: OpenAgent Eval — The pytest of AI evaluation
     <div class="wm-stat__sub">chroma &middot; qdrant &middot; faiss &middot; bm25</div>
   </div>
   <div class="wm-stat">
-    <div class="wm-stat__value">7</div>
+    <div class="wm-stat__value">8</div>
     <div class="wm-stat__label">LLM providers</div>
     <div class="wm-stat__sub">openai &middot; anthropic &middot; ollama &middot; mock</div>
   </div>
@@ -351,7 +351,7 @@ title: OpenAgent Eval — The pytest of AI evaluation
         <div class="oae-pipe-node">
           <div class="oae-pipe-pt">03 &middot; Providers</div>
           <div class="oae-pipe-pn">Retriever + LLM</div>
-          <div class="oae-pipe-pd">13 retrievers &middot; 7 LLMs</div>
+          <div class="oae-pipe-pd">13 retrievers &middot; 8 LLMs</div>
         </div>
         <div class="oae-pipe-node">
           <div class="oae-pipe-pt">04 &middot; Scoring</div>
@@ -373,7 +373,7 @@ title: OpenAgent Eval — The pytest of AI evaluation
   <h2 id="providers-heading">Bring your own, or use what ships</h2>
   <div class="wm-filters" data-wm-filter="#provider-grid" role="group" aria-label="Filter providers">
     <button type="button" class="wm-filter-btn is-active" data-filter="all" aria-pressed="true">All</button>
-    <button type="button" class="wm-filter-btn" data-filter="llm" aria-pressed="false">LLMs (7)</button>
+    <button type="button" class="wm-filter-btn" data-filter="llm" aria-pressed="false">LLMs (8)</button>
     <button type="button" class="wm-filter-btn" data-filter="retriever" aria-pressed="false">Retrievers (13)</button>
     <button type="button" class="wm-filter-btn" data-filter="embedder" aria-pressed="false">Embedders (3)</button>
   </div>
@@ -381,11 +381,11 @@ title: OpenAgent Eval — The pytest of AI evaluation
     <article class="wm-provider-card" data-category="llm">
       <div class="wm-provider-card__head">
         <span class="wm-provider-card__title">LLM Providers</span>
-        <span class="wm-tag">7 built-in</span>
+        <span class="wm-tag">8 built-in</span>
       </div>
-      <p>OpenAI, Anthropic, Gemini, Groq, OpenRouter, Ollama &mdash; plus Mock for offline testing.</p>
+      <p>OpenAI, Anthropic, Amazon Bedrock, Gemini, Groq, OpenRouter, Ollama &mdash; plus Mock for offline testing.</p>
       <ul class="oae-chips">
-        <li>openai</li><li>anthropic</li><li>gemini</li><li>groq</li><li>openrouter</li><li>ollama</li><li>mock</li>
+        <li>openai</li><li>anthropic</li><li>bedrock</li><li>gemini</li><li>groq</li><li>openrouter</li><li>ollama</li><li>mock</li>
       </ul>
       <div class="wm-bento__footer">
         <a href="providers/llm/">Configure LLMs &rarr;</a>

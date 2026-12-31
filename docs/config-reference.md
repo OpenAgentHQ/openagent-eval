@@ -121,10 +121,10 @@ The `llm` section specifies the Large Language Model provider and configuration 
 
 | Field | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
-| `provider` | `str` | *None* | Yes | LLM provider identifier (e.g., `openai`, `gemini`, `anthropic`, `groq`, `openrouter`, `ollama`, `mock`). |
-| `model` | `str` | *None* | Yes | Model identifier (e.g., `gpt-4o`, `gemini-2.5-flash-lite`, `claude-sonnet-5-5`). |
-| `api_key` | `SecretStr \| None` | `None` | No | API key string (must be at least 10 characters if specified). Falls back to provider environment variable if omitted. |
-| `temperature` | `float` | `0.0` | No | Sampling temperature for generation (`0.0` to `2.0`). |
+| `provider` | `str` | *None* | Yes | Built-in providers are `openai`, `gemini`, `anthropic`, [`bedrock`](providers/llm/bedrock.md), `groq`, `openrouter`, `ollama` and `mock`. |
+| `model` | `str` | *None* | Yes | Model identifier (e.g., `gpt-4o`, `gemini-2.5-flash-lite`, `claude-sonnet-5-5`). For Bedrock, use the full model or inference profile ID. |
+| `api_key` | `SecretStr` \| `None` | `None` | No | For key-based providers, supply at least 10 characters or set the provider's environment variable. Bedrock uses AWS credentials and rejects an explicit key. |
+| `temperature` | `float` \| `null` | `null` for Bedrock, otherwise `0.0` | No | Omit this field or use `null` for the Bedrock model default. Models that support temperature accept `0.0` to `1.0`. Other providers take a number from `0.0` to `2.0`. |
 | `max_tokens` | `int \| None` | `None` | No | Maximum number of tokens to generate (`>= 1`). |
 
 ### Example
@@ -272,7 +272,7 @@ The optional `corpus` section configures knowledge base quality audits to detect
 | `checks` | `list[str]` | `["contradiction", "staleness", "duplicate", "coverage"]` | No | Corpus health checks to run. Allowed values: `"contradiction"`, `"staleness"`, `"duplicate"`, `"coverage"`. |
 | `llm_provider` | `str \| None` | `None` | No | LLM provider used for contradiction detection via LLM-as-a-Judge. Needs `model`; without an LLM the check is skipped. |
 | `model` | `str \| None` | `None` | No | LLM model identifier used for contradiction evaluation. |
-| `max_documents` | `int` | `1000` | No | Maximum number of corpus documents to audit (`>= 1`). |
+| `max_documents` | `int` | `1000` | No | Maximum number of corpus documents to audit (`>= 1`). If the corpus has more, the report has a warning. |
 | `similarity_threshold` | `float` | `0.92` | No | Cosine similarity threshold for flagging semantic duplicates (`0.0` to `1.0`). |
 | `staleness_days` | `int` | `365` | No | Document age threshold in days past which files are flagged as stale (`>= 1`). |
 | `embedding_model` | `str` | `"all-MiniLM-L6-v2"` | No | Embedding model name used for duplicate detection. |
@@ -387,7 +387,7 @@ Global settings configure overall execution and concurrency behavior. These fiel
 | --- | --- | --- | --- | --- |
 | `verbose` | `bool` | `false` | No | Enable detailed log output during evaluation. |
 | `parallel` | `bool` | `true` | No | Enable parallel processing of dataset items. Items are still scored one at a time, in a separate thread, so slow metrics don't add to the latency of model calls. |
-| `max_workers` | `int` | `4` | No | Maximum worker threads/processes for parallel execution (`>= 1`). |
+| `max_workers` | `int` | `4` | No | Maximum number of items evaluated in parallel (`>= 1`). Event loops that share an `Executor` each get this limit. |
 | `timeout` | `float` | `300.0` | No | Time limit per item in seconds (`>= 1.0`), whether `parallel` is on or off. It covers retrieval and generation (or the agent's steps and tools), not scoring or waiting to be scored. An item that goes over it stops the whole run with an error. |
 | `cache` | `bool` | `false` | No | Cache LLM responses so a repeated request is answered without calling the provider. Cached answers are priced at $0 and aren't scored by `latency` or `token_count`. |
 | `cache_backend` | `str` | `disk` | No | Where cached responses are stored: `disk` (one file per entry under `cache_dir`) or `redis` (a cache shared by a team or CI fleet; install the `redis` extra). |

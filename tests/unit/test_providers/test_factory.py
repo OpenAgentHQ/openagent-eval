@@ -22,6 +22,7 @@ _EXPECTED_CLASSES = {
     "openai": "OpenAIProvider",
     "gemini": "Gemini",
     "anthropic": "Anthropic",
+    "bedrock": "Bedrock",
     "groq": "Groq",
     "openrouter": "OpenRouter",
     "ollama": "Ollama",
@@ -52,6 +53,7 @@ def test_missing_retriever_dependency_has_install_hint(
 
 def test_registry_resolves_to_correct_classes() -> None:
     """C1: every registry entry must point at a real, correctly-named class."""
+    assert _LLM_PROVIDERS.keys() == _EXPECTED_CLASSES.keys()
     for key, entry in _LLM_PROVIDERS.items():
         cls = _resolve(entry)
         assert issubclass(cls, LLMProvider)

@@ -150,17 +150,21 @@ def audit_command(
     staleness_days: int | None = typer.Option(
         None,
         "--staleness-days",
+        min=1,
         help="Days threshold for staleness detection. [default: 365 or config value]",
     ),
     similarity_threshold: float | None = typer.Option(
         None,
         "--similarity-threshold",
+        min=0.0,
+        max=1.0,
         help="Similarity threshold for duplicate detection (0.0-1.0). "
         "[default: 0.92 or config value]",
     ),
     max_documents: int | None = typer.Option(
         None,
         "--max-documents",
+        min=1,
         help="Maximum documents to audit. [default: 1000 or config value]",
     ),
     llm_provider: str | None = typer.Option(
@@ -291,20 +295,24 @@ def audit_command(
                 raise typer.Exit(code=2)
 
     # Create auditor
-    auditor = CorpusAuditor(
-        llm_provider=(
-            _build_audit_llm(corpus_cfg, llm_provider, llm_model)
-            if check_list is None or "contradiction" in check_list
-            else None
-        ),
-        embedding_model=(
-            corpus_cfg.embedding_model if corpus_cfg else _DEFAULT_EMBEDDING_MODEL
-        ),
-        checks=check_list,
-        staleness_days=staleness_days,
-        similarity_threshold=similarity_threshold,
-        max_documents=max_documents,
-    )
+    try:
+        auditor = CorpusAuditor(
+            llm_provider=(
+                _build_audit_llm(corpus_cfg, llm_provider, llm_model)
+                if check_list is None or "contradiction" in check_list
+                else None
+            ),
+            embedding_model=(
+                corpus_cfg.embedding_model if corpus_cfg else _DEFAULT_EMBEDDING_MODEL
+            ),
+            checks=check_list,
+            staleness_days=staleness_days,
+            similarity_threshold=similarity_threshold,
+            max_documents=max_documents,
+        )
+    except CorpusValidationError as e:
+        err_console.print(f"[red]Error:[/red] {_display_text(e.message, err_console)}")
+        raise typer.Exit(code=2) from e
 
     # Run audit with progress
     start_time = time.time()
@@ -410,8 +418,8 @@ def _display_report(report: AuditReport, elapsed: float, verbose: bool) -> None:
     # Issues table
     if report.issues:
         table = Table(title="Issues Found", show_lines=True)
-        table.add_column("Severity", style="bold", min_width=8)
-        table.add_column("Type", min_width=8)
+        table.add_column("Severity", style="bold", min_width=8, overflow="fold")
+        table.add_column("Type", min_width=8, overflow="fold")
         table.add_column("Title", overflow="fold")
         table.add_column("Documents", overflow="fold")
 

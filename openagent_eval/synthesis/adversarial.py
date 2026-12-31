@@ -226,13 +226,14 @@ class AdversarialTestCaseGenerator:
                 },
             ) from e
 
+        # The model may return more than it was asked for.
         return self._parse_response(
             raw_response,
             context=context,
             test_type=test_type,
             source_document=source_document,
             chunk_index=chunk_index,
-        )
+        )[:count]
 
     async def generate_all_types(
         self,

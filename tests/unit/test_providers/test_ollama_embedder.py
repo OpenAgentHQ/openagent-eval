@@ -135,6 +135,46 @@ def test_invalid_settings_raise_typed_error(settings):
 
 
 @pytest.mark.parametrize(
+    "suffix",
+    ["?token=private-token", "#private-token", "?token=private-token#secret", "?", "#"],
+)
+def test_base_url_rejects_queries_and_fragments(suffix, caplog):
+    raw_url = f"http://private-user:private-password@localhost:11434/{suffix}"
+    config = EmbedderConfig(provider="ollama", settings={"base_url": raw_url})
+    with (
+        patch("openagent_eval.providers.embedders.ollama.httpx.AsyncClient") as client,
+        pytest.raises(ProviderError, match="query or fragment") as raised,
+    ):
+        get_embedder(config)
+
+    client.assert_not_called()
+    rendered = (
+        str(raised.value)
+        + repr(raised.value)
+        + "".join(traceback.format_exception(raised.value))
+        + caplog.text
+    )
+    for secret in ("private-user", "private-password", "private-token", raw_url):
+        assert secret not in rendered
+
+
+async def test_encoded_url_delimiters_remain_valid(mock_ollama):
+    def handler(request):
+        assert request.url == "http://localhost:11434/proxy%3F%23/api/embed"
+        assert (
+            request.headers["authorization"]
+            == "Basic " + b64encode(b"user:pass?#").decode()
+        )
+        return httpx.Response(200, json={"embeddings": [[1.0]]})
+
+    mock_ollama(handler)
+    embedder = OllamaEmbedder(
+        base_url="http://user:pass%3F%23@localhost:11434/proxy%3F%23"
+    )
+    assert await embedder.embed(["hello"]) == [[1.0]]
+
+
+@pytest.mark.parametrize(
     ("settings", "message"),
     [
         ({"timeout": "30"}, "timeout"),

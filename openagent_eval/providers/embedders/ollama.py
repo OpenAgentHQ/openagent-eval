@@ -49,6 +49,12 @@ class OllamaEmbedder(Embedder):
             ) from None
         if url.scheme not in {"http", "https"} or not url.host:
             raise ProviderError("base_url must be a valid HTTP(S) URL", self.name)
+        # Reject even empty query/fragment delimiters; encoded delimiters
+        # in the path or userinfo remain valid.
+        if "?" in base_url or "#" in base_url:
+            raise ProviderError(
+                "base_url must not contain a query or fragment", self.name
+            )
         if (
             isinstance(batch_size, bool)
             or not isinstance(batch_size, int)

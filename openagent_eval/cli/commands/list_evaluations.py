@@ -11,7 +11,7 @@ from rich.console import Console
 from openagent_eval.cli.context import get_context
 from openagent_eval.cli.utils.constants import DEFAULT_OUTPUT_DIR
 from openagent_eval.cli.utils.display import display_report_list
-from openagent_eval.reports.manager import ReportManager
+from openagent_eval.reports.manager import ReportManager, created_sort_key
 from openagent_eval.utils.metric_direction import (
     average_quality,
     lower_is_better_metrics,
@@ -202,12 +202,13 @@ def _sort_reports(
         Sorted list of reports.
     """
     if sort_by == "date":
-        # Sort by created_at (default behavior)
-        return sorted(
+        # Newest first, in the same order as ReportManager.list_reports()
+        newest_first = sorted(
             reports,
-            key=lambda r: r.get("created_at", ""),
-            reverse=not reverse,
+            key=lambda r: created_sort_key(r.get("created_at")),
+            reverse=True,
         )
+        return newest_first[::-1] if reverse else newest_first
 
     # For score and cost, we need to load report data
     def _get_sort_key(report: dict[str, str]) -> float:

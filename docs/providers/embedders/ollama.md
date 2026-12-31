@@ -40,7 +40,7 @@ its documents.
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `model` | `str` | `nomic-embed-text` | Ollama embedding model identifier. |
-| `settings.base_url` | `str` | `http://localhost:11434` | Local Ollama server URL. |
+| `settings.base_url` | `str` | `http://localhost:11434` | Local Ollama server URL; must not contain a query or fragment. |
 | `settings.batch_size` | `int` | `32` | Maximum texts in one request. Must be positive. |
 | `settings.timeout` | `float` | `120` | Request timeout in seconds. Must be positive. |
 

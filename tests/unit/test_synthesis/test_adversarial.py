@@ -428,3 +428,13 @@ class TestAdversarialTestCaseGenerator:
         assert result[0].question == "Q?"
         assert result[0].ground_truth == ""
         assert result[0].test_type == TestCaseType.UNANSWERABLE
+
+    @pytest.mark.asyncio
+    async def test_generate_returns_no_more_than_count(self) -> None:
+        """A model may return more pairs than it was asked for."""
+        pairs = [{"question": f"Q{i}?", "answer": f"A{i}"} for i in range(4)]
+        generator = AdversarialTestCaseGenerator(_make_mock_llm(json.dumps(pairs)))
+        cases = await generator.generate(
+            context="text", test_type=TestCaseType.AMBIGUOUS, count=1
+        )
+        assert [case.question for case in cases] == ["Q0?"]

@@ -146,7 +146,22 @@ class TestCorpusAuditor:
         auditor = CorpusAuditor(checks=["staleness"], max_documents=3)
         report = await auditor.audit(str(corpus_dir))
 
-        assert report.total_documents <= 3
+        assert report.total_documents == 3
+        assert report.warnings == [
+            "audited 3 of 10 documents, the limit is 3 (max_documents)"
+        ]
+
+    @pytest.mark.asyncio
+    async def test_no_warning_when_the_corpus_fits_the_limit(self, tmp_path):
+        """A corpus of exactly max_documents is complete, so nothing is reported."""
+        for i in range(3):
+            (tmp_path / f"doc{i}.txt").write_text(f"Document {i} content.")
+
+        auditor = CorpusAuditor(checks=["staleness"], max_documents=3)
+        report = await auditor.audit(str(tmp_path))
+
+        assert report.total_documents == 3
+        assert report.warnings == []
 
     def test_max_documents_cap_across_jsonl_files(self, tmp_path):
         """#224: the cap must apply cumulatively across .jsonl files.
@@ -306,7 +321,7 @@ class TestCorpusAuditorJsonl:
         # Two valid lines; three blank/whitespace lines dropped.
         assert report.total_documents == 2
 
-    def test_jsonl_skips_malformed_line_silently(self, tmp_path):
+    def test_jsonl_skips_malformed_line(self, tmp_path):
         """A line that is not valid JSON is skipped without raising."""
         jsonl_file = tmp_path / "data.jsonl"
         jsonl_file.write_text('{"id": 1}\nnot valid json {\n{"id": 2}\n')
@@ -317,6 +332,44 @@ class TestCorpusAuditorJsonl:
 
         assert len(docs) == 2
         assert [d.metadata["line_number"] for d in docs] == [1, 3]
+
+    @pytest.mark.asyncio
+    async def test_jsonl_lines_that_are_not_objects_are_reported(self, tmp_path):
+        """#660: scalars, arrays and invalid JSON are skipped with a warning."""
+        jsonl_file = tmp_path / "mixed.jsonl"
+        jsonl_file.write_text('{"id": "1"}\n42\n[]\nnot json {\n\n{"id": "2"}\n')
+
+        report = await CorpusAuditor(checks=["staleness"]).audit(str(tmp_path))
+
+        assert report.total_documents == 2
+        assert report.warnings == [
+            f"{jsonl_file}: skipped 3 line(s) that are not JSON objects (line 2, 3, 4)"
+        ]
+
+    def test_jsonl_warning_lists_a_few_lines(self, tmp_path):
+        """A file with many bad lines gives one short warning."""
+        jsonl_file = tmp_path / "bad.jsonl"
+        jsonl_file.write_text('{"id": 1}\n' + "0\n" * 100)
+
+        warnings: list[str] = []
+        CorpusAuditor()._load_documents(jsonl_file, warnings)
+
+        [warning] = warnings
+        assert "skipped 100 line(s)" in warning
+        assert warning.endswith("(line 2, 3, 4, 5, 6, ...)")
+
+    @pytest.mark.asyncio
+    async def test_jsonl_without_any_object_says_what_was_skipped(self, tmp_path):
+        """The error for an empty corpus keeps the reason."""
+        jsonl_file = tmp_path / "scalars.jsonl"
+        jsonl_file.write_text("42\n")
+
+        with pytest.raises(CorpusValidationError) as exc_info:
+            await CorpusAuditor(checks=["staleness"]).audit(str(jsonl_file))
+
+        assert exc_info.value.validation_errors == [
+            f"{jsonl_file}: skipped 1 line(s) that are not JSON objects (line 1)"
+        ]
 
     @pytest.mark.asyncio
     async def test_json_file_loads_as_single_document(self, tmp_path):
@@ -388,3 +441,20 @@ class TestEmbedderImportChaining:
             detector._get_embedder()
 
         assert isinstance(exc_info.value.__cause__, ImportError)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"staleness_days": 0},
+        {"staleness_days": -10},
+        {"similarity_threshold": -0.1},
+        {"similarity_threshold": 1.5},
+        {"max_documents": 0},
+        {"max_documents": -5},
+    ],
+)
+def test_auditor_rejects_invalid_values(kwargs):
+    """Out-of-range tuning values raise a validation error."""
+    with pytest.raises(CorpusValidationError):
+        CorpusAuditor(**kwargs)

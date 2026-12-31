@@ -1,0 +1,1 @@
+Add a coding-agent plugin in `plugins/openagent-eval/`, with a marketplace file so Claude Code can install it from this repository. Its four skills teach an agent to set up an evaluation, run and explain it, find what failed, and add CI gates. Other coding agents that read `SKILL.md` files can use them too. See `docs/coding-agents.md`. (@himanshu231204)
