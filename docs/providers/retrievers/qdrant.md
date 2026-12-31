@@ -98,6 +98,21 @@ Qdrant deployments or high-latency networks.
 `Euclid` and `Manhattan` use `1 / (1 + distance)`. `Cosine` and `Dot` scores
 are clamped to `[0, 1]`.
 
+## Closing the client
+
+When you create a Qdrant retriever directly in a long-lived SDK process, call
+`close()` when you are finished so the underlying HTTP/gRPC resources are
+released. The method is safe to call more than once and does not require a
+retrieval to have been performed.
+
+```python
+retriever = QdrantRetriever(collection_name="my_docs", embedder=my_embedder)
+try:
+    documents = asyncio.run(retriever.retrieve("example query"))
+finally:
+    retriever.close()
+```
+
 ## Troubleshooting
 
 - **`ProviderConnectionError: embedder is required`** — add `retriever.embedder`.

@@ -129,6 +129,18 @@ class QdrantRetriever(Retriever):
                 original_error=exc,
             ) from exc
 
+        self._closed = False
+
+    def close(self) -> None:
+        """Close the underlying Qdrant client.
+
+        Safe to call more than once, including when no retrieval was performed.
+        """
+        if self._closed:
+            return
+        self._client.close()
+        self._closed = True
+
     async def retrieve(
         self,
         query: str,
