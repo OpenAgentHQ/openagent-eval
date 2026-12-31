@@ -658,6 +658,9 @@ class Pipeline:
     def _cache_settings(self, ground_truth: str | None) -> dict[str, Any]:
         """Collect generation defaults from the configured or injected provider."""
         settings: dict[str, Any] = {"ground_truth": ground_truth}
+        # Two servers can expose different models under the same alias.
+        if self.config.llm.base_url:
+            settings["base_url"] = self.config.llm.base_url
         for name in ("temperature", "max_tokens"):
             default = getattr(self.config.llm, name)
             value = getattr(self._llm, name, getattr(self._llm, f"_{name}", default))

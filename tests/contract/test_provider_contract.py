@@ -32,6 +32,32 @@ class TestMockLLMProviderContract(LLMProviderContract):
         yield MockLLMProvider()
 
 
+class TestOpenAICompatibleProviderContract(LLMProviderContract):
+    @pytest.fixture
+    def provider(self) -> Iterator[LLMProvider]:
+        from openagent_eval.config.models import LLMConfig
+        from openagent_eval.providers.llm.openai_compatible import (
+            OpenAICompatibleProvider,
+        )
+
+        config = LLMConfig(
+            provider="openai_compatible",
+            model="local",
+            base_url="http://localhost:8000/v1",
+        )
+        with (
+            patch("openagent_eval.providers.llm.openai.AsyncOpenAI") as sdk,
+            patch.object(OpenAICompatibleProvider, "_get_encoding") as encoding,
+        ):
+            encoding.return_value.encode.return_value = [1]
+            choice = MagicMock()
+            choice.message.content = "ok"
+            sdk.return_value.chat.completions.create = AsyncMock(
+                return_value=MagicMock(choices=[choice], usage=None)
+            )
+            yield OpenAICompatibleProvider(config)
+
+
 class TestBedrockProviderContract(LLMProviderContract):
     @pytest.fixture
     def provider(self, monkeypatch: pytest.MonkeyPatch) -> Iterator[LLMProvider]:

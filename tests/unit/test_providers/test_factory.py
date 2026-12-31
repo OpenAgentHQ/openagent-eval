@@ -20,6 +20,7 @@ from openagent_eval.providers.factory import (
 # Expected class name for each registered provider key.
 _EXPECTED_CLASSES = {
     "openai": "OpenAIProvider",
+    "openai_compatible": "OpenAICompatibleProvider",
     "gemini": "Gemini",
     "anthropic": "Anthropic",
     "bedrock": "Bedrock",
@@ -71,7 +72,11 @@ def test_get_llm_provider_accepts_config_for_all_providers() -> None:
     name) or TypeError (unexpected config kwarg).
     """
     for key in _LLM_PROVIDERS:
-        config = LLMConfig(provider=key, model="test-model")
+        config = LLMConfig(
+            provider=key,
+            model="test-model",
+            base_url="http://localhost:8000/v1" if key == "openai_compatible" else None,
+        )
         try:
             provider = get_llm_provider(config)
         except (ProviderConnectionError, ProviderError):

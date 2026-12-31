@@ -11,7 +11,7 @@ def report_config(config: dict[str, Any]) -> dict[str, Any]:
     """
     snapshot: dict[str, Any] = {}
     for key, value in config.items():
-        if key in {"api_key", "cache_url"}:
+        if key in {"api_key", "cache_url", "base_url"}:
             continue
         if key == "settings":
             k = value.get("k") if isinstance(value, dict) else None

@@ -107,7 +107,15 @@ def test_builtin_providers_still_resolve(installed_providers, name, monkeypatch)
         return lambda config: config
 
     monkeypatch.setattr(factory, "_resolve", fake_resolve)
-    get_llm_provider(LLMConfig(provider=name, model="m"))
+    get_llm_provider(
+        LLMConfig(
+            provider=name,
+            model="m",
+            base_url="http://localhost:8000/v1"
+            if name == "openai_compatible"
+            else None,
+        )
+    )
     assert resolved == [_LLM_PROVIDERS[name]]
 
 

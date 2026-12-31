@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING, Any
 
 try:
     import tiktoken
-    from openai import AsyncOpenAI
+    from openai import AsyncOpenAI as AsyncOpenAI
 except ImportError:
     tiktoken = None  # type: ignore[assignment]
     AsyncOpenAI = None  # type: ignore[assignment,misc]

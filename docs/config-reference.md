@@ -121,9 +121,10 @@ The `llm` section specifies the Large Language Model provider and configuration 
 
 | Field | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
-| `provider` | `str` | *None* | Yes | Built-in providers are `openai`, `gemini`, `anthropic`, [`bedrock`](providers/llm/bedrock.md), `groq`, `openrouter`, `ollama` and `mock`. |
+| `provider` | `str` | *None* | Yes | Built-in providers are `openai`, `gemini`, `anthropic`, [`bedrock`](providers/llm/bedrock.md), `groq`, `openrouter`, [`openai_compatible`](providers/llm/openai-compatible.md), `ollama` and `mock`. |
 | `model` | `str` | *None* | Yes | Model identifier (e.g., `gpt-4o`, `gemini-2.5-flash-lite`, `claude-sonnet-5-5`). For Bedrock, use the full model or inference profile ID. |
-| `api_key` | `SecretStr` \| `None` | `None` | No | For key-based providers, supply at least 10 characters or set the provider's environment variable. Bedrock uses AWS credentials and rejects an explicit key. |
+| `base_url` | `str` | `None` | For `openai_compatible` | HTTP(S) API root, including the version prefix. |
+| `api_key` | `SecretStr` \| `None` | `None` | No | For `openai_compatible`, the key is optional, can be short and has no automatic fallback. For other key-based providers, supply at least 10 characters or set the provider's environment variable. Bedrock uses AWS credentials and rejects an explicit key. |
 | `temperature` | `float` \| `null` | `null` for Bedrock, otherwise `0.0` | No | Omit this field or use `null` for the Bedrock model default. Models that support temperature accept `0.0` to `1.0`. Other providers take a number from `0.0` to `2.0`. |
 | `max_tokens` | `int \| None` | `None` | No | Maximum number of tokens to generate (`>= 1`). |
 

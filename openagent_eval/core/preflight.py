@@ -35,6 +35,7 @@ class RetrieverNeeds:
 
 LLM_PACKAGES: dict[str, tuple[str, ...]] = {
     "openai": ("openai", "tiktoken"),
+    "openai_compatible": ("openai", "tiktoken"),
     "gemini": ("google.genai",),
     "anthropic": ("anthropic",),
     "bedrock": ("boto3",),
