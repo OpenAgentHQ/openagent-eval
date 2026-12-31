@@ -40,6 +40,16 @@ Answer with ONLY a JSON object in this exact format:
 }}"""
 
 
+def _policy_change(left: set[str], right: set[str]) -> bool:
+    """Limit extra calls to near matches with a changed number or negation."""
+    removed, added = left - right, right - left
+    if len(removed) > 1 or len(added) > 1:
+        return False
+    if (removed | added) & {"no", "not", "never"}:
+        return True
+    return any(w[0].isdigit() for w in removed) and any(w[0].isdigit() for w in added)
+
+
 class ContradictionDetector(BaseCorpusAnalyzer):
     """Detects cross-document contradictions using LLM-as-Judge.
 
@@ -153,6 +163,11 @@ class ContradictionDetector(BaseCorpusAnalyzer):
         health_score = self._compute_health_score(len(documents), len(issues))
 
         warnings: list[str] = []
+        if len(documents) > 1 and not pairs:
+            warnings.append(
+                "contradiction: no document pairs passed the topic prescreen; "
+                "no LLM comparisons were made"
+            )
         if len(results) < len(pairs):
             warnings.append(
                 f"contradiction: compared {len(results)} of {len(pairs)} related "
@@ -186,8 +201,10 @@ class ContradictionDetector(BaseCorpusAnalyzer):
     ) -> list[tuple[CorpusDocument, CorpusDocument]]:
         """Generate pairs of documents for comparison.
 
-        Uses a topic-prescreening heuristic: only compare documents
-        that share at least one significant word (reduces N^2 to manageable).
+        First compare pairs sharing at least three distinct words longer
+        than four characters. With only two shared long words, also consider
+        near matches whose lowercased word sets differ by a numeric
+        substitution or a change involving "no", "not" or "never".
 
         Args:
             documents: List of documents.
@@ -197,16 +214,19 @@ class ContradictionDetector(BaseCorpusAnalyzer):
         """
         pairs: list[tuple[CorpusDocument, CorpusDocument]] = []
 
-        # Simple heuristic: compare documents that share significant words
+        near_matches: list[tuple[CorpusDocument, CorpusDocument]] = []
+        words = [set(doc.content.lower().split()) for doc in documents]
+        significant = [{w for w in tokens if len(w) > 4} for tokens in words]
         for i, doc_a in enumerate(documents):
-            words_a = set(doc_a.content.lower().split())
-            for doc_b in documents[i + 1 :]:
-                words_b = set(doc_b.content.lower().split())
-                # Check for shared significant words (length > 4)
-                shared = {w for w in words_a & words_b if len(w) > 4}
-                if len(shared) >= 3:
-                    pairs.append((doc_a, doc_b))
+            for j in range(i + 1, len(documents)):
+                shared = len(significant[i] & significant[j])
+                if shared >= 3:
+                    pairs.append((doc_a, documents[j]))
+                elif shared == 2 and _policy_change(words[i], words[j]):
+                    near_matches.append((doc_a, documents[j]))
 
+        # Do not displace any previously selected pairs under max_pairs.
+        pairs.extend(near_matches)
         return pairs
 
     async def _compare_pair(
@@ -345,6 +365,9 @@ class ContradictionDetector(BaseCorpusAnalyzer):
         Returns:
             Summary string.
         """
+        if num_docs > 1 and not pairs_attempted:
+            return f"No document pairs were compared across {num_docs} documents."
+
         coverage = f"{pairs_attempted} of {total_pairs} related document pairs"
         if failed:
             compared = f"Attempted {coverage}, {failed} failed."

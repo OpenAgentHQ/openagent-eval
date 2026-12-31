@@ -277,6 +277,16 @@ The optional `corpus` section configures knowledge base quality audits to detect
 | `staleness_days` | `int` | `365` | No | Document age threshold in days past which files are flagged as stale (`>= 1`). |
 | `embedding_model` | `str` | `"all-MiniLM-L6-v2"` | No | Embedding model name used for duplicate detection. |
 
+The contradiction check first compares pairs that share at least three distinct
+words longer than four characters. If the comparison budget allows, it also
+checks pairs that share two such words and differ only by a numeric
+substitution or a change involving `no`, `not` or `never`. For example, it
+compares “Maximum upload size is 10 MB.” with “Maximum upload size is 20 MB.”
+The check uses lowercase, whitespace-separated word sets and can miss
+paraphrases. These extra comparisons can increase LLM calls within the
+existing limit. If no pair qualifies in a multi-document corpus, a warning
+indicates that the LLM did not check for contradictions.
+
 ### Example
 
 ```yaml

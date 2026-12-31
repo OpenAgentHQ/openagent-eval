@@ -314,3 +314,70 @@ class TestContradictionDetector:
 
         assert len(llm.calls) == 10
         assert report.warnings == []
+
+    @pytest.mark.parametrize(
+        ("left", "right"),
+        [
+            ("Maximum upload size is 10 MB.", "Maximum upload size is 20 MB."),
+            ("Guests may download it.", "Guests may not download it."),
+        ],
+    )
+    async def test_short_policy_reaches_judge(
+        self, left, right, mock_contradiction_response
+    ):
+        llm = MockLLMProvider(mock_contradiction_response)
+        docs = [
+            CorpusDocument(doc_id="a", content=left),
+            CorpusDocument(doc_id="b", content=right),
+        ]
+        report = await ContradictionDetector(llm).analyze(docs)
+        assert len(llm.calls) == 1
+        assert report.issues[0].document_ids == ["a", "b"]
+        assert report.warnings == []
+
+    async def test_no_candidates_warns_without_calling_judge(self):
+        llm = MockLLMProvider()
+        docs = [
+            CorpusDocument(doc_id="a", content="Maximum upload size is 10 MB."),
+            CorpusDocument(
+                doc_id="b", content="Upload logs show maximum latency per server."
+            ),
+        ]
+        report = await ContradictionDetector(llm).analyze(docs)
+        assert not llm.calls
+        assert report.metadata["pairs_compared"] == 0
+        assert "no document pairs" in report.warnings[0]
+        assert "No contradictions found" not in report.summary
+
+    async def test_existing_comparisons_keep_priority(
+        self, mock_no_contradiction_response
+    ):
+        llm = MockLLMProvider(mock_no_contradiction_response)
+        docs = [
+            CorpusDocument(doc_id="a", content="Maximum upload size is 10 MB."),
+            CorpusDocument(doc_id="b", content="Maximum upload size is 20 MB."),
+            *_related_documents(2),
+        ]
+        report = await ContradictionDetector(llm, max_pairs=1).analyze(docs)
+        assert len(llm.calls) == 1
+        assert "Every request needs authentication" in llm.calls[0]
+        assert report.metadata["total_possible_pairs"] == 2
+        assert "compared 1 of 2" in report.warnings[0]
+
+    async def test_single_document_needs_no_comparison(self):
+        report = await ContradictionDetector(MockLLMProvider()).analyze(
+            _related_documents(1)
+        )
+        assert report.warnings == []
+
+    async def test_matching_limits_for_different_accounts_do_not_trigger_calls(self):
+        docs = [
+            CorpusDocument(
+                doc_id=str(i), content=f"Maximum upload size for ID{i} is 10 MB."
+            )
+            for i in range(20)
+        ]
+        llm = MockLLMProvider()
+        report = await ContradictionDetector(llm).analyze(docs)
+        assert report.metadata["total_possible_pairs"] == 0
+        assert not llm.calls
