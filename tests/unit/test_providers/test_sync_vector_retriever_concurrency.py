@@ -58,6 +58,7 @@ def make_retriever(provider: str, *, overlap: bool = False, error: bool = False)
         retriever._collection = "test"
         retriever._embedder = embedder
         retriever._score_space = "similarity"
+        retriever._content_field = "content"
         response = SimpleNamespace(
             points=[
                 SimpleNamespace(
