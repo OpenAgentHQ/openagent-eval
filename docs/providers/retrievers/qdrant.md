@@ -84,12 +84,14 @@ print(report.summary["metrics_summary"])
 | `url` | `str \| null` | `null` | Qdrant URL; `null` connects to `http://localhost:6333`. |
 | `api_key` | `str \| null` | `null` | For Qdrant Cloud. |
 | `prefer_grpc` | `bool` | `False` | Use gRPC transport. |
-| `distance` | `str \| null` | `Cosine` | Match the collection metric. Accepts `Cosine`, `Dot`, `Euclid` and `Manhattan` in any case. |
+| `vector_name` | `str \| null` | `null` | Exact name of the dense vector to query. Omit for unnamed vectors. |
+| `distance` | `str \| null` | `null` | Defaults to cosine for unnamed vectors. Inferred for named vectors. Accepts `Cosine`, `Dot`, `Euclid` and `Manhattan` in any case. |
 | `timeout` | `int` | `5` | Qdrant client request timeout in whole seconds; must be greater than zero. |
 
-Set `distance` to the metric of the existing collection. The retriever does
-not query the collection for it. An omitted or null setting defaults to
-`Cosine`. Unknown values such as `L2` cause a `ProviderError` at initialization.
+For an unnamed vector, set `distance` to the collection metric. The retriever
+does not fetch collection metadata in this case. An omitted or null setting
+defaults to `Cosine`. Unknown values such as `L2` cause a `ProviderError` at
+initialization.
 
 The `timeout` setting controls the Qdrant client's request timeout, separately
 from OpenAgent Eval's per-item evaluation timeout. Increase it for slower
@@ -97,6 +99,30 @@ Qdrant deployments or high-latency networks.
 
 `Euclid` and `Manhattan` use `1 / (1 + distance)`. `Cosine` and `Dot` scores
 are clamped to `[0, 1]`.
+
+## Named dense vectors
+
+Set `retriever.settings.vector_name` even if the collection has only one named
+vector. For example, to query `text` in a collection with `text` and `image`
+vectors, use these settings with the matching text embedder:
+
+```yaml
+retriever:
+  provider: qdrant
+  settings:
+    collection_name: my_docs
+    vector_name: text
+  embedder:
+    provider: sentence_transformers
+    model: all-MiniLM-L6-v2
+```
+
+The retriever passes the exact name as Qdrant's `using` parameter. On the
+first query it reads the selected vector's distance from the collection and
+caches it for the lifetime of the retriever. Omit `distance` for automatic
+selection. A missing name or conflicting explicit distance raises a
+`ProviderError` before search. The client needs permission to read collection
+metadata. A failed lookup is retried on the next request.
 
 ## Troubleshooting
 

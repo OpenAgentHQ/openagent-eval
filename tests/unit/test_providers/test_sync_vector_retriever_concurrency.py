@@ -55,6 +55,7 @@ def make_retriever(provider: str, *, overlap: bool = False, error: bool = False)
     embedder = MockEmbedder(dimension=4)
     if provider == "qdrant":
         retriever = QdrantRetriever.__new__(QdrantRetriever)
+        retriever._vector_name = None
         retriever._collection = "test"
         retriever._embedder = embedder
         retriever._score_space = "similarity"
