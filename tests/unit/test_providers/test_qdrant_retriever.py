@@ -131,3 +131,12 @@ def test_factory_passes_timeout_setting() -> None:
         )
     assert isinstance(retriever, QdrantRetriever)
     assert client.call_args.kwargs["timeout"] == 30
+
+
+def test_close_is_idempotent_without_retrieval() -> None:
+    with patch.object(qdrant_client, "QdrantClient") as client:
+        adapter = QdrantRetriever("docs", embedder=MockEmbedder())
+        adapter.close()
+        adapter.close()
+
+    client.return_value.close.assert_called_once_with()
