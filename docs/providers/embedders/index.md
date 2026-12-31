@@ -2,8 +2,8 @@
 
 Embedders turn text into vectors. They are only needed by retrievers that embed
 **locally** (memory, faiss, qdrant, pinecone, pgvector, lancedb, and Elasticsearch or OpenSearch in
-`knn` mode). Server-side embedding backends (chroma, weaviate) ignore this
-setting and embed internally.
+`knn` mode). Weaviate embeds queries locally when configured and uses its
+server-side vectorizer otherwise. Chroma embeds internally.
 
 You configure an embedder once under `retriever.embedder` and OpenAgent Eval
 injects it automatically into the retriever.

@@ -6,7 +6,7 @@ one only if you want to embed the query locally.
 
 ## When should you use this?
 
-Use it when you run Weaviate in production and want hybrid retrieval evaluation.
+Use this adapter to evaluate vector similarity search on a Weaviate collection.
 
 ## Prerequisites
 
@@ -24,7 +24,7 @@ pip install "openagent-eval[weaviate]"
 
 ## Step 2 — Configure
 
-Server-side embedding (no embedder needed):
+Omit `retriever.embedder` to use `near_text`. The collection needs a server-side vectorizer.
 
 ```yaml title="config.yaml"
 retriever:
@@ -35,7 +35,9 @@ retriever:
     # api_key: <weaviate-key>     # for Weaviate Cloud
 ```
 
-Or with a local embedder for the query:
+Set `retriever.embedder` to send a query vector via `near_vector`. This works
+without a server-side vectorizer. Use the same embedding model and dimensions
+as the indexed vectors.
 
 ```yaml title="config.yaml"
 retriever:

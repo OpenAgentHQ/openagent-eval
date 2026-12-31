@@ -12,14 +12,16 @@ import types
 import uuid
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from openagent_eval.config.models import EmbedderConfig, RetrieverConfig
 from openagent_eval.exceptions.provider import (
     ProviderConnectionError,
     ProviderExecutionError,
 )
+from openagent_eval.providers.factory import get_embedder, get_retriever
 from openagent_eval.providers.retrievers.weaviate import WeaviateRetriever
 
 
@@ -65,6 +67,7 @@ def test_search_returns_documents_scored_by_certainty(fake_weaviate: Any) -> Non
     docs = asyncio.run(retriever.retrieve("capital of France", k=2))
 
     fake_weaviate.client.collections.get.assert_called_once_with("Docs")
+    fake_weaviate.client.collections.get.return_value.query.near_vector.assert_not_called()
     near_text.assert_called_once_with(
         query="capital of France", limit=2, return_metadata=["certainty"]
     )
@@ -183,3 +186,54 @@ def test_self_hosted_urls_connect_locally(
         host=host, port=port, auth_credentials=None
     )
     fake_weaviate.connect_to_weaviate_cloud.assert_not_called()
+
+
+def test_configured_embedder_searches_by_vector(fake_weaviate: Any) -> None:
+    config = EmbedderConfig(provider="mock", model="mock", settings={"dimension": 4})
+    retriever = get_retriever(
+        RetrieverConfig(
+            provider="weaviate", settings={"collection": "Docs"}, embedder=config
+        )
+    )
+    search = fake_weaviate.client.collections.get.return_value.query
+    search.near_text.side_effect = RuntimeError("no vectorizer configured")
+    search.near_vector.return_value = SimpleNamespace(
+        objects=[_obj("Paris", 0.83, source="atlas")]
+    )
+
+    docs = asyncio.run(retriever.retrieve("capital of France", k=2))
+
+    vector = asyncio.run(get_embedder(config).embed_query("capital of France"))
+    search.near_vector.assert_called_once_with(
+        near_vector=vector, limit=2, return_metadata=["certainty"]
+    )
+    search.near_text.assert_not_called()
+    assert docs[0].content == "Paris"
+    assert docs[0].metadata == {"source": "atlas"}
+    assert docs[0].score == 0.83
+
+
+def test_embedding_failure_does_not_send_text(fake_weaviate: Any) -> None:
+    embedder = AsyncMock()
+    embedder.embed_query.side_effect = RuntimeError("model unavailable")
+    retriever = WeaviateRetriever(collection="Docs", embedder=embedder)
+
+    with pytest.raises(ProviderExecutionError, match="model unavailable"):
+        asyncio.run(retriever.retrieve("private query"))
+
+    embedder.embed_query.assert_awaited_once_with("private query")
+    fake_weaviate.client.collections.get.assert_not_called()
+
+
+@pytest.mark.parametrize("vector", [None, []])
+def test_missing_vector_does_not_fall_back_to_text(
+    fake_weaviate: Any, vector: list[float] | None
+) -> None:
+    embedder = AsyncMock()
+    embedder.embed_query.return_value = vector
+    retriever = WeaviateRetriever(collection="Docs", embedder=embedder)
+
+    with pytest.raises(ProviderExecutionError, match="no query vector"):
+        asyncio.run(retriever.retrieve("private query"))
+
+    fake_weaviate.client.collections.get.assert_not_called()

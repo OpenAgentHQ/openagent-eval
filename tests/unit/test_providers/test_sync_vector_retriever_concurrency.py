@@ -16,7 +16,7 @@ from openagent_eval.providers.retrievers.pinecone import PineconeRetriever
 from openagent_eval.providers.retrievers.qdrant import QdrantRetriever
 from openagent_eval.providers.retrievers.weaviate import WeaviateRetriever
 
-PROVIDERS = ("qdrant", "pinecone", "chroma", "weaviate")
+PROVIDERS = ("qdrant", "pinecone", "chroma", "weaviate", "weaviate_vector")
 
 
 class QueryProbe:
@@ -103,6 +103,7 @@ def make_retriever(provider: str, *, overlap: bool = False, error: bool = False)
         )
     else:
         retriever = WeaviateRetriever.__new__(WeaviateRetriever)
+        retriever._embedder = embedder if provider == "weaviate_vector" else None
         retriever._collection = "test"
         response = SimpleNamespace(
             objects=[
@@ -114,9 +115,9 @@ def make_retriever(provider: str, *, overlap: bool = False, error: bool = False)
             ]
         )
         probe = QueryProbe(failure if error else response, overlap=overlap)
-        collection = SimpleNamespace(
-            query=SimpleNamespace(near_text=Mock(side_effect=probe))
-        )
+        method = "near_vector" if retriever._embedder is not None else "near_text"
+        search = SimpleNamespace(**{method: Mock(side_effect=probe)})
+        collection = SimpleNamespace(query=search)
         retriever._client = SimpleNamespace(
             collections=SimpleNamespace(get=Mock(return_value=collection))
         )

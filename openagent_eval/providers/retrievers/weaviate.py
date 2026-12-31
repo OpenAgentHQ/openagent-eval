@@ -1,6 +1,6 @@
 """Weaviate retriever adapter for OpenAgent Eval.
 
-Performs hybrid/near-text search against a Weaviate collection. Weaviate can
+Performs near-vector or near-text search against a Weaviate collection. Weaviate can
 embed the query server-side (when the collection uses a ``text2vec`` module),
 so an embedder is optional here; if one is supplied it is used to embed the
 query locally instead. Scores come from Weaviate ``certainty`` (already in
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 
 class WeaviateRetriever(Retriever):
-    """Weaviate retriever (near-text / hybrid search)."""
+    """Weaviate retriever (near-text / near-vector search)."""
 
     name: str = "weaviate"
     description: str = "Weaviate vector database retriever"
@@ -125,19 +125,29 @@ class WeaviateRetriever(Retriever):
         *,
         ground_truth_contexts: list[str] | None = None,
     ) -> list[Document]:
-        """Search the Weaviate collection near the query text."""
+        """Search the Weaviate collection using a local vector or server-side text embedding."""
         self.validate_inputs(query=query, k=k)
 
-        def query_objects() -> list[Any]:
+        def query_objects(vector: list[float] | None) -> list[Any]:
             collection = self._client.collections.get(self._collection)
             # Weaviate returns no metadata unless asked, so request certainty.
-            response = collection.query.near_text(
-                query=query, limit=k, return_metadata=["certainty"]
-            )
+            if vector is None:
+                response = collection.query.near_text(
+                    query=query, limit=k, return_metadata=["certainty"]
+                )
+            else:
+                response = collection.query.near_vector(
+                    near_vector=vector, limit=k, return_metadata=["certainty"]
+                )
             return response.objects
 
         try:
-            objects = await asyncio.to_thread(query_objects)
+            vector = None
+            if self._embedder is not None:
+                vector = await self._embedder.embed_query(query)
+                if not vector:
+                    raise ValueError("Configured embedder returned no query vector")
+            objects = await asyncio.to_thread(query_objects, vector)
         except Exception as exc:
             raise ProviderExecutionError(
                 message=f"Weaviate query failed: {exc}",
