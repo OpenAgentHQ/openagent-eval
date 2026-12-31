@@ -23,12 +23,15 @@ retriever:
 | Embedder | Install extra | Local? | Default model | Needs key? |
 |----------|---------------|--------|---------------|-----------|
 | [Sentence-Transformers](sentence_transformers.md) | `openagent-eval[evaluation]` | ✅ | `all-MiniLM-L6-v2` (384-dim) | ❌ |
+| [Ollama](ollama.md) | *(built-in)* | ✅ | `nomic-embed-text` | ❌ |
 | [Mock](mock.md) | *(built-in)* | ✅ | deterministic hash vectors | ❌ |
 
 ## Which one should a beginner pick?
 
 - **Real semantic search?** Use [`sentence_transformers`](sentence_transformers.md)
   with `all-MiniLM-L6-v2` — small, fast, runs on CPU, no API key.
+- **Already running Ollama?** Use [`ollama`](ollama.md) for local embeddings
+  without a Python model runtime.
 - **Offline tests / CI?** Use [`mock`](mock.md) — deterministic vectors, nothing
   to install.
 
@@ -36,8 +39,8 @@ retriever:
 
 | Setting | Type | Default | Notes |
 |---------|------|---------|-------|
-| `provider` | `str` | — | Required. `sentence_transformers` or `mock`. |
-| `model` | `str` | `all-MiniLM-L6-v2` | Model id (sentence-transformers) or ignored (mock). |
+| `provider` | `str` | — | Required. `sentence_transformers`, `ollama`, or `mock`. |
+| `model` | `str` | `all-MiniLM-L6-v2` | Model id; defaults to `nomic-embed-text` for Ollama, ignored for mock. |
 | `settings.device` | `str \| null` | `null` | `cpu` / `cuda` (sentence-transformers only). |
 | `settings.dimension` | `int` | `32` | Vector size (mock only). |
 

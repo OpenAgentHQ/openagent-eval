@@ -103,12 +103,26 @@ class EmbedderConfig(BaseModel):
     model_config = ConfigDict(hide_input_in_errors=True)
 
     provider: str = Field(
-        ..., description="Embedder provider name (e.g., sentence_transformers)"
+        ..., description="Embedder provider name (e.g., sentence_transformers, ollama)"
     )
-    model: str = Field("all-MiniLM-L6-v2", description="Embedding model identifier")
+    model: str = Field(
+        "all-MiniLM-L6-v2",
+        description="Embedding model identifier (defaults to nomic-embed-text for Ollama)",
+    )
     settings: dict[str, Any] = Field(
-        default_factory=dict, description="Provider-specific settings (e.g. device)"
+        default_factory=dict,
+        description="Provider-specific settings (e.g. device or base_url)",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def default_ollama_model(cls, data: Any) -> Any:
+        """Use an Ollama model by default without overriding explicit values."""
+        if isinstance(data, dict) and "model" not in data:
+            provider = data.get("provider")
+            if isinstance(provider, str) and provider.strip().lower() == "ollama":
+                return {**data, "model": "nomic-embed-text"}
+        return data
 
 
 class MetricsConfig(BaseModel):

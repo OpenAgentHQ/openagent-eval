@@ -109,6 +109,7 @@ retriever:
 | Embedder | Install | Notes |
 |----------|---------|-------|
 | `sentence_transformers` | `pip install openagent-eval[evaluation]` or `sentence-transformers` | Local dense vectors; default `all-MiniLM-L6-v2` |
+| `ollama` | built-in (running Ollama server required) | Local dense vectors; default `nomic-embed-text` |
 | `mock` | built-in | Deterministic hash vectors for offline tests/CI |
 
 Server-side embedding backends (Chroma, Weaviate) ignore `embedder` and embed

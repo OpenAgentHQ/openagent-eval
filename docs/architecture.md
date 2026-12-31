@@ -61,7 +61,7 @@ Adapters behind stable base classes (`LLMProvider`, `Retriever`, `Embedder`), co
 
 - **LLM** — OpenAI, Google Gemini, Anthropic, [Amazon Bedrock](providers/llm/bedrock.md), Groq, OpenRouter, Ollama, Mock
 - **Retrievers** — Chroma, Memory, BM25, FAISS, Qdrant, Pinecone, Weaviate, Elasticsearch, OpenSearch, PGVector, LanceDB, HTTP, Mock
-- **Embedders** — Sentence-Transformers, Mock
+- **Embedders** — Sentence-Transformers, Ollama, Mock
 
 ### Metrics (`openagent_eval.metrics`)
 

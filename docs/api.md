@@ -143,7 +143,7 @@ qdrant, pinecone, weaviate, elasticsearch, opensearch, pgvector, lancedb, http, 
 ### `Embedder` (base)
 
 `openagent_eval.providers.embedders.base.Embedder` is the interface for local embedding backends
-(Sentence-Transformers, Mock). Used by vector retrievers that embed locally.
+(Sentence-Transformers, Ollama, Mock). Used by vector retrievers that embed locally.
 
 ## Metrics
 

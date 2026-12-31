@@ -84,6 +84,38 @@ def test_missing_packages_are_reported(installed: set[str]) -> None:
     assert "'chroma' needs the package chromadb" in problems[1]
 
 
+@pytest.mark.parametrize(
+    ("provider", "requires_sentence_transformers"),
+    [
+        ("ollama", False),
+        (" OLLAMA ", False),
+        ("mock", False),
+        ("sentence_transformers", True),
+        (" Sentence-Transformers ", True),
+    ],
+)
+def test_embedder_dependency_matches_provider(
+    installed: set[str], provider: str, requires_sentence_transformers: bool
+) -> None:
+    installed.add("sentence_transformers")
+    config = make_config(
+        retriever={
+            "provider": "memory",
+            "settings": {"documents": [{"content": "c"}]},
+            "embedder": {"provider": provider},
+        },
+        metrics={"retrieval": ["mrr"]},
+    )
+
+    problems = find_problems(config)
+
+    if requires_sentence_transformers:
+        assert len(problems) == 1
+        assert "needs the package sentence_transformers" in problems[0]
+    else:
+        assert problems == []
+
+
 @pytest.mark.usefixtures("installed")
 @pytest.mark.parametrize(
     ("retriever", "problem"),
