@@ -212,7 +212,9 @@ def completion_command(
     else:
         script = _generate_fish_completion()
 
-    console.print(script)
+    # Plain echo: Rich would wrap long lines at the terminal width (80 when piped)
+    # and interpret bracketed text as markup.
+    typer.echo(script)
 
 
 def _generate_bash_completion() -> str:
@@ -228,7 +230,7 @@ _oaeval_completion() {
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
-    commands="init run report compare list doctor validate delete diagnose audit synth test mcp completion"
+    commands="init run report compare history list doctor validate delete diagnose audit synth test mcp completion benchmark"
 
     if [[ ${cur} == -* ]]; then
         COMPREPLY=( $(compgen -W "--help --version --quiet --json --no-color --verbose" -- ${cur}) )
@@ -291,15 +293,18 @@ _oaeval() {
         'run:Run evaluation pipeline'
         'report:View evaluation reports'
         'compare:Compare two experiments'
+        'history:Show recorded scores for a metric'
         'list:List previous evaluations'
         'doctor:Check environment and dependencies'
         'validate:Validate configuration'
         'delete:Delete evaluation reports'
         'diagnose:Diagnose evaluation failures and attribute blame'
         'audit:Audit corpus health'
+        'synth:Generate synthetic evaluation datasets'
         'test:Run evaluation as CI/CD test with threshold gating'
         'mcp:Start the local MCP server'
         'completion:Generate shell completion script'
+        'benchmark:Preview or submit an aggregate-only report summary'
     )
 
     _arguments -C \\
@@ -438,6 +443,7 @@ complete -c oaeval -n __oaeval_no_subcommand -a init -d 'Create a new evaluation
 complete -c oaeval -n __oaeval_no_subcommand -a run -d 'Run evaluation pipeline'
 complete -c oaeval -n __oaeval_no_subcommand -a report -d 'View evaluation reports'
 complete -c oaeval -n __oaeval_no_subcommand -a compare -d 'Compare two experiments'
+complete -c oaeval -n __oaeval_no_subcommand -a history -d 'Show recorded scores for a metric'
 complete -c oaeval -n __oaeval_no_subcommand -a list -d 'List previous evaluations'
 complete -c oaeval -n __oaeval_no_subcommand -a doctor -d 'Check environment and dependencies'
 complete -c oaeval -n __oaeval_no_subcommand -a validate -d 'Validate configuration'
@@ -445,63 +451,65 @@ complete -c oaeval -n __oaeval_no_subcommand -a delete -d 'Delete evaluation rep
 complete -c oaeval -n __oaeval_no_subcommand -a diagnose -d 'Diagnose evaluation failures and attribute blame'
 complete -c oaeval -n __oaeval_no_subcommand -a audit -d 'Audit corpus health'
 complete -c oaeval -n __oaeval_no_subcommand -a test -d 'Run evaluation as CI/CD test with threshold gating'
+complete -c oaeval -n __oaeval_no_subcommand -a synth -d 'Generate synthetic evaluation datasets'
 complete -c oaeval -n __oaeval_no_subcommand -a mcp -d 'Start the local MCP server'
 complete -c oaeval -n __oaeval_no_subcommand -a completion -d 'Generate shell completion script'
+complete -c oaeval -n __oaeval_no_subcommand -a benchmark -d 'Preview or submit an aggregate-only report summary'
 
 # run command options
-complete -c oaeval -n __oaeval_using_command -a run -l output -s o -d 'Output format' -r
-complete -c oaeval -n __oaeval_using_command -a run -l verbose -s v -d 'Enable verbose output'
-complete -c oaeval -n __oaeval_using_command -a run -l dry-run -d 'Validate without running'
-complete -c oaeval -n __oaeval_using_command -a run -l metrics -s m -d 'Metrics to run' -r
+complete -c oaeval -n '__oaeval_using_command run' -l output -s o -d 'Output format' -r
+complete -c oaeval -n '__oaeval_using_command run' -l verbose -s v -d 'Enable verbose output'
+complete -c oaeval -n '__oaeval_using_command run' -l dry-run -d 'Validate without running'
+complete -c oaeval -n '__oaeval_using_command run' -l metrics -s m -d 'Metrics to run' -r
 
 # report command options
-complete -c oaeval -n __oaeval_using_command -a report -l output -s o -d 'Output format' -r
-complete -c oaeval -n __oaeval_using_command -a report -l output-dir -s d -d 'Output directory' -r
+complete -c oaeval -n '__oaeval_using_command report' -l output -s o -d 'Output format' -r
+complete -c oaeval -n '__oaeval_using_command report' -l output-dir -s d -d 'Output directory' -r
 
 # compare command options
-complete -c oaeval -n __oaeval_using_command -a compare -l metrics -s m -d 'Metrics to compare' -r
-complete -c oaeval -n __oaeval_using_command -a compare -l output-dir -s d -d 'Output directory' -r
+complete -c oaeval -n '__oaeval_using_command compare' -l metrics -s m -d 'Metrics to compare' -r
+complete -c oaeval -n '__oaeval_using_command compare' -l output-dir -s d -d 'Output directory' -r
 
 # list command options
-complete -c oaeval -n __oaeval_using_command -a list -l limit -s l -d 'Number of results' -r
-complete -c oaeval -n __oaeval_using_command -a list -l output -s o -d 'Filter by format' -r
-complete -c oaeval -n __oaeval_using_command -a list -l output-dir -s d -d 'Output directory' -r
-complete -c oaeval -n __oaeval_using_command -a list -l sort -s s -d 'Sort by' -r
-complete -c oaeval -n __oaeval_using_command -a list -l reverse -s r -d 'Reverse sort order'
-complete -c oaeval -n __oaeval_using_command -a list -l search -d 'Search term' -r
+complete -c oaeval -n '__oaeval_using_command list' -l limit -s l -d 'Number of results' -r
+complete -c oaeval -n '__oaeval_using_command list' -l output -s o -d 'Filter by format' -r
+complete -c oaeval -n '__oaeval_using_command list' -l output-dir -s d -d 'Output directory' -r
+complete -c oaeval -n '__oaeval_using_command list' -l sort -s s -d 'Sort by' -r
+complete -c oaeval -n '__oaeval_using_command list' -l reverse -s r -d 'Reverse sort order'
+complete -c oaeval -n '__oaeval_using_command list' -l search -d 'Search term' -r
 
 # doctor command options
-complete -c oaeval -n __oaeval_using_command -a doctor -l verbose -s v -d 'Enable verbose output'
-complete -c oaeval -n __oaeval_using_command -a doctor -l check-api -d 'Test API connectivity'
+complete -c oaeval -n '__oaeval_using_command doctor' -l verbose -s v -d 'Enable verbose output'
+complete -c oaeval -n '__oaeval_using_command doctor' -l check-api -d 'Test API connectivity'
 
 # delete command options
-complete -c oaeval -n __oaeval_using_command -a delete -l output-dir -s d -d 'Output directory' -r
-complete -c oaeval -n __oaeval_using_command -a delete -l force -s f -d 'Skip confirmation'
+complete -c oaeval -n '__oaeval_using_command delete' -l output-dir -s d -d 'Output directory' -r
+complete -c oaeval -n '__oaeval_using_command delete' -l force -s f -d 'Skip confirmation'
 
 # diagnose command options
-complete -c oaeval -n __oaeval_using_command -a diagnose -l output -s o -d 'Output format' -r
-complete -c oaeval -n __oaeval_using_command -a diagnose -l threshold -s t -d 'Confidence threshold' -r
-complete -c oaeval -n __oaeval_using_command -a diagnose -l max-recs -d 'Max recommendations' -r
-complete -c oaeval -n __oaeval_using_command -a diagnose -l verbose -s v -d 'Enable verbose output'
+complete -c oaeval -n '__oaeval_using_command diagnose' -l output -s o -d 'Output format' -r
+complete -c oaeval -n '__oaeval_using_command diagnose' -l threshold -s t -d 'Confidence threshold' -r
+complete -c oaeval -n '__oaeval_using_command diagnose' -l max-recs -d 'Max recommendations' -r
+complete -c oaeval -n '__oaeval_using_command diagnose' -l verbose -s v -d 'Enable verbose output'
 
 # audit command options
-complete -c oaeval -n __oaeval_using_command -a audit -l checks -s c -d 'Checks to perform' -r
-complete -c oaeval -n __oaeval_using_command -a audit -l staleness-days -d 'Staleness threshold' -r
-complete -c oaeval -n __oaeval_using_command -a audit -l similarity-threshold -d 'Similarity threshold' -r
-complete -c oaeval -n __oaeval_using_command -a audit -l max-documents -d 'Max documents' -r
-complete -c oaeval -n __oaeval_using_command -a audit -l output -s o -d 'Output format' -r
-complete -c oaeval -n __oaeval_using_command -a audit -l verbose -s v -d 'Enable verbose output'
+complete -c oaeval -n '__oaeval_using_command audit' -l checks -s c -d 'Checks to perform' -r
+complete -c oaeval -n '__oaeval_using_command audit' -l staleness-days -d 'Staleness threshold' -r
+complete -c oaeval -n '__oaeval_using_command audit' -l similarity-threshold -d 'Similarity threshold' -r
+complete -c oaeval -n '__oaeval_using_command audit' -l max-documents -d 'Max documents' -r
+complete -c oaeval -n '__oaeval_using_command audit' -l output -s o -d 'Output format' -r
+complete -c oaeval -n '__oaeval_using_command audit' -l verbose -s v -d 'Enable verbose output'
 
 # test command options
-complete -c oaeval -n __oaeval_using_command -a test -l threshold -s t -d 'Threshold gate' -r
-complete -c oaeval -n __oaeval_using_command -a test -l fail-on-error -d 'Fail on error'
-complete -c oaeval -n __oaeval_using_command -a test -l no-fail-on-error -d 'Do not fail on error'
-complete -c oaeval -n __oaeval_using_command -a test -l timeout -d 'Timeout in seconds' -r
-complete -c oaeval -n __oaeval_using_command -a test -l verbose -s v -d 'Enable verbose output'
-complete -c oaeval -n __oaeval_using_command -a test -l json -d 'Output JSON'
+complete -c oaeval -n '__oaeval_using_command test' -l threshold -s t -d 'Threshold gate' -r
+complete -c oaeval -n '__oaeval_using_command test' -l fail-on-error -d 'Fail on error'
+complete -c oaeval -n '__oaeval_using_command test' -l no-fail-on-error -d 'Do not fail on error'
+complete -c oaeval -n '__oaeval_using_command test' -l timeout -d 'Timeout in seconds' -r
+complete -c oaeval -n '__oaeval_using_command test' -l verbose -s v -d 'Enable verbose output'
+complete -c oaeval -n '__oaeval_using_command test' -l json -d 'Output JSON'
 
 # completion command options
-complete -c oaeval -n __oaeval_using_command -a completion -a 'bash zsh fish' -d 'Shell'
+complete -c oaeval -n '__oaeval_using_command completion' -a 'bash zsh fish' -d 'Shell'
 """
 
 

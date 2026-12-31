@@ -1,0 +1,1 @@
+Fix shell completion scripts: add the `history`, `synth` and `benchmark` commands, quote fish option conditions so options complete under their subcommand, and print the scripts without Rich line wrapping. (@jay23606)
