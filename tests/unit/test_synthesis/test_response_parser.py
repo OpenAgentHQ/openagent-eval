@@ -145,3 +145,24 @@ def test_backslashes_are_kept_when_a_string_contains_single_quotes() -> None:
     assert parse_question_answer_response(response) == [
         {"question": "What does config['path'] hold?", "answer": r"C:\temp\data"}
     ]
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        '[{"question":"A?","answer":null},{"question":false,"answer":"B"}]',
+        '{"question":"A?","answer":null}\n{"question":false,"answer":"B"}',
+        '[{"question":"A?","answer":{"question":"nested?","answer":"B"}}]',
+        "[{'question': 'A?', 'answer': None}, {'question': False, 'answer': 'B'}]",
+    ],
+)
+def test_rejected_pairs_are_not_reassembled(response: str) -> None:
+    assert parse_question_answer_response(response) == []
+
+
+@pytest.mark.parametrize("prefix", ["[]", '[{"question":"bad","answer":null}]'])
+def test_array_does_not_hide_a_separate_valid_pair(prefix: str) -> None:
+    response = prefix + '\n{"question":"A?","answer":"B"}'
+    assert parse_question_answer_response(response) == [
+        {"question": "A?", "answer": "B"}
+    ]

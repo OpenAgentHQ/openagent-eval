@@ -1,9 +1,8 @@
 """Shared LLM response parser for synthesis generators.
 
 This module exposes a single public function that turns a raw LLM response into
-a list of plain ``{"question": ..., "answer": ...}`` dictionaries. It performs
-no validation and constructs no domain object; callers decide which entries to
-keep and how to wrap them.
+a list of plain ``{"question": ..., "answer": ...}`` dictionaries. It normalizes
+field types and leaves content validation to the generators.
 """
 
 from __future__ import annotations
@@ -115,11 +114,17 @@ def parse_question_answer_response(raw_response: str) -> list[dict[str, str]]:
         data = _load(array_text)
 
         if isinstance(data, list):
+            saw_pair = False
             for item in data:
                 if isinstance(item, dict):
+                    saw_pair |= "question" in item
                     parsed.extend(_text_pairs(item))
-        if parsed:
-            return parsed
+            if parsed:
+                return parsed
+            if saw_pair:
+                # Never reparse rejected fields as nested or cross-entry pairs.
+                # Separate objects outside the array can still be usable.
+                text = text[:start_idx] + " " + text[end_idx + 1 :]
     except (json.JSONDecodeError, ValueError):
         pass
 
@@ -128,6 +133,7 @@ def parse_question_answer_response(raw_response: str) -> list[dict[str, str]]:
         obj_pattern = re.compile(r"\{[^{}]+\}", re.DOTALL)
         objects = obj_pattern.findall(text)
 
+        saw_pair = False
         for obj_str in objects:
             try:
                 # Clean the object
@@ -136,11 +142,13 @@ def parse_question_answer_response(raw_response: str) -> list[dict[str, str]]:
 
                 item = _load(obj_str)
                 if isinstance(item, dict):
+                    saw_pair |= "question" in item
                     parsed.extend(_text_pairs(item))
             except (json.JSONDecodeError, ValueError):
                 continue
 
-        if parsed:
+        # Loose regexes could join fields from different rejected objects.
+        if parsed or saw_pair:
             return parsed
     except Exception:
         pass

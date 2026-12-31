@@ -202,6 +202,8 @@ oaeval synth --corpus ./docs --adversarial --types unanswerable,misleading
 
 Use `--output` to save the dataset. The file format is `huggingface` by default. Pass `--format json` or `--format jsonl` to change it. An unknown format exits with code 2 before the command calls a model or writes a file.
 
+For standard questions, numeric answers become text (for example, `42` becomes `"42"`). A null, boolean, list or object answer invalidates only that pair. If every pair is invalid, the parser does not combine a question from one entry with an answer from another.
+
 If no test case is generated, for example because every LLM call failed, the command exits with code 1 and writes nothing. An existing output file is left as it is. The warnings logged above the error give the cause. If only some calls fail, the cases that were generated are saved and the command exits with code 0. The SDK returns an empty dataset instead of raising. The `mock` LLM provider doesn't return questions, so with it this command generates nothing.
 
 ## `oaeval list`

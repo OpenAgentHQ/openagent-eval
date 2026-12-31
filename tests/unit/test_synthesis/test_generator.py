@@ -616,3 +616,20 @@ class TestSharedGenerationHelpers:
         assert dataset.metadata["chunk_count"] == 20
         assert dataset.total_count == 5
         assert mock_llm.generate.await_count == 5
+
+
+@pytest.mark.asyncio
+async def test_mixed_answers_keep_numeric_and_valid_neighbors() -> None:
+    response = json.dumps(
+        [
+            {"question": "How many?", "answer": 42},
+            {"question": "Unknown?", "answer": None},
+            {"question": "OK?", "answer": "yes"},
+        ]
+    )
+    generator = SyntheticDataGenerator(_make_mock_llm(response))
+    dataset = await generator.generate_from_text("hello", count=3)
+    assert [(case.question, case.ground_truth) for case in dataset.test_cases] == [
+        ("How many?", "42"),
+        ("OK?", "yes"),
+    ]
