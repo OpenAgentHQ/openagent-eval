@@ -36,6 +36,27 @@ def test_overview_reads_json_generator_reports_without_a_summary() -> None:
     assert found.lower_is_better == ["hallucination"]
 
 
+@pytest.mark.parametrize(
+    "report",
+    [
+        {"summary": {"metrics": {"faithfulness": 0.4}}},
+        {
+            "results": [
+                make_item("q1", {"faithfulness": 0.2}),
+                make_item("q2", {"faithfulness": 0.6}),
+            ]
+        },
+        {"metrics": {"faithfulness": 0.4}},
+    ],
+)
+def test_overview_reads_metrics_from_older_report_formats(
+    report: dict[str, object],
+) -> None:
+    found = results.overview(clean(report))
+
+    assert found.metrics == {"faithfulness": pytest.approx(0.4)}
+
+
 def test_details_ranks_lower_is_better_metrics_the_right_way_up() -> None:
     report = make_report(
         [

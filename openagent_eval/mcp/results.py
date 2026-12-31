@@ -18,6 +18,7 @@ from openagent_eval.mcp.models import (
     ReportOverview,
 )
 from openagent_eval.mcp.saved import sendable_text
+from openagent_eval.reports.comparison import comparison_metric_averages
 from openagent_eval.utils.metric_direction import (
     average_quality,
     lower_is_better_metrics,
@@ -46,7 +47,8 @@ def overview(report: Report) -> ReportOverview:
     llm = _config(report).get("llm") or {}
     # Reports made by the JSON generator keep the time in their metadata.
     exported_at = (report.get("metadata") or {}).get("timestamp")
-    saved = len(_items(report))
+    items = _items(report)
+    saved = len(items)
     total = summary.get("total_items") or saved
     problems = describe_measurement_failures(summary)
     if saved < total:
@@ -60,7 +62,7 @@ def overview(report: Report) -> ReportOverview:
         model=llm.get("model"),
         items=total,
         failed_items=len(report.get("errors") or []),
-        metrics=_numbers(summary.get("metrics_summary")),
+        metrics=_overview_metrics(report, summary, items),
         lower_is_better=sorted(lower_is_better_metrics(summary)),
         skipped_metrics=summary.get("skipped_metrics") or {},
         measurement_problems=[_cut(problem)[0] for problem in problems],
@@ -194,6 +196,23 @@ def _items(report: Report) -> list[Item]:
 
 def _metrics(item: Item) -> dict[str, float]:
     return _numbers(item.get("metrics"))
+
+
+def _overview_metrics(
+    report: Report, summary: dict[str, Any], items: list[Item]
+) -> dict[str, float]:
+    """Full-run averages matching ``oaeval compare`` across older report formats."""
+    averages = comparison_metric_averages(summary, items)
+    if averages:
+        return averages
+    if (
+        not items
+        and "metrics_summary" not in summary
+        and "metrics" not in summary
+        and isinstance(report.get("metrics"), dict)
+    ):
+        return comparison_metric_averages({"metrics": report["metrics"]}, ())
+    return averages
 
 
 def _numbers(values: dict[str, Any] | None) -> dict[str, float]:
