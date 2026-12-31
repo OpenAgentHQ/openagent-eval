@@ -63,3 +63,13 @@ async def test_summary_counts_both_kinds() -> None:
 
     assert "1 exact duplicate(s)" in report.summary
     assert "2 divergent duplicate(s)" in report.summary
+
+
+async def test_one_document_skips_duplicate_detection_without_loading_model() -> None:
+    detector = DuplicateDetector()
+    with patch.object(detector, "_get_embedder") as get_embedder:
+        report = await detector.analyze([CorpusDocument(doc_id="one", content="Hello")])
+
+    get_embedder.assert_not_called()
+    assert report.checks_performed == []
+    assert "at least 2 documents" in report.skipped_checks["duplicate"]

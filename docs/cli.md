@@ -189,7 +189,9 @@ oaeval diagnose reports/<report-id>.json --threshold 0.5
 
 Run `oaeval audit ./docs --checks staleness` to see the report in the terminal. Add `--output json` to get a JSON report. Any other value for `--output` exits with code 2 before the audit starts. Invalid corpus input (including unsupported single files and empty corpora) also exits with code 2 and a diagnostic on stderr; JSON mode leaves stdout empty on error. Redirected terminal reports omit animated progress; on non-Unicode output streams, characters that cannot be encoded are shown as readable escapes.
 
-A check that can't run is skipped, and the report gives the reason. For example, `coverage` needs at least 4 documents. If none of the selected checks can run, there is no score to report: the command exits with code 3, and JSON mode leaves stdout empty. In the SDK, `CorpusAuditor.audit()` raises `CorpusAuditError`.
+A check that can't run is skipped, and the report gives the reason. `duplicate` needs at least 2 documents, and `coverage` needs at least 4 by default. Only checks that run contribute to the health score. For example, with one document and `--checks duplicate,coverage,staleness`, the score comes from staleness alone.
+
+If none of the selected checks can run, there is no score to report: the command exits with code 3, and JSON mode leaves stdout empty. In the SDK, `CorpusAuditor.audit()` raises `CorpusAuditError`.
 
 ## `oaeval synth`
 

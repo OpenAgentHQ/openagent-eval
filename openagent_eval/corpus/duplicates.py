@@ -89,7 +89,14 @@ class DuplicateDetector(BaseCorpusAnalyzer):
         """
         self.validate_inputs(documents)
 
-        issues: list[CorpusIssue] = []
+        if len(documents) < 2:
+            reason = f"It needs at least 2 documents, the corpus has {len(documents)}"
+            return AuditReport(
+                corpus_path="",
+                total_documents=len(documents),
+                skipped_checks={self.name: reason},
+                summary=f"Duplicate detection was skipped. {reason}.",
+            )
 
         try:
             issues = self._find_duplicates(documents)
@@ -140,9 +147,6 @@ class DuplicateDetector(BaseCorpusAnalyzer):
         Raises:
             ImportError: If sentence-transformers is not installed.
         """
-        if len(documents) < 2:
-            return []
-
         embedder = self._get_embedder()
 
         # Generate embeddings for all documents
