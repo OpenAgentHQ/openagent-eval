@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -74,6 +75,8 @@ def test_null_distance_uses_cosine_similarity() -> None:
         adapter = QdrantRetriever("docs", embedder=MockEmbedder(), distance=None)
         docs = asyncio.run(adapter.retrieve("runbook", k=1))
 
+    client.return_value.get_collection.assert_not_called()
+    assert client.return_value.query_points.call_args.kwargs.get("using") is None
     assert docs[0].score == 0.75
 
 
@@ -131,3 +134,97 @@ def test_factory_passes_timeout_setting() -> None:
         )
     assert isinstance(retriever, QdrantRetriever)
     assert client.call_args.kwargs["timeout"] == 30
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+async def test_selects_named_vector_and_its_distance(mixed: bool) -> None:
+    from openagent_eval.config.models import EmbedderConfig, RetrieverConfig
+    from openagent_eval.providers.factory import get_retriever
+
+    client = qdrant_client.QdrantClient(location=":memory:")
+    embedder = MockEmbedder(dimension=4)
+    query = await embedder.embed_query("runbook")
+    other = [x + 1.0 for x in query]
+    config = {"image": VectorParams(size=4, distance=Distance.COSINE)} if mixed else {}
+    config["text"] = VectorParams(size=4, distance=Distance.EUCLID)
+    client.create_collection("docs", vectors_config=config)
+    points = []
+    for i, vector in enumerate([query, other]):
+        vectors = {"text": vector}
+        if mixed:
+            vectors["image"] = query if i else [-x for x in query]
+        points.append(PointStruct(id=i, vector=vectors, payload={"content": str(i)}))
+    client.upsert("docs", points=points)
+
+    with patch.object(qdrant_client, "QdrantClient", return_value=client):
+        adapter = get_retriever(
+            RetrieverConfig(
+                provider="qdrant",
+                settings={"collection_name": "docs", "vector_name": "text"},
+                embedder=EmbedderConfig(provider="mock", settings={"dimension": 4}),
+            )
+        )
+        docs = await adapter.retrieve("runbook", k=2)
+        assert [doc.id for doc in docs] == ["0", "1"]
+        assert [doc.score for doc in docs] == pytest.approx([1.0, 1 / 3])
+        if mixed:
+            image = QdrantRetriever(
+                "docs", embedder=embedder, vector_name="image", distance="cOsInE"
+            )
+            assert (await image.retrieve("runbook", k=1))[0].id == "1"
+    client.close()
+
+
+@pytest.mark.parametrize("field", ["", "  ", 42])
+def test_invalid_vector_name_fails_before_connecting(field: Any) -> None:
+    with patch.object(qdrant_client, "QdrantClient") as client:
+        with pytest.raises(ProviderError, match="vector_name"):
+            QdrantRetriever("docs", embedder=MockEmbedder(), vector_name=field)
+        client.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("vectors", "message"),
+    [
+        (VectorParams(size=4, distance=Distance.COSINE), "text"),
+        ({"image": VectorParams(size=4, distance=Distance.COSINE)}, "text"),
+        ({"text": VectorParams(size=4, distance=Distance.EUCLID)}, "Euclid"),
+    ],
+)
+async def test_invalid_named_configuration_fails_before_query(
+    vectors: object, message: str
+) -> None:
+    with patch.object(qdrant_client, "QdrantClient") as client:
+        sdk = client.return_value
+        sdk.get_collection.return_value.config.params.vectors = vectors
+        adapter = QdrantRetriever(
+            "docs", embedder=MockEmbedder(), vector_name="text", distance="Cosine"
+        )
+        with pytest.raises(ProviderError, match=message):
+            await adapter.retrieve("runbook")
+        sdk.query_points.assert_not_called()
+
+
+async def test_named_vector_retries_metadata_then_caches_success() -> None:
+    with patch.object(qdrant_client, "QdrantClient") as client:
+        sdk = client.return_value
+        info = sdk.get_collection.return_value
+        info.config.params.vectors = {
+            "text": VectorParams(size=4, distance=Distance.MANHATTAN)
+        }
+        sdk.get_collection.side_effect = [TimeoutError("unavailable"), info]
+        sdk.query_points.return_value.points = [
+            qdrant_client.models.ScoredPoint(
+                id=1, version=1, score=3.0, payload={"content": "ok"}
+            )
+        ]
+        adapter = QdrantRetriever(
+            "docs", embedder=MockEmbedder(dimension=4), vector_name="text"
+        )
+        with pytest.raises(ProviderError, match="metadata"):
+            await adapter.retrieve("runbook")
+        sdk.query_points.assert_not_called()
+        results = await asyncio.gather(adapter.retrieve("one"), adapter.retrieve("two"))
+        assert [docs[0].score for docs in results] == [0.25, 0.25]
+        assert sdk.get_collection.call_count == 2
+        assert sdk.query_points.call_args.kwargs["using"] == "text"
