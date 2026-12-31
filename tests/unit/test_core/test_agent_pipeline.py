@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
-import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -227,26 +226,29 @@ class TestAgentPipelineRun:
     async def test_sync_tools_run_off_the_event_loop(self) -> None:
         loop_thread = threading.get_ident()
         tool_threads: list[int] = []
+        # Released only when all four calls overlap concurrently; fails if run sequentially.
+        barrier = threading.Barrier(4, timeout=5.0)
 
         def slow() -> str:
             tool_threads.append(threading.get_ident())
-            time.sleep(0.3)
+            barrier.wait()
             return "done"
 
         items = [{"question": f"q{i}", "ground_truth": "ok"} for i in range(4)]
-        start = time.perf_counter()
-        report = await _run(
-            ScriptedAgent([_call("slow"), AgentStep(answer="ok")]),
-            items,
-            tools={"slow": slow},
-            config={"parallel": True, "max_workers": 4},
-        )
-        elapsed = time.perf_counter() - start
+        try:
+            report = await _run(
+                ScriptedAgent([_call("slow"), AgentStep(answer="ok")]),
+                items,
+                tools={"slow": slow},
+                config={"parallel": True, "max_workers": 4},
+            )
+            assert not barrier.broken
+        finally:
+            barrier.abort()
 
         assert report.summary["metrics_summary"]["exact_match"] == 1.0
+        assert len(tool_threads) == 4
         assert loop_thread not in tool_threads
-        # Four 0.3s tools in parallel take about one sleep, not four.
-        assert elapsed < 0.9
 
     async def test_timeout_covers_sync_tools(self) -> None:
         release = threading.Event()

@@ -21,7 +21,7 @@ from openagent_eval.exceptions.provider import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine
+    from collections.abc import Callable, Coroutine, Mapping
 
 logger = logging.getLogger(__name__)
 
@@ -141,42 +141,46 @@ def is_retryable_error(exc: BaseException) -> bool:
     return isinstance(exc, ProviderConnectionError)
 
 
+def retry_after_seconds(headers: Mapping[str, str]) -> float | None:
+    """Read a provider retry hint without retaining raw response headers."""
+    retry_after_ms = headers.get("retry-after-ms")
+    if retry_after_ms is not None:
+        try:
+            seconds = float(retry_after_ms) / 1000.0
+        except (TypeError, ValueError):
+            seconds = -1.0
+        if math.isfinite(seconds) and seconds > 0:
+            return min(seconds, _MAX_RETRY_AFTER_SECONDS)
+
+    retry_after = headers.get("retry-after")
+    if retry_after is not None:
+        try:
+            seconds = float(retry_after)
+        except (TypeError, ValueError):
+            try:
+                dt = parsedate_to_datetime(str(retry_after))
+            except (TypeError, ValueError, IndexError):
+                return None
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=UTC)
+            seconds = (dt - datetime.now(UTC)).total_seconds()
+        if math.isfinite(seconds) and seconds > 0:
+            return min(seconds, _MAX_RETRY_AFTER_SECONDS)
+    return None
+
+
 def _extract_retry_after(exc: BaseException) -> float | None:
     """Return a valid Retry-After delay in seconds, capped at 60 seconds."""
-    candidates: list[Any] = [exc]
-    original = getattr(exc, "original_error", None)
-    if original is not None:
-        candidates.append(original)
-
-    for candidate in candidates:
-        response = getattr(candidate, "response", None)
-        headers = getattr(response, "headers", None)
-        if headers is None or not hasattr(headers, "get"):
-            continue
-
-        retry_after_ms = headers.get("retry-after-ms")
-        if retry_after_ms is not None:
-            try:
-                seconds = float(retry_after_ms) / 1000.0
-            except (TypeError, ValueError):
-                seconds = -1.0
-            if math.isfinite(seconds) and seconds > 0:
-                return min(seconds, _MAX_RETRY_AFTER_SECONDS)
-
-        retry_after = headers.get("retry-after")
-        if retry_after is not None:
-            try:
-                seconds = float(retry_after)
-            except (TypeError, ValueError):
-                try:
-                    dt = parsedate_to_datetime(str(retry_after))
-                except (TypeError, ValueError, IndexError):
-                    continue
-                if dt.tzinfo is None:
-                    dt = dt.replace(tzinfo=UTC)
-                seconds = (dt - datetime.now(UTC)).total_seconds()
-            if math.isfinite(seconds) and seconds > 0:
-                return min(seconds, _MAX_RETRY_AFTER_SECONDS)
+    if isinstance(exc, ProviderError):
+        delay = exc.details.get("retry_after_seconds")
+        if isinstance(delay, float) and math.isfinite(delay) and delay > 0:
+            return min(delay, _MAX_RETRY_AFTER_SECONDS)
+    for candidate in (exc, getattr(exc, "original_error", None)):
+        headers = getattr(getattr(candidate, "response", None), "headers", None)
+        if headers is not None and hasattr(headers, "get"):
+            delay = retry_after_seconds(headers)
+            if delay is not None:
+                return delay
     return None
 
 

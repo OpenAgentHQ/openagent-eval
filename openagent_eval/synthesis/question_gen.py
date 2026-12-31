@@ -101,8 +101,7 @@ class QuestionGenerator:
             return []
 
         prompt = _QUESTION_GENERATION_PROMPT.format(
-            count=count,
-            context=context.strip().replace("{", "{{").replace("}", "}}"),
+            count=count, context=context.strip()
         )
 
         try:
@@ -117,12 +116,13 @@ class QuestionGenerator:
                 },
             ) from e
 
+        # The model may return more than it was asked for.
         return self._parse_response(
             raw_response,
             context=context,
             source_document=source_document,
             chunk_index=chunk_index,
-        )
+        )[:count]
 
     def _parse_response(
         self,

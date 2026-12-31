@@ -205,6 +205,18 @@ oaeval report latest
 
 ---
 
+## Use It from a Coding Agent
+
+A plugin teaches your coding agent to set up, run and explain evaluations. In Claude Code:
+
+```
+/plugin install openagent-eval --marketplace OpenAgentHQ/openagent-eval
+```
+
+For Codex, Cursor, Gemini CLI and others, see the [coding agent guide](https://openagenthq.github.io/openagent-eval/coding-agents/).
+
+---
+
 ## Contributing & Community
 
 OpenAgent Eval is community-built and welcomes contributors of every experience level. If you've used the tool, you already know something worth sharing — a bug, a rough edge in the docs, or a metric you wish existed.
@@ -300,9 +312,9 @@ New to the project? [CONTRIBUTING.md](CONTRIBUTING.md) walks through setup, the 
 
 ## Supported Providers
 
-**LLM Providers:** OpenAI · Anthropic · Google Gemini · Groq · OpenRouter · Ollama
+**LLM Providers:** OpenAI · Anthropic · [Amazon Bedrock](docs/providers/llm/bedrock.md) · Google Gemini · Groq · OpenRouter · Ollama
 
-**Retriever Providers:** Chroma · Qdrant · Pinecone · Weaviate · FAISS · pgvector · Elasticsearch · LanceDB · BM25 · In-memory · HTTP
+**Retriever Providers:** Chroma · Qdrant · Pinecone · Weaviate · FAISS · pgvector · Elasticsearch · OpenSearch · LanceDB · BM25 · In-memory · HTTP
 
 ---
 

@@ -26,6 +26,7 @@ console = Console()
 
 _LLM_PROVIDER_EXTRAS: dict[str, tuple[tuple[str, ...], str]] = {
     "anthropic": (("anthropic",), "providers"),
+    "bedrock": (("boto3",), "bedrock"),
     "gemini": (("google.genai",), "providers"),
     "groq": (("groq",), "providers"),
     "openai": (("openai", "tiktoken"), "providers"),
@@ -34,6 +35,7 @@ _LLM_PROVIDER_EXTRAS: dict[str, tuple[tuple[str, ...], str]] = {
 _RETRIEVER_EXTRAS: dict[str, tuple[tuple[str, ...], str]] = {
     "bm25": (("rank_bm25",), "bm25"),
     "elasticsearch": (("elasticsearch", "aiohttp"), "elasticsearch"),
+    "opensearch": (("opensearchpy", "aiohttp"), "opensearch"),
     "faiss": (("faiss",), "faiss"),
     "lancedb": (("lancedb",), "lancedb"),
     "pgvector": (("psycopg", "pgvector"), "pgvector"),
@@ -152,7 +154,7 @@ def doctor_command(
     # Configuration file check
     console.print("\n[bold]Configuration:[/bold]")
     config_path = _check_config_files()
-    _check_configured_provider_extras(config_path)
+    configured_llm = _check_configured_provider_extras(config_path)
 
     # Summary
     console.print("\n[bold]Summary:[/bold]")
@@ -161,7 +163,11 @@ def doctor_command(
     else:
         console.print("[red]MISSING[/red] Python 3.11+ required")
 
-    if available_providers:
+    if configured_llm == "bedrock":
+        console.print(
+            "Bedrock uses AWS credentials. Region and access are checked at run time."
+        )
+    elif available_providers:
         console.print(
             f"[green]OK[/green] Available providers: {', '.join(available_providers)}"
         )
@@ -174,7 +180,7 @@ def doctor_command(
         console.print(f"[dim]Platform: {sys.platform}[/dim]")
 
     # Recommendations
-    _print_recommendations(python_ok, available_providers)
+    _print_recommendations(python_ok, available_providers, configured_llm)
 
 
 def _test_api_connectivity(providers: list[str]) -> None:
@@ -227,10 +233,10 @@ def _check_config_files() -> Path | None:
     return config_path
 
 
-def _check_configured_provider_extras(config_path: Path | None) -> None:
-    """Warn when the active config uses providers whose extras are not installed."""
+def _check_configured_provider_extras(config_path: Path | None) -> str | None:
+    """Check the configured extras and return the selected LLM provider."""
     if config_path is None:
-        return
+        return None
 
     try:
         config = load_config(config_path)
@@ -238,8 +244,9 @@ def _check_configured_provider_extras(config_path: Path | None) -> None:
         console.print(
             f"  [yellow]WARNING[/yellow] Could not inspect configured providers: {exc.message}"
         )
-        return
+        return None
 
+    provider_name = config.llm.provider.lower().strip()
     missing = [
         *_missing_extra_rows("LLM", config.llm.provider, _LLM_PROVIDER_EXTRAS),
         *_missing_extra_rows("Retriever", config.retriever.provider, _RETRIEVER_EXTRAS),
@@ -247,7 +254,7 @@ def _check_configured_provider_extras(config_path: Path | None) -> None:
 
     if not missing:
         console.print("  [green]OK[/green] Configured provider extras installed")
-        return
+        return provider_name
 
     table = Table(title="Configured Provider Extras")
     table.add_column("Provider", style="cyan")
@@ -262,6 +269,7 @@ def _check_configured_provider_extras(config_path: Path | None) -> None:
         )
 
     console.print(table)
+    return provider_name
 
 
 def _missing_extra_rows(
@@ -287,19 +295,22 @@ def _module_available(module_name: str) -> bool:
         return False
 
 
-def _print_recommendations(python_ok: bool, providers: list[str]) -> None:
+def _print_recommendations(
+    python_ok: bool, providers: list[str], configured_llm: str | None
+) -> None:
     """Print recommendations based on check results.
 
     Args:
         python_ok: Whether Python version is compatible.
         providers: List of available providers.
+        configured_llm: Name of the configured LLM provider, if available.
     """
     recommendations = []
 
     if not python_ok:
         recommendations.append("Upgrade Python to 3.11 or later")
 
-    if not providers:
+    if not providers and configured_llm != "bedrock":
         recommendations.append("Set at least one API key (e.g., OPENAI_API_KEY)")
         recommendations.append("Run 'oaeval doctor --check-api' to test connectivity")
 

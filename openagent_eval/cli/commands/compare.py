@@ -61,7 +61,7 @@ def compare_command(
         Raises typer.Exit(code=1) if either experiment ID or path is invalid.
 
     Example:
-        $ oaeval compare latest latest^
+        $ oaeval compare latest "latest^"
     """
     ctx = get_context()
 

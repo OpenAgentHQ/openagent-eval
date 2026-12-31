@@ -28,6 +28,19 @@ class TestBM25Retrieve:
         assert len(docs) == 2
         assert all(isinstance(d, Document) for d in docs)
 
+    async def test_k_defaults_to_the_constructor_value(self):
+        docs = [{"content": f"alpha doc {i}"} for i in range(8)]
+        retriever = BM25Retriever(documents=docs, k=2)
+        assert len(await retriever.retrieve("alpha")) == 2
+        assert len(await retriever.retrieve("alpha", k=6)) == 6
+
+    @pytest.mark.parametrize("k", [0, -1])
+    async def test_invalid_k_is_rejected(self, k: int):
+        with pytest.raises(ValueError, match="k must be positive"):
+            await BM25Retriever(documents=DOCS, k=2).retrieve("alpha", k=k)
+        with pytest.raises(ValueError, match="k must be positive"):
+            await BM25Retriever(documents=DOCS, k=k).retrieve("alpha")
+
     async def test_scores_normalized(self, retriever: BM25Retriever):
         docs = await retriever.retrieve("vector database", k=3)
         for d in docs:

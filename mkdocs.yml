@@ -164,6 +164,7 @@ nav:
           - API Key Setup: providers/llm/api-key-setup.md
           - OpenAI: providers/llm/openai.md
           - Anthropic: providers/llm/anthropic.md
+          - Amazon Bedrock: providers/llm/bedrock.md
           - Gemini: providers/llm/gemini.md
           - Groq: providers/llm/groq.md
           - OpenRouter: providers/llm/openrouter.md
@@ -179,6 +180,7 @@ nav:
           - FAISS: providers/retrievers/faiss.md
           - PGVector: providers/retrievers/pgvector.md
           - Elasticsearch: providers/retrievers/elasticsearch.md
+          - OpenSearch: providers/retrievers/opensearch.md
           - LanceDB: providers/retrievers/lancedb.md
           - BM25: providers/retrievers/bm25.md
           - Memory: providers/retrievers/memory.md
@@ -194,12 +196,14 @@ nav:
       - Configuration Reference: config-reference.md
       - Report Output Formats: reports-output-formats.md
       - Environment Variables: environment-variables.md
+      - Coding Agent Plugin: coding-agents.md
       - MCP Server: mcp.md
       - Plugin Development: plugin-development.md
       - Community Benchmarks: benchmarks.md
   - Examples:
       - examples/index.md
       - Colab Quickstart: examples/colab.md
+      - Local RAG lab: examples/rag-lab.md
       - RAG Evaluation: examples/rag.md
       - Corpus Health Auditor: examples/corpus.md
       - LanceDB Retriever: examples/lancedb.md

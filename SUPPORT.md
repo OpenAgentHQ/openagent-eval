@@ -72,7 +72,7 @@ A: See the Quick Start section in [README.md](README.md#quick-start).
 A: See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 **Q: Which LLM providers are supported?**
-A: OpenAI, Google Gemini, Anthropic, Groq, OpenRouter, and Ollama (local).
+A: OpenAI, Google Gemini, Anthropic, [Amazon Bedrock](docs/providers/llm/bedrock.md), Groq, OpenRouter, Ollama and Mock.
 
 **Q: Can I use it with LangChain or LlamaIndex?**
 A: Yes. OpenAgent Eval is framework-agnostic and works with any RAG implementation.

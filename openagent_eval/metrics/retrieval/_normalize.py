@@ -13,3 +13,8 @@ def normalize_context(text: str) -> str:
     matches.
     """
     return " ".join(text.lower().split())
+
+
+def normalize_ground_truth(contexts: list[str]) -> list[str]:
+    """Ignore blank references. Retrieved blanks still occupy a rank."""
+    return [text for context in contexts if (text := normalize_context(context))]

@@ -210,6 +210,29 @@ class Ollama(LLMProvider):
             original_error=exc,
         ) from exc
 
+    def _parse_generate_response(
+        self, response: Any, *, model: str
+    ) -> OllamaGenerateResponse:
+        """Parse a generate response and require that generation completed."""
+        try:
+            data = response.json()
+            ollama_response = OllamaGenerateResponse(**data)
+        except Exception as e:
+            raise ProviderExecutionError(
+                message=f"Failed to parse Ollama response: {str(e)}",
+                provider_name=self.name,
+                original_error=e,
+            ) from e
+
+        if not ollama_response.done:
+            raise ProviderExecutionError(
+                message="Ollama generation did not complete",
+                provider_name=self.name,
+                details={"model": model},
+            )
+
+        return ollama_response
+
     @retry_with_backoff()
     async def generate(self, prompt: str, **kwargs: Any) -> str:
         """Generate a response from the Ollama model.
@@ -238,24 +261,7 @@ class Ollama(LLMProvider):
         except Exception as e:
             self._raise_mapped_http_error(e)
 
-        # Parse response
-        try:
-            data = response.json()
-            ollama_response = OllamaGenerateResponse(**data)
-        except Exception as e:
-            raise ProviderExecutionError(
-                message=f"Failed to parse Ollama response: {str(e)}",
-                provider_name=self.name,
-                original_error=e,
-            ) from e
-
-        if not ollama_response.done:
-            raise ProviderExecutionError(
-                message="Ollama generation did not complete",
-                provider_name=self.name,
-                details={"model": model},
-            )
-
+        ollama_response = self._parse_generate_response(response, model=model)
         return ollama_response.response
 
     async def generate_stream(self, prompt: str, **kwargs: Any) -> AsyncIterator[str]:
@@ -425,8 +431,7 @@ class Ollama(LLMProvider):
                     original_error=e,
                 ) from e
 
-            data = response.json()
-            ollama_response = OllamaGenerateResponse(**data)
+            ollama_response = self._parse_generate_response(response, model=model)
 
         # Extract token usage from Ollama response metadata
         prompt_tokens = ollama_response.prompt_eval_count
@@ -507,8 +512,7 @@ class Ollama(LLMProvider):
                 original_error=e,
             ) from e
 
-        data = response.json()
-        ollama_response = OllamaGenerateResponse(**data)
+        ollama_response = self._parse_generate_response(response, model=model)
 
         # Extract token usage from Ollama response metadata
         prompt_tokens = ollama_response.prompt_eval_count

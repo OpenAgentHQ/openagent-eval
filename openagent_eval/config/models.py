@@ -38,7 +38,7 @@ class LLMConfig(BaseModel):
     api_key: SecretStr | None = Field(
         None, description="API key (can use environment variable)"
     )
-    temperature: float = Field(
+    temperature: float | None = Field(
         0.0, ge=0.0, le=2.0, description="Temperature for generation"
     )
     max_tokens: int | None = Field(None, ge=1, description="Maximum tokens to generate")
@@ -47,6 +47,19 @@ class LLMConfig(BaseModel):
         gt=0.0,
         description="Maximum LLM requests per second (None disables rate limiting)",
     )
+
+    @model_validator(mode="after")
+    def _resolve_temperature(self) -> LLMConfig:
+        """Keep the model default across report serialization and variant runs."""
+        if self.provider.lower().strip() == "bedrock":
+            # Some Converse models reject even an explicit temperature of zero.
+            if "temperature" not in self.model_fields_set:
+                self.temperature = None
+            elif self.temperature is not None and self.temperature > 1:
+                raise ValueError("Bedrock temperature must be between 0 and 1")
+        elif self.temperature is None:
+            raise ValueError("temperature must be a number")
+        return self
 
     @field_validator("api_key")
     @classmethod

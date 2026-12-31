@@ -26,6 +26,7 @@ from openagent_eval.core.cache import ResponseCache, build_response_cache
 from openagent_eval.core.executor import TokenBucketRateLimiter
 from openagent_eval.exceptions import CacheError, MetricExecutionError
 from openagent_eval.metrics.nli.judge import nli_item_cache
+from openagent_eval.metrics.retrieval import NDCG, PrecisionAtK, RecallAtK
 from openagent_eval.providers.models import TokenUsage
 from openagent_eval.providers.pricing import get_model_pricing
 from openagent_eval.utils.metric_direction import worst_score
@@ -310,6 +311,11 @@ class Pipeline:
                     token_usage,
                     cached=cached,
                     metrics=self._scorable_metrics(retrieval_error),
+                    retrieval_k=(
+                        self._k
+                        if self._retriever is not None and retrieval_error is None
+                        else None
+                    ),
                 ),
             )
             if retrieval_error is not None:
@@ -701,6 +707,7 @@ class Pipeline:
         provider: str | None = None,
         model: str | None = None,
         metrics: list[tuple[str, Any]] | None = None,
+        retrieval_k: int | None = None,
         stopped: threading.Event | None = None,
     ) -> tuple[dict[str, float], dict[str, str], dict[str, str], dict[str, str]]:
         """Run every configured metric (or only ``metrics``) and collect scores.
@@ -743,6 +750,14 @@ class Pipeline:
                         metric_name=name,
                     )
                 try:
+                    # Custom subclasses may supply their own cutoff.
+                    cutoff = {}
+                    if retrieval_k is not None and type(metric) in (
+                        PrecisionAtK,
+                        RecallAtK,
+                        NDCG,
+                    ):
+                        cutoff["k"] = retrieval_k
                     result = metric.evaluate(
                         question=item.get("question", ""),
                         answer=answer,
@@ -758,6 +773,7 @@ class Pipeline:
                         metadata=item.get("metadata", {}),
                         cached=cached,
                         **traces,
+                        **cutoff,
                     )
                     if result.metadata.get("skipped") is True:
                         skipped[name] = result.reason or "not scored"
