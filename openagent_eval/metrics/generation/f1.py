@@ -35,9 +35,9 @@ class F1Score(BaseMetric):
             MetricResult with F1 score.
         """
         answer = kwargs.get("answer", "")
-        ground_truth = kwargs.get("ground_truth", "")
+        ground_truth = kwargs.get("ground_truth")
 
-        if not answer and not ground_truth:
+        if not answer and ground_truth == "":
             return MetricResult(
                 score=1.0,
                 reason="Both empty - trivial match",

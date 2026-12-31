@@ -7,6 +7,7 @@ import math
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from stat import S_ISDIR, S_ISREG
 from typing import TYPE_CHECKING, Any, cast
 
 from openagent_eval.core.engine import EvaluationReport
@@ -108,11 +109,21 @@ class ReportManager:
             raise FileNotFoundError(f"Report not found: {report_id}")
         return cast("dict[str, Any]", json.loads(path.read_text(encoding="utf-8")))
 
-    def list_reports(self, output_dir: Path) -> list[dict[str, str]]:
+    def list_reports(
+        self,
+        output_dir: Path,
+        *,
+        require_dated: bool = False,
+        unorderable: list[Path] | None = None,
+    ) -> list[dict[str, str]]:
         """List all reports in the output directory.
 
         Args:
             output_dir: Directory where reports are stored.
+            require_dated: Only include saved reports with a nonempty report
+                ID and valid creation timestamp.
+            unorderable: If supplied, collect unreadable JSON paths and, when
+                require_dated is true, saved reports with invalid timestamps.
 
         Returns:
             A list of dicts with ``report_id`` and ``created_at`` keys,
@@ -121,8 +132,18 @@ class ReportManager:
         output_dir = self._ensure_dir(output_dir)
         reports: list[dict[str, str]] = []
 
-        for path, data in self._stored_reports(output_dir):
+        for path, data in self._stored_reports(output_dir, unorderable=unorderable):
             created_at = data.get("created_at")
+            if require_dated:
+                payload_id = data.get("report_id")
+                if not isinstance(payload_id, str) or not payload_id.strip():
+                    # The manager's saved report format includes its ID.
+                    # Other JSON objects are not candidates for positional deletion.
+                    continue
+                if parse_report_created_at(created_at) is None:
+                    if unorderable is not None:
+                        unorderable.append(path)
+                    continue
             reports.append(
                 {
                     # load_report opens reports by file name, so list that.
@@ -131,7 +152,7 @@ class ReportManager:
                 }
             )
 
-        reports.sort(key=lambda r: _created_sort_key(r["created_at"]), reverse=True)
+        reports.sort(key=lambda r: created_sort_key(r["created_at"]), reverse=True)
         return reports
 
     def metric_history(self, metric: str, output_dir: Path) -> list[MetricHistoryPoint]:
@@ -166,14 +187,30 @@ class ReportManager:
         return sorted(points, key=lambda point: (point.created_at, point.report_id))
 
     @staticmethod
-    def _stored_reports(output_dir: Path) -> Iterator[tuple[Path, dict[str, Any]]]:
+    def _stored_reports(
+        output_dir: Path, *, unorderable: list[Path] | None = None
+    ) -> Iterator[tuple[Path, dict[str, Any]]]:
         for path in output_dir.glob("*.json"):
             try:
+                if unorderable is not None:
+                    mode = path.lstat().st_mode
+                    if S_ISDIR(mode):
+                        continue
+                    if not S_ISREG(mode):
+                        unorderable.append(path)
+                        continue
                 with path.open(encoding="utf-8") as stream:
                     data = json.load(stream)
             except (ValueError, OSError):
                 # A run can be incomplete, unreadable or removed while listing
                 # reports. On Windows, opening a directory is a PermissionError.
+                if unorderable is not None:
+                    try:
+                        is_directory = path.is_dir()
+                    except OSError:
+                        is_directory = False
+                    if not is_directory:
+                        unorderable.append(path)
                 continue
             if isinstance(data, dict):
                 yield path, data
@@ -196,7 +233,7 @@ class ReportManager:
         # current newest report in memory, not the whole history.
         newest = max(
             self._stored_reports(output_dir),
-            key=lambda entry: _created_sort_key(entry[1].get("created_at")),
+            key=lambda entry: created_sort_key(entry[1].get("created_at")),
             default=None,
         )
         if newest is None:
@@ -273,8 +310,8 @@ class ReportManager:
         )
 
 
-def _created_sort_key(created_at: object) -> datetime:
-    """A report's creation time in UTC for ordering, oldest if unreadable.
+def parse_report_created_at(created_at: object) -> datetime | None:
+    """Read a report's creation time in UTC, or return None if invalid.
 
     Timestamps without a time zone are read as UTC, as in ``metric_history``,
     so reports saved with different offsets sort by the moment they were made.
@@ -288,4 +325,9 @@ def _created_sort_key(created_at: object) -> datetime:
             return parsed.astimezone(UTC)
         except (ValueError, OverflowError):
             pass
-    return datetime.min.replace(tzinfo=UTC)
+    return None
+
+
+def created_sort_key(created_at: object) -> datetime:
+    """Order reports by creation time, treating invalid timestamps as oldest."""
+    return parse_report_created_at(created_at) or datetime.min.replace(tzinfo=UTC)

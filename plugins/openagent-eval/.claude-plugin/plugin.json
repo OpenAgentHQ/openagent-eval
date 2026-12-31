@@ -1,0 +1,14 @@
+{
+  "name": "openagent-eval",
+  "displayName": "OpenAgent Eval",
+  "version": "0.1.0",
+  "description": "Test RAG systems and AI agents with OpenAgent Eval: write a dataset and config, run the evaluation, explain the scores, find what failed, and gate CI on quality.",
+  "author": {
+    "name": "OpenAgentHQ",
+    "url": "https://github.com/OpenAgentHQ"
+  },
+  "homepage": "https://openagenthq.github.io/openagent-eval/",
+  "repository": "https://github.com/OpenAgentHQ/openagent-eval",
+  "license": "Apache-2.0",
+  "keywords": ["rag", "evaluation", "llm", "agents", "testing"]
+}

@@ -8,6 +8,7 @@ directory of the repository.
 | Tutorial | What it covers | Run it |
 |----------|----------------|--------|
 | [Colab Quickstart](colab.md) | Zero-setup, end-to-end evaluation that runs in the browser — no API keys required | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/OpenAgentHQ/openagent-eval/blob/main/examples/openagent_eval_colab_tutorial.ipynb) |
+| [Local RAG lab](rag-lab.md) | Compare a real CPU model through the SDK and CLI with no API keys | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/OpenAgentHQ/openagent-eval/blob/main/examples/rag_lab_beginner.ipynb) |
 | [RAG Evaluation](rag.md) | A complete RAG pipeline scored with all 18 retrieval, generation, performance and cost metrics | Local Jupyter |
 | [Corpus Health Auditor](corpus.md) | Corpus health checks (staleness, duplicates, coverage, contradiction), failure diagnosis and synthetic test-case generation | Local Jupyter |
 | [LanceDB Retriever](lancedb.md) | Build a LanceDB table, search it and score the retrieval — no API keys required | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/OpenAgentHQ/openagent-eval/blob/main/examples/lancedb_retriever_tutorial.ipynb) |

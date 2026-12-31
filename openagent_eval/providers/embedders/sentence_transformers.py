@@ -8,9 +8,11 @@ which is a good default for local RAG evaluation without API calls.
 from __future__ import annotations
 
 import asyncio
+import threading
 from typing import Any
 
 from openagent_eval.providers.embedders.base import Embedder
+from openagent_eval.utils.mps import encode_guard
 
 
 class SentenceTransformerEmbedder(Embedder):
@@ -25,6 +27,9 @@ class SentenceTransformerEmbedder(Embedder):
 
     name: str = "sentence_transformers"
     description: str = "sentence-transformers dense embedding model"
+    #: Settings accepted from ``settings:``. The model is set with ``model``.
+    #: Declared so unknown keys (which ``**_`` would swallow) are reported.
+    SETTINGS_KEYS: frozenset[str] = frozenset({"device"})
 
     def __init__(
         self,
@@ -60,10 +65,23 @@ class SentenceTransformerEmbedder(Embedder):
     async def embed(self, texts: list[str]) -> list[list[float]]:
         """Embed a batch of texts (runs the sync model in a worker thread)."""
         self.validate_inputs(text=texts[0] if texts else "")
-        vectors = await asyncio.to_thread(
-            self._model.encode,
-            texts,
-            convert_to_numpy=True,
-            normalize_embeddings=True,
-        )
+        cancelled = threading.Event()
+        try:
+            return await asyncio.to_thread(self._encode, texts, cancelled)
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    def _encode(
+        self, texts: list[str], cancelled: threading.Event
+    ) -> list[list[float]]:
+        with encode_guard(self._model):
+            # Cancellation may have reached the caller while this worker waited.
+            if cancelled.is_set():
+                return []
+            vectors = self._model.encode(
+                texts,
+                convert_to_numpy=True,
+                normalize_embeddings=True,
+            )
         return [vec.tolist() for vec in vectors]

@@ -1,0 +1,1 @@
+`Ollama.generate_with_usage()` and `generate_with_usage_sync()` now reject incomplete (`done=false`) responses and wrap JSON or schema parse errors in `ProviderExecutionError`, matching `generate()`. (#609) (@srimon12)

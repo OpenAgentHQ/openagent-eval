@@ -8,6 +8,7 @@ locally with the configured
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
 
 from openagent_eval.exceptions.provider import (
@@ -51,6 +52,7 @@ class QdrantRetriever(Retriever):
             "api_key",
             "prefer_grpc",
             "distance",
+            "timeout",
             "content_field",
         }
     )
@@ -63,6 +65,7 @@ class QdrantRetriever(Retriever):
         api_key: str | None = None,
         prefer_grpc: bool = False,
         distance: str | None = "Cosine",
+        timeout: int = 5,
         content_field: str = "content",
         **_: Any,
     ) -> None:
@@ -76,16 +79,23 @@ class QdrantRetriever(Retriever):
             prefer_grpc: Use gRPC transport.
             distance: Metric of the existing collection, case-insensitive.
                 Defaults to Cosine when omitted or None.
+            timeout: Qdrant client request timeout in seconds. Defaults to 5.
             content_field: Top-level payload key containing the document text.
 
         Raises:
-            ProviderError: If the distance metric or content field is invalid.
+            ProviderError: If the distance metric, timeout or content field is invalid.
         """
         if embedder is None:
             raise ProviderConnectionError(
                 message="QdrantRetriever requires an embedder (set retriever.embedder)",
                 provider_name=self.name,
             )
+        if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout <= 0:
+            raise ProviderError(
+                message="Qdrant timeout must be a positive integer number of seconds",
+                provider_name=self.name,
+            )
+
         api_key = clean_api_key(api_key, self.name)
         if not isinstance(content_field, str) or not content_field.strip():
             raise ProviderError(
@@ -116,7 +126,10 @@ class QdrantRetriever(Retriever):
 
         try:
             self._client = QdrantClient(
-                url=url, api_key=api_key, prefer_grpc=prefer_grpc
+                url=url,
+                api_key=api_key,
+                prefer_grpc=prefer_grpc,
+                timeout=timeout,
             )
         except Exception as exc:
             raise ProviderConnectionError(
@@ -138,12 +151,14 @@ class QdrantRetriever(Retriever):
             vector = await self._embedder.embed_query(query)
             # ``search`` was removed from qdrant-client; ``query_points``
             # replaces it and returns the hits under ``.points``.
-            hits = self._client.query_points(
+            response = await asyncio.to_thread(
+                self._client.query_points,
                 collection_name=self._collection,
                 query=vector,
                 limit=k,
                 with_payload=True,
-            ).points
+            )
+            hits = response.points
         except Exception as exc:
             raise ProviderExecutionError(
                 message=f"Qdrant search failed: {exc}",

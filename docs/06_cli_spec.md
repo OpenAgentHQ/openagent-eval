@@ -77,6 +77,7 @@ Let's set up your evaluation configuration.
   3. Google Gemini
   4. Groq (fast inference)
   5. OpenRouter (multi-provider)
+  6. Amazon Bedrock (AWS credentials)
   Select provider [1]:
 
 3. Model (openai)
@@ -399,14 +400,14 @@ Delete evaluation reports.
 **Usage:**
 
 ```bash
-oaeval delete <REPORT_ID|all> [OPTIONS]
+oaeval delete <REPORT_ID|latest|latest^|all> [OPTIONS]
 ```
 
 **Arguments:**
 
 | Argument | Description | Required |
 |----------|-------------|----------|
-| `REPORT_ID` | Report ID to delete, or 'all' to delete all reports | Yes |
+| `REPORT_ID` | Report ID, `latest`, `latest^`, or `all` | Yes |
 
 **Options:**
 
@@ -419,8 +420,16 @@ oaeval delete <REPORT_ID|all> [OPTIONS]
 
 ```bash
 oaeval delete exp_2024_01_15_001
+oaeval delete latest
+oaeval delete "latest^"
 oaeval delete all --force
 ```
+
+In Windows `cmd.exe`, always type `"latest^"` with the double quotes. Without them, `cmd.exe` removes the `^` and the command deletes the newest report instead.
+
+Positional deletion selects only regular saved reports with a valid creation
+timestamp. It refuses unreadable or undated reports and ambiguous creation times,
+even with `--force`. Use an explicit report ID after inspecting the files. An explicit ID can remove an unreadable regular report file after the usual confirmation; its creation time is displayed as `unknown`.
 
 **Example output:**
 
@@ -563,7 +572,7 @@ report:
 | `retriever.settings` | object | No | {} | Provider-specific settings |
 | `llm.provider` | string | Yes | - | LLM provider name |
 | `llm.model` | string | Yes | - | Model identifier |
-| `llm.temperature` | float | No | 0.0 | Sampling temperature |
+| `llm.temperature` | float \| null | No | `null` for Bedrock, otherwise `0.0` | Bedrock uses the model default unless set. Supported models accept `0.0` to `1.0`. |
 | `metrics.retrieval` | list | No | all | Retrieval metrics |
 | `metrics.generation` | list | No | all | Generation metrics |
 | `metrics.performance` | list | No | all | Performance metrics |

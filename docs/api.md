@@ -119,8 +119,9 @@ class MyLLM(LLMProvider):
         ...
 ```
 
-Built-in implementations live under `openagent_eval.providers.llm` (openai, gemini, anthropic, groq,
-openrouter, ollama, mock).
+The built-in implementations under `openagent_eval.providers.llm` are
+`openai`, `gemini`, `anthropic`, [`bedrock`](providers/llm/bedrock.md#python),
+`groq`, `openrouter`, `ollama` and `mock`.
 
 ### `Retriever` (base)
 
@@ -137,7 +138,7 @@ class MyRetriever(Retriever):
 ```
 
 Built-in implementations live under `openagent_eval.providers.retrievers` (chroma, memory, bm25, faiss,
-qdrant, pinecone, weaviate, elasticsearch, pgvector, lancedb, http, mock).
+qdrant, pinecone, weaviate, elasticsearch, opensearch, pgvector, lancedb, http, mock).
 
 ### `Embedder` (base)
 

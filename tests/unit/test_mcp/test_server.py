@@ -120,6 +120,18 @@ async def test_check_config_reports_a_missing_dataset(project: Path) -> None:
     assert "can't be loaded" in check["problems"][0]
 
 
+async def test_check_config_names_the_invalid_dataset_item(project: Path) -> None:
+    items = [{"question": "q", "ground_truth": 5}, {"question": "r"}]
+    (project / "data.json").write_text(json.dumps(items), encoding="utf-8")
+    async with Client(create_server(make_settings(project))) as client:
+        check = await call(client, "check_config")
+
+    problem = check["problems"][0]
+    assert problem.startswith("Dataset can't be loaded: Failed to parse 1 item(s): ")
+    assert "Item 0" in problem
+    assert "ground_truth Input should be a valid string" in problem
+
+
 async def test_agent_run_is_refused_by_default(project: Path) -> None:
     write_agent(project, "right")
     async with Client(create_server(make_settings(project))) as client:

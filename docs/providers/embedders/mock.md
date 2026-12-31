@@ -15,11 +15,16 @@ None — zero dependencies.
 
 ## Step 1 — Configure
 
+The embedder is configured under a retriever (see Step 2). The only option is
+`dimension`, under `settings`:
+
 ```yaml title="config.yaml"
-embedder:
-  provider: mock
-  settings:
-    dimension: 32   # default
+retriever:
+  provider: memory
+  embedder:
+    provider: mock
+    settings:
+      dimension: 32   # default
 ```
 
 ## Step 2 — Reference from a retriever

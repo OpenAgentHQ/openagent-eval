@@ -29,6 +29,24 @@ async def test_exact_match_ranks_first():
     assert result[0].score == pytest.approx(1.0)
 
 
+async def test_k_defaults_to_the_constructor_value():
+    docs = [{"content": f"alpha doc {i}"} for i in range(8)]
+    retriever = FAISSRetriever(documents=docs, embedder=MockEmbedder(), k=2)
+    assert len(await retriever.retrieve("alpha")) == 2
+    assert len(await retriever.retrieve("alpha", k=6)) == 6
+
+
+@pytest.mark.parametrize("k", [0, -1])
+async def test_invalid_k_is_rejected(k):
+    docs = [{"content": "alpha"}, {"content": "beta"}]
+    retriever = FAISSRetriever(documents=docs, embedder=MockEmbedder(), k=2)
+    with pytest.raises(ValueError, match="k must be positive"):
+        await retriever.retrieve("alpha", k=k)
+    retriever = FAISSRetriever(documents=docs, embedder=MockEmbedder(), k=k)
+    with pytest.raises(ValueError, match="k must be positive"):
+        await retriever.retrieve("alpha")
+
+
 async def test_integer_ids_become_strings():
     docs = [{"content": "alpha", "id": 0}, {"content": "beta", "id": 7}]
     retriever = FAISSRetriever(documents=docs, embedder=MockEmbedder())

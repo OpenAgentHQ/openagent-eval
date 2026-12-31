@@ -23,16 +23,22 @@ pip install sentence-transformers
 
 ## Step 2 — Configure
 
+The embedder is configured under a retriever, not at the top level of the
+config. Set the model with `model`, and any other options under `settings`:
+
 ```yaml title="config.yaml"
-embedder:
-  provider: sentence_transformers
-  settings:
-    model_name: all-MiniLM-L6-v2
-    # device: cpu   # optional; auto-detected
+retriever:
+  provider: memory
+  embedder:
+    provider: sentence_transformers
+    model: all-MiniLM-L6-v2
+    settings:
+      # device: cpu   # optional; auto-detected
 ```
 
 This embedder is used inside retrievers that embed client-side (PGVector,
-Memory, Elasticsearch kNN, Qdrant with local embeddings, etc.).
+Memory, Elasticsearch kNN, Qdrant with local embeddings, etc.). Unknown keys
+under `settings` are ignored with a warning in the log.
 
 ## Step 3 — Reference from a retriever
 
@@ -41,8 +47,7 @@ retriever:
   provider: memory
   embedder:
     provider: sentence_transformers
-    settings:
-      model_name: all-MiniLM-L6-v2
+    model: all-MiniLM-L6-v2
   settings:
     documents_path: documents.json
 ```
@@ -66,7 +71,7 @@ config = Config(
         provider="memory",
         embedder=EmbedderConfig(
             provider="sentence_transformers",
-            settings={"model_name": "all-MiniLM-L6-v2"},
+            model="all-MiniLM-L6-v2",
         ),
         settings={"documents_path": "documents.json"},
     ),
@@ -82,7 +87,7 @@ print(report.summary["metrics_summary"])
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `model_name` | `str` | `all-MiniLM-L6-v2` | Hugging Face model identifier. |
+| `model` | `str` | `all-MiniLM-L6-v2` | Hugging Face model identifier. Set it on the embedder, not under `settings`. |
 | `device` | `str \| null` | `null` | Torch device (`cpu`, `cuda`, etc.). Auto-detected if omitted. |
 
 ## Popular models

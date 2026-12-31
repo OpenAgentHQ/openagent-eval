@@ -23,7 +23,7 @@ Every built-in metric inherits from `BaseMetric`, returns a `MetricResult` with 
 
 ## Retrieval Metrics (7)
 
-All retrieval metrics compare ordered `retrieved_contexts` against `ground_truth_contexts` after normalization. Higher scores are better for all 7 metrics.
+All retrieval metrics compare ordered `retrieved_contexts` against `ground_truth_contexts` after normalization. Higher scores are better for all 7 metrics. Empty or whitespace-only references are ignored. A blank retrieved passage still occupies its rank and cannot count as a hit.
 
 | Metric | Class | Direction | What it measures | Inputs & notes |
 | --- | --- | --- | --- | --- |
@@ -34,6 +34,10 @@ All retrieval metrics compare ordered `retrieved_contexts` against `ground_truth
 | `hit_rate` | `HitRate` | Higher is better | Binary score: `1.0` if any retrieved context matches ground truth, else `0.0`. | `retrieved_contexts`, `ground_truth_contexts` |
 | `mrr` | `MRR` | Higher is better | Reciprocal rank (`1 / rank`) of the first relevant context (`1.0` at rank 1, `0.5` at rank 2). | `retrieved_contexts` (ordered), `ground_truth_contexts` |
 | `ndcg` | `NDCG` | Higher is better | Normalized Discounted Cumulative Gain for retrieval ranking quality against the ideal ranking. | `retrieved_contexts` (ordered), `ground_truth_contexts`, optional `k` |
+
+After a successful retrieval, the built-in `precision_at_k`, `recall_at_k` and `ndcg` metrics use the requested cutoff (`retriever.settings.k`, default 5). They keep that cutoff if fewer passages come back and ignore any passages beyond the first `k`.
+
+For example, if the retriever returns just one passage and it is relevant, precision@5 is 0.2 while context precision is 1.0. If you use `oaeval test`, review your thresholds or adjust `retriever.settings.k` to match the depth you intend to evaluate. Direct metric calls without `k` still use the number of returned passages.
 
 ---
 
@@ -48,7 +52,7 @@ Generation metrics evaluate answer grounding, relevancy, overlap, semantic simil
 | `hallucination` | `HallucinationDetection` | **Lower is better** | Detects information in the answer unsupported by or contradicting contexts (`0.0` = none, `1.0` = fully hallucinated). | Priority: DeepEval (if installed) &rarr; NLI claim checking &rarr; approximate word-coverage / negation fallback. Pair with `faithfulness` or verify backend availability before gating tightly. |
 | `semantic_similarity` | `SemanticSimilarity` | Higher is better | Cosine similarity between answer and ground-truth embeddings (`1.0` = semantically identical). | Uses `sentence-transformers` (`openagent-eval[evaluation]`). Compares `answer` and `ground_truth`. |
 | `exact_match` | `ExactMatch` | Higher is better | Binary score: `1.0` if answer matches non-empty ground truth after case-insensitive, whitespace-normalized comparison; `0.0` otherwise. | Empty `ground_truth` always scores `0.0`. |
-| `f1_score` | `F1Score` | Higher is better | Word-level F1 (`2 * precision * recall / (precision + recall)`) between answer and ground truth. | Deterministic, zero extra dependencies. |
+| `f1_score` | `F1Score` | Higher is better | Word-level F1 (`2 * precision * recall / (precision + recall)`) between answer and ground truth. | Deterministic, zero extra dependencies. Scores 0 without a ground truth. Dataset files treat a blank `ground_truth` as missing. |
 | `bleu` | `BLEU` | Higher is better | N-gram overlap score between answer and ground truth. | Uses Hugging Face `evaluate` when available; falls back to simple n-gram scoring. |
 | `rouge` | `ROUGE` | Higher is better | Overlap score between answer and ground truth. | Uses Hugging Face `evaluate` (`rouge-score` in `[evaluation]`) when available; falls back to simple recall. |
 | `bertscore` | `BERTScore` | Higher is better | Semantic F1 similarity with ground truth using BERT embeddings. | Uses `bert-score` when installed; falls back to `sentence-transformers` cosine similarity. `bert-score` is not included in `[evaluation]` because it downloads a 1.4 GB model on first use. |
