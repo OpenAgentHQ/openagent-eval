@@ -82,8 +82,8 @@ class RetrieverConfig(BaseModel):
     embedder: EmbedderConfig | None = Field(
         None,
         description="Embedder config for retrievers that need local embeddings "
-        "(e.g. memory, faiss, qdrant, pinecone, pgvector). Ignored by "
-        "server-side embedding backends (chroma, weaviate).",
+        "(e.g. memory, faiss, qdrant, pinecone, pgvector). Optional for "
+        "Weaviate (omit for server-side embedding). Ignored by Chroma.",
     )
 
 

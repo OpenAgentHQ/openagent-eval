@@ -111,8 +111,8 @@ retriever:
 | `sentence_transformers` | `pip install openagent-eval[evaluation]` or `sentence-transformers` | Local dense vectors; default `all-MiniLM-L6-v2` |
 | `mock` | built-in | Deterministic hash vectors for offline tests/CI |
 
-Server-side embedding backends (Chroma, Weaviate) ignore `embedder` and embed
-internally.
+Chroma embeds internally. Weaviate uses `near_vector` with a configured
+`retriever.embedder` and server-side `near_text` otherwise.
 
 ## Score normalization
 
