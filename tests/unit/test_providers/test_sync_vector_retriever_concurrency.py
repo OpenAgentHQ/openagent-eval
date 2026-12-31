@@ -163,6 +163,10 @@ def test_sync_vector_query_can_time_out(provider: str) -> None:
 
 @pytest.mark.parametrize("provider", PROVIDERS)
 def test_sync_vector_query_preserves_provider_errors(provider: str) -> None:
+    if provider == "qdrant":
+        # Only the error path needs the SDK's exception types.
+        pytest.importorskip("qdrant_client")
+
     async def run() -> None:
         retriever, probe = make_retriever(provider, error=True)
         probe.release.set()

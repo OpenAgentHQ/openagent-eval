@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+import httpx
 import pytest
 
 qdrant_client = pytest.importorskip("qdrant_client")
+import grpc  # noqa: E402
+from qdrant_client.http.exceptions import ResponseHandlingException  # noqa: E402
 from qdrant_client.models import Distance, PointStruct, VectorParams  # noqa: E402
 
 from openagent_eval.exceptions.provider import (  # noqa: E402
+    ProviderConnectionError,
     ProviderError,
     ProviderExecutionError,
 )
@@ -100,6 +104,75 @@ def test_missing_collection_raises_provider_error(retriever: QdrantRetriever) ->
     retriever._collection = "absent"
     with pytest.raises(ProviderExecutionError, match="Qdrant search failed"):
         asyncio.run(retriever.retrieve("anything", k=1))
+
+
+def test_embedder_failure_propagates_before_search() -> None:
+    embedder = MockEmbedder()
+    failure = RuntimeError("embedding backend down")
+    with (
+        patch.object(qdrant_client, "QdrantClient") as client,
+        patch.object(embedder, "embed_query", side_effect=failure),
+    ):
+        adapter = QdrantRetriever("docs", embedder=embedder)
+        with pytest.raises(RuntimeError) as exc:
+            asyncio.run(adapter.retrieve("query"))
+    assert exc.value is failure
+    client.return_value.query_points.assert_not_called()
+
+
+@pytest.mark.parametrize("error", [httpx.ConnectError, httpx.ReadTimeout])
+def test_qdrant_http_transport_failure(error: type[httpx.TransportError]) -> None:
+    # Exercise the real client's wrapping of transport errors without a network call.
+    client = qdrant_client.QdrantClient(
+        url="http://localhost:6333", check_compatibility=False
+    )
+    try:
+        with (
+            patch.object(qdrant_client, "QdrantClient", return_value=client),
+            patch.object(httpx.Client, "send", side_effect=error("unreachable")),
+        ):
+            adapter = QdrantRetriever("docs", embedder=MockEmbedder())
+            with pytest.raises(ProviderConnectionError) as exc:
+                asyncio.run(adapter.retrieve("query"))
+        assert exc.value.provider_name == "qdrant"
+        assert exc.value.original_error is exc.value.__cause__
+        assert isinstance(exc.value.original_error, ResponseHandlingException)
+        assert isinstance(exc.value.original_error.source, error)
+    finally:
+        client.close()
+
+
+def test_response_validation_failure_is_a_query_error() -> None:
+    failure = ResponseHandlingException(ValueError("invalid response"))
+    with patch.object(qdrant_client, "QdrantClient") as client:
+        client.return_value.query_points.side_effect = failure
+        adapter = QdrantRetriever("docs", embedder=MockEmbedder())
+        with pytest.raises(ProviderExecutionError) as exc:
+            asyncio.run(adapter.retrieve("query"))
+    assert exc.value.original_error is failure
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (grpc.StatusCode.UNAVAILABLE, ProviderConnectionError),
+        (grpc.StatusCode.DEADLINE_EXCEEDED, ProviderConnectionError),
+        (grpc.StatusCode.NOT_FOUND, ProviderExecutionError),
+    ],
+)
+def test_grpc_query_errors(
+    status: grpc.StatusCode, expected: type[ProviderError]
+) -> None:
+    failure = grpc.RpcError()
+    with (
+        patch.object(qdrant_client, "QdrantClient") as client,
+        patch.object(failure, "code", Mock(return_value=status), create=True),
+    ):
+        client.return_value.query_points.side_effect = failure
+        adapter = QdrantRetriever("docs", embedder=MockEmbedder(), prefer_grpc=True)
+        with pytest.raises(expected) as exc:
+            asyncio.run(adapter.retrieve("query"))
+    assert exc.value.__cause__ is failure
 
 
 def test_timeout_is_forwarded_to_qdrant_client() -> None:
