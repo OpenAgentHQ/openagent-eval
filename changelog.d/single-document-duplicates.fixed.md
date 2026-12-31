@@ -1,0 +1,1 @@
+Skip duplicate detection for a single document so it cannot inflate the audit score. This follows the coverage fix in [#601](https://github.com/OpenAgentHQ/openagent-eval/pull/601) by @PatrikPavlin. (@Harshit-2118)

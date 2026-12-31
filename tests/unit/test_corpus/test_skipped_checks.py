@@ -209,3 +209,41 @@ def test_cli_errors_stay_off_json_stdout(corpus, options, exit_code):
     assert result.exit_code == exit_code
     assert result.stdout == ""
     assert "Error:" in _plain(result.stderr)
+
+
+async def test_single_document_skips_pair_checks_without_diluting_staleness(
+    tmp_path, no_embeddings
+):
+    (tmp_path / "only.txt").write_text("Last updated: 2001-01-01", encoding="utf-8")
+    auditor = CorpusAuditor(checks=["duplicate", "coverage", "staleness"])
+
+    report = await auditor.audit(str(tmp_path))
+
+    assert report.checks_performed == ["staleness"]
+    assert set(report.skipped_checks) == {"duplicate", "coverage"}
+    assert report.health_score == 0.0
+
+
+async def test_single_document_has_no_score_when_all_checks_skip(
+    tmp_path, no_embeddings
+):
+    (tmp_path / "only.txt").write_text("hello world", encoding="utf-8")
+    auditor = CorpusAuditor(checks=["duplicate", "coverage"])
+
+    with pytest.raises(CorpusAuditError, match="No checks could run") as error:
+        await auditor.audit(str(tmp_path))
+
+    assert "duplicate" in str(error.value)
+    assert "coverage" in str(error.value)
+
+
+def test_single_document_cli_does_not_emit_a_perfect_score(tmp_path, no_embeddings):
+    (tmp_path / "only.txt").write_text("hello world", encoding="utf-8")
+    result = runner.invoke(
+        app,
+        ["audit", str(tmp_path), "--checks", "duplicate,coverage", "--output", "json"],
+    )
+
+    assert result.exit_code == 3
+    assert result.stdout == ""
+    assert "No checks could run" in _plain(result.stderr)
