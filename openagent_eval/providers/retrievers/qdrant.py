@@ -53,6 +53,7 @@ class QdrantRetriever(Retriever):
             "prefer_grpc",
             "distance",
             "timeout",
+            "content_field",
         }
     )
 
@@ -65,6 +66,7 @@ class QdrantRetriever(Retriever):
         prefer_grpc: bool = False,
         distance: str | None = "Cosine",
         timeout: int = 5,
+        content_field: str = "content",
         **_: Any,
     ) -> None:
         """Initialize the Qdrant retriever.
@@ -78,9 +80,10 @@ class QdrantRetriever(Retriever):
             distance: Metric of the existing collection, case-insensitive.
                 Defaults to Cosine when omitted or None.
             timeout: Qdrant client request timeout in seconds. Defaults to 5.
+            content_field: Top-level payload key containing the document text.
 
         Raises:
-            ProviderError: If the distance metric or timeout is invalid.
+            ProviderError: If the distance metric, timeout or content field is invalid.
         """
         if embedder is None:
             raise ProviderConnectionError(
@@ -94,6 +97,12 @@ class QdrantRetriever(Retriever):
             )
 
         api_key = clean_api_key(api_key, self.name)
+        if not isinstance(content_field, str) or not content_field.strip():
+            raise ProviderError(
+                message="Qdrant content_field must be a non-empty string.",
+                provider_name=self.name,
+            )
+        self._content_field = content_field
         self._collection = collection_name
         self._embedder = embedder
         metric = "cosine" if distance is None else str(distance).lower()
@@ -160,10 +169,22 @@ class QdrantRetriever(Retriever):
         documents: list[Document] = []
         for hit in hits:
             payload = hit.payload or {}
+            content = payload.get(self._content_field)
+            if not isinstance(content, str):
+                raise ProviderExecutionError(
+                    message=(
+                        f"Qdrant point {hit.id} must have a top-level payload field "
+                        f"{self._content_field!r} containing a string. "
+                        "Check retriever.settings.content_field."
+                    ),
+                    provider_name=self.name,
+                )
             documents.append(
                 Document(
-                    content=str(payload.get("content", "")),
-                    metadata={k: v for k, v in payload.items() if k != "content"},
+                    content=content,
+                    metadata={
+                        k: v for k, v in payload.items() if k != self._content_field
+                    },
                     score=normalize_distance(float(hit.score), space=self._score_space),
                     id=str(hit.id),
                 )

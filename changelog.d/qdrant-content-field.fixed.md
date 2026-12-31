@@ -1,0 +1,1 @@
+Qdrant now rejects missing or non-string passage text instead of returning empty or stringified contexts. Set `retriever.settings.content_field` to read a top-level key other than `content`. (#700) (@Harshit-2118)

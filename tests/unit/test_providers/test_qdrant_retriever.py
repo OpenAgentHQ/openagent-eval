@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -69,7 +70,9 @@ def test_unknown_distance_fails_before_connecting(distance: str) -> None:
 def test_null_distance_uses_cosine_similarity() -> None:
     with patch.object(qdrant_client, "QdrantClient") as client:
         client.return_value.query_points.return_value.points = [
-            qdrant_client.models.ScoredPoint(id=1, version=1, score=0.75)
+            qdrant_client.models.ScoredPoint(
+                id=1, version=1, score=0.75, payload={"content": "doc"}
+            )
         ]
         adapter = QdrantRetriever("docs", embedder=MockEmbedder(), distance=None)
         docs = asyncio.run(adapter.retrieve("runbook", k=1))
@@ -81,7 +84,9 @@ def test_null_distance_uses_cosine_similarity() -> None:
 def test_distances_above_one_remain_distinct(distance: str) -> None:
     with patch.object(qdrant_client, "QdrantClient") as client:
         client.return_value.query_points.return_value.points = [
-            qdrant_client.models.ScoredPoint(id=i, version=1, score=score)
+            qdrant_client.models.ScoredPoint(
+                id=i, version=1, score=score, payload={"content": "doc"}
+            )
             for i, score in enumerate([1.1, 7.0])
         ]
         adapter = QdrantRetriever(
@@ -131,3 +136,61 @@ def test_factory_passes_timeout_setting() -> None:
         )
     assert isinstance(retriever, QdrantRetriever)
     assert client.call_args.kwargs["timeout"] == 30
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        None,
+        {},
+        {"text": "other"},
+        {"content": None},
+        {"content": {"key": "private"}},
+        {"content": ["private"]},
+        {"content": 42},
+        {"content": False},
+    ],
+)
+def test_invalid_payload_fails_retrieval(payload: dict[str, object] | None) -> None:
+    with patch.object(qdrant_client, "QdrantClient") as client:
+        client.return_value.query_points.return_value.points = [
+            qdrant_client.models.ScoredPoint(
+                id=1, version=1, score=1.0, payload={"content": "valid"}
+            ),
+            qdrant_client.models.ScoredPoint(
+                id=2, version=1, score=0.5, payload=payload
+            ),
+        ]
+        adapter = QdrantRetriever("docs", embedder=MockEmbedder())
+        with pytest.raises(
+            ProviderExecutionError, match="point 2.*'content'.*string"
+        ) as exc:
+            asyncio.run(adapter.retrieve("runbook", k=2))
+    assert exc.value.provider_name == "qdrant"
+    assert "private" not in str(exc.value)
+
+
+def test_custom_content_field_preserves_other_payload_keys() -> None:
+    payload = {"text": "  actual text  ", "content": "other", "page": 3}
+    with patch.object(qdrant_client, "QdrantClient") as client:
+        hit = qdrant_client.models.ScoredPoint(
+            id=7, version=1, score=0.8, payload=payload
+        )
+        client.return_value.query_points.return_value.points = [hit]
+        adapter = QdrantRetriever("docs", embedder=MockEmbedder(), content_field="text")
+        docs = asyncio.run(adapter.retrieve("runbook"))
+        assert docs[0].content == "  actual text  "
+        assert docs[0].metadata == {"content": "other", "page": 3}
+        assert hit.payload == payload
+
+        hit.payload = {"content": "wrong field"}
+        with pytest.raises(ProviderExecutionError, match="'text'"):
+            asyncio.run(adapter.retrieve("runbook"))
+
+
+@pytest.mark.parametrize("field", ["", "  ", None, 123])
+def test_invalid_content_field_fails_before_connecting(field: Any) -> None:
+    with patch.object(qdrant_client, "QdrantClient") as client:
+        with pytest.raises(ProviderError, match="content_field"):
+            QdrantRetriever("docs", embedder=MockEmbedder(), content_field=field)
+        client.assert_not_called()
