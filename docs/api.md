@@ -121,7 +121,7 @@ class MyLLM(LLMProvider):
 
 The built-in implementations under `openagent_eval.providers.llm` are
 `openai`, `gemini`, `anthropic`, [`bedrock`](providers/llm/bedrock.md#python),
-`groq`, `openrouter`, `ollama` and `mock`.
+`groq`, `openrouter`, [`openai_compatible`](providers/llm/openai-compatible.md), `ollama` and `mock`.
 
 ### `Retriever` (base)
 

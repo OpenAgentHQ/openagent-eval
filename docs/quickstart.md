@@ -195,7 +195,7 @@ assert report.summary["metrics_summary"]["faithfulness"] >= 0.8
 | `dataset.limit` | `int` \| `null` | Maximum number of items to load |
 | `dataset.shuffle` | `bool` | Shuffle items before loading |
 | `dataset.split` | `str` \| `null` | Hugging Face split to load (default: train) |
-| `llm.provider` | `str` | `openai`, `gemini`, `anthropic`, [`bedrock`](providers/llm/bedrock.md), `groq`, `openrouter`, `ollama`, `mock` |
+| `llm.provider` | `str` | `openai`, `gemini`, `anthropic`, [`bedrock`](providers/llm/bedrock.md), `groq`, `openrouter`, [`openai_compatible`](providers/llm/openai-compatible.md), `ollama`, `mock` |
 | `llm.model` | `str` | Model identifier (e.g. `gpt-4o-mini`) or Bedrock inference profile ID |
 | `llm.temperature` | `float` \| `null` | Bedrock defaults to `null` (model default) and accepts `0.0` to `1.0` where supported. Other providers default to `0.0`. |
 | `retriever.provider` | `str` | Chroma, Memory, BM25, FAISS, Qdrant, Pinecone, Weaviate, Elasticsearch, OpenSearch, PGVector, LanceDB, HTTP, Mock |

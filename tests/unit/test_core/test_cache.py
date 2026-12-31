@@ -136,6 +136,20 @@ def _pipeline(
     )
 
 
+async def test_compatible_servers_do_not_share_cached_answers(tmp_path: Path) -> None:
+    llm = _CountingStubLLM(delay_seconds=0)
+    llm.name = "openai_compatible"
+    for port in (8000, 8001, 8000):
+        pipeline = _pipeline(tmp_path, llm)
+        pipeline.config.llm = LLMConfig(
+            provider=llm.name,
+            model=llm.model_name,
+            base_url=f"http://localhost:{port}/v1",
+        )
+        await pipeline.execute([{"question": "q"}])
+    assert llm.calls == 2
+
+
 async def test_cache_toggle_controls_lookups_and_writes(tmp_path: Path) -> None:
     llm = _CountingStubLLM(delay_seconds=0)
     pipeline = _pipeline(tmp_path, llm, cache=False)

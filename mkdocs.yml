@@ -163,6 +163,7 @@ nav:
           - providers/llm/index.md
           - API Key Setup: providers/llm/api-key-setup.md
           - OpenAI: providers/llm/openai.md
+          - OpenAI-compatible: providers/llm/openai-compatible.md
           - Anthropic: providers/llm/anthropic.md
           - Amazon Bedrock: providers/llm/bedrock.md
           - Gemini: providers/llm/gemini.md

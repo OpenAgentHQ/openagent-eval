@@ -42,6 +42,7 @@ logger = logging.getLogger(__name__)
 
 _LLM_PROVIDERS: dict[str, str] = {
     "openai": "openagent_eval.providers.llm.openai:OpenAIProvider",
+    "openai_compatible": "openagent_eval.providers.llm.openai_compatible:OpenAICompatibleProvider",
     "gemini": "openagent_eval.providers.llm.gemini:Gemini",
     "anthropic": "openagent_eval.providers.llm.anthropic:Anthropic",
     "bedrock": "openagent_eval.providers.llm.bedrock:Bedrock",

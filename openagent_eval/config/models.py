@@ -6,11 +6,13 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import Any, Literal
 
+import httpx
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
     SecretStr,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -35,6 +37,7 @@ class LLMConfig(BaseModel):
         ..., description="LLM provider name (e.g., openai, gemini, anthropic)"
     )
     model: str = Field(..., description="Model identifier (e.g., gpt-4o)")
+    base_url: str | None = Field(None, description="API root for openai_compatible")
     api_key: SecretStr | None = Field(
         None, description="API key (can use environment variable)"
     )
@@ -61,10 +64,37 @@ class LLMConfig(BaseModel):
             raise ValueError("temperature must be a number")
         return self
 
+    @model_validator(mode="after")
+    def _validate_endpoint(self) -> LLMConfig:
+        if self.provider.strip().lower() == "openai_compatible":
+            if not self.base_url:
+                raise ValueError("openai_compatible requires base_url")
+            try:
+                url = httpx.URL(self.base_url)
+            except httpx.InvalidURL:
+                raise ValueError("Invalid base_url") from None
+            if (
+                url.scheme not in {"http", "https"}
+                or not url.host
+                or url.userinfo
+                or url.query
+                or url.fragment
+                or "%" in url.host
+                or "\\" in self.base_url
+            ):
+                raise ValueError(
+                    "base_url must be an HTTP(S) API root without credentials, query or fragment"
+                )
+        return self
+
     @field_validator("api_key")
     @classmethod
-    def validate_api_key(cls, v: SecretStr | None) -> SecretStr | None:
+    def validate_api_key(
+        cls, v: SecretStr | None, info: ValidationInfo
+    ) -> SecretStr | None:
         """Validate API key format."""
+        if info.data.get("provider", "").strip().lower() == "openai_compatible":
+            return v
         if v is not None and len(v) < 10:
             raise ValueError("API key appears to be invalid (too short)")
         return v
