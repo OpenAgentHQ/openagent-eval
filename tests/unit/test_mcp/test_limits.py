@@ -42,6 +42,46 @@ def test_missing_config_is_reported(project: Path) -> None:
         resolve_config_path("other.yaml", project)
 
 
+@pytest.mark.parametrize("value", ["missing.yaml", "."])
+def test_broken_env_config_is_named(
+    project: Path, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    """The project's config.yaml isn't used, so "no config found" misleads."""
+    monkeypatch.setenv("OAEVAL_CONFIG", value)
+
+    with pytest.raises(MCPRequestError) as error:
+        resolve_config_path(None, project)
+    assert f"OAEVAL_CONFIG is set to {value}, which isn't a file" in str(error.value)
+
+    # A named config doesn't depend on the variable.
+    assert resolve_config_path("config.yaml", project).is_file()
+
+
+def test_env_config_outside_the_project_is_named(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    inner = project / "inner"
+    inner.mkdir()
+    monkeypatch.setenv("OAEVAL_CONFIG", str(project / "config.yaml"))
+
+    with pytest.raises(MCPRequestError, match="OAEVAL_CONFIG, is outside the project"):
+        resolve_config_path(None, inner)
+    with pytest.raises(MCPRequestError) as error:
+        resolve_config_path("../config.yaml", inner)
+    assert "OAEVAL_CONFIG" not in str(error.value)
+    assert resolve_config_path(None, project) == (project / "config.yaml").resolve()
+
+
+def test_no_config_at_all_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("OAEVAL_CONFIG", raising=False)
+    monkeypatch.setattr("openagent_eval.mcp.limits.find_config_file", lambda _: None)
+
+    with pytest.raises(MCPRequestError, match="No config file found"):
+        resolve_config_path(None, tmp_path)
+
+
 def test_limit_only_lowers_the_configs_own_limit(project: Path) -> None:
     path = project / "config.yaml"
     assert load_run_config(path, 2).dataset.limit == 2

@@ -141,6 +141,21 @@ def load_config(config_path: str | Path) -> Config:
             config_path=str(config_path),
         )
 
+    if not isinstance(raw_config, dict):
+        if isinstance(raw_config, list):
+            kind = "a list"
+        elif isinstance(raw_config, str):
+            kind = "plain text"
+        else:
+            kind = f"a single value ({raw_config})"
+        raise ConfigurationError(
+            message=(
+                "Configuration must be a mapping with keys such as 'dataset:' and "
+                f"'llm:', but {config_path} contains {kind}"
+            ),
+            config_path=str(config_path),
+        )
+
     try:
         # Handle legacy 'dataset' field (string path)
         if isinstance(raw_config.get("dataset"), str):
