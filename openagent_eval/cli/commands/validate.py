@@ -11,7 +11,13 @@ from rich.markup import escape
 
 from openagent_eval.cli.utils.discovery import get_config_path
 from openagent_eval.config.loader import load_config
-from openagent_eval.config.validator import validate_api_keys, validate_config
+from openagent_eval.config.validator import (
+    find_unknown_metrics,
+    find_unknown_providers,
+    validate_api_keys,
+    validate_config,
+)
+from openagent_eval.core.variants import variant_configs
 from openagent_eval.datasets.factory import load_dataset
 from openagent_eval.exceptions import (
     ConfigurationError,
@@ -58,7 +64,6 @@ def validate_command(
     console.print(f"[dim]Config: {escape(str(path))}[/dim]\n")
 
     # Track validation state
-    has_errors = False
     warnings: list[str] = []
     errors: list[str] = []
 
@@ -70,9 +75,8 @@ def validate_command(
     except ConfigurationError as e:
         console.print(f"  [red]FAILED[/red] {escape(e.message)}")
         errors.append(e.message)
-        has_errors = True
         # Can't continue without valid config
-        _print_summary(has_errors, warnings, errors)
+        _print_summary(True, warnings, errors)
         return
 
     # 2. Validate configuration schema
@@ -84,7 +88,6 @@ def validate_command(
     except ConfigurationError as e:
         console.print(f"  [red]FAILED[/red] {escape(e.message)}")
         errors.append(e.message)
-        has_errors = True
 
     # 3. Check API keys
     console.print("\n[bold]3. Checking API keys...[/bold]")
@@ -102,7 +105,6 @@ def validate_command(
     dataset_errors = _check_dataset(config)
     if dataset_errors:
         errors.extend(dataset_errors)
-        has_errors = True
 
     # 5. Validate output directory
     console.print("\n[bold]5. Checking output directory...[/bold]")
@@ -123,6 +125,7 @@ def validate_command(
     llm = escape(f"{config.llm.provider} ({config.llm.model})")
     console.print(f"  [dim]LLM: {llm}[/dim]")
     console.print(f"  [dim]Retriever: {escape(config.retriever.provider)}[/dim]")
+    errors.extend(_check_providers(config))
 
     # 7. Check metrics
     console.print("\n[bold]7. Checking metrics...[/bold]")
@@ -143,9 +146,33 @@ def validate_command(
     ):
         if names:
             console.print(f"    [dim]{label}: {escape(', '.join(names))}[/dim]")
+    for message in find_unknown_metrics(config.metrics):
+        console.print(f"  [red]FAILED[/red] {escape(message)}")
+        errors.append(message)
 
     # Print summary
-    _print_summary(has_errors, warnings, errors)
+    _print_summary(bool(errors), warnings, errors)
+
+
+def _check_providers(config: Config) -> list[str]:
+    """Print and return an error for each provider name that doesn't exist.
+
+    With variants, each variant's own providers are the ones that run.
+    """
+    if not config.variants:
+        problems = find_unknown_providers(config)
+    else:
+        try:
+            problems = [
+                f"Variant '{name}': {problem}"
+                for name, variant in variant_configs(config)
+                for problem in find_unknown_providers(variant)
+            ]
+        except ConfigurationError as e:
+            problems = [e.message]
+    for problem in problems:
+        console.print(f"  [red]FAILED[/red] {escape(problem)}")
+    return problems
 
 
 def _dataset_problems(error: OpenAgentEvalError | OSError) -> list[str]:

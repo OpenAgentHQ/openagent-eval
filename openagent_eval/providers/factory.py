@@ -52,6 +52,21 @@ _LLM_PROVIDERS: dict[str, str] = {
 }
 
 
+def available_llm_providers() -> list[str]:
+    """Return every LLM provider name a config can use, plugins included."""
+    return _available_names("providers", _LLM_PROVIDERS)
+
+
+def available_retrievers() -> list[str]:
+    """Return every retriever name a config can use, plugins included."""
+    return _available_names("retrievers", _RETRIEVER_PROVIDERS)
+
+
+def _available_names(group: str, built_in: dict[str, str]) -> list[str]:
+    entries = entry_points(group=ENTRY_POINT_GROUPS[group])
+    return sorted(set(built_in) | {entry.name.lower() for entry in entries})
+
+
 def _resolve(entry: str) -> type[Any]:
     """Resolve a ``module:Class`` string to a class object."""
     import importlib

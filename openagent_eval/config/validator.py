@@ -79,6 +79,49 @@ def validate_config(config: Config) -> list[str]:
     return warnings
 
 
+def find_unknown_providers(config: Config) -> list[str]:
+    """Return an error for each LLM provider or retriever that doesn't exist.
+
+    Providers installed as plugins count as known. Nothing is imported or
+    created, so a missing API key or package isn't reported here.
+    """
+    from openagent_eval.providers.factory import (
+        available_llm_providers,
+        available_retrievers,
+    )
+
+    if config.pipeline == "agent":
+        return []  # an agent run creates neither of them
+    errors = []
+    for label, name, known in (
+        ("LLM provider", config.llm.provider, available_llm_providers()),
+        ("retriever", config.retriever.provider, available_retrievers()),
+    ):
+        # Provider names ignore case and outer spaces, as in the factory.
+        if name.lower().strip() not in known:
+            errors.append(f"Unknown {label} '{name}'. Valid names: {', '.join(known)}")
+    return errors
+
+
+def find_unknown_metrics(metrics: MetricsConfig) -> list[str]:
+    """Return an error that names every metric that doesn't exist, if any."""
+    from openagent_eval.metrics import list_metrics
+
+    known = list_metrics()
+    names = (
+        metrics.retrieval
+        + metrics.generation
+        + metrics.performance
+        + metrics.cost
+        + metrics.agent
+    )
+    unknown = [name for name in dict.fromkeys(names) if name not in known]
+    if not unknown:
+        return []
+    listed = ", ".join(f"'{name}'" for name in unknown)
+    return [f"Unknown metric(s) {listed}. Valid names: {', '.join(known)}"]
+
+
 def uses_retriever(config: Any) -> bool:
     """Whether the config itself names a retriever or a retrieval metric.
 

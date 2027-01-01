@@ -64,8 +64,8 @@ The validate command checks:
 - API key availability
 - That the dataset loads and its items are valid (Hugging Face Hub datasets are not downloaded or checked)
 - Output directory accessibility
-- Provider configuration
-- Metric configuration
+- That the LLM provider and the retriever exist, built in or installed as a plugin (also in every variant)
+- That every metric exists
 
 ## `oaeval run`
 
