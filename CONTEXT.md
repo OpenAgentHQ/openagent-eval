@@ -78,6 +78,6 @@ uv sync --group dev --extra corpus --extra bm25  # Setup
 pytest                        # Test
 ruff check .                  # Lint
 oaeval run config.yaml        # Run eval
-oaeval audit --corpus ./docs  # Corpus audit
-oaeval synth --source ./docs  # Generate test data
+oaeval audit ./docs           # Corpus audit
+oaeval synth --corpus ./docs  # Generate test data
 ```

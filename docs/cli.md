@@ -103,7 +103,7 @@ View a stored evaluation report.
 ```bash
 oaeval report latest
 oaeval report exp-001 --output html
-oaeval report latest --json
+oaeval --json report latest
 ```
 
 | Argument | Description |
@@ -121,7 +121,7 @@ Compare two experiments side by side.
 
 ```bash
 oaeval compare exp-001 exp-002
-oaeval compare exp-001 exp-002 --metrics faithfulness answer_relevancy
+oaeval compare exp-001 exp-002 --metrics faithfulness --metrics answer_relevancy
 ```
 
 | Argument | Description |
@@ -131,7 +131,7 @@ oaeval compare exp-001 exp-002 --metrics faithfulness answer_relevancy
 
 | Option | Description |
 | --- | --- |
-| `--metrics`, `-m` | Specific metrics to compare (default: all) |
+| `--metrics`, `-m` | Metric to compare (default: all). Repeat the option for more than one |
 | `--output-dir`, `-d` | Reports directory (default `./reports`) |
 
 ## `oaeval history`

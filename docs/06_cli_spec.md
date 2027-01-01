@@ -213,7 +213,7 @@ oaeval run [CONFIG_PATH] [OPTIONS]
 **Example:**
 
 ```bash
-oaeval run config.yaml --output markdown --output-dir ./reports
+oaeval run config.yaml --output markdown
 oaeval run config.yaml --dry-run
 oaeval run config.yaml --metrics faithfulness,answer_relevancy,latency
 ```
@@ -295,7 +295,7 @@ oaeval report <REPORT_ID|latest> [OPTIONS]
 ```bash
 oaeval report latest
 oaeval report exp_2024_01_15 --output markdown
-oaeval report latest --json
+oaeval --json report latest
 ```
 
 ---
@@ -321,14 +321,14 @@ oaeval compare <EXPERIMENT_A> <EXPERIMENT_B> [OPTIONS]
 
 | Option | Short | Description | Default |
 |--------|-------|-------------|---------|
-| `--metrics` | `-m` | Specific metrics to compare (default: all) | None |
+| `--metrics` | `-m` | Metric to compare (default: all). Repeat the option for more than one | None |
 | `--output-dir` | `-d` | Directory where reports are stored | ./reports |
 
 **Example:**
 
 ```bash
 oaeval compare exp_a exp_b
-oaeval compare exp_a exp_b --metrics faithfulness,answer_relevancy
+oaeval compare exp_a exp_b --metrics faithfulness --metrics answer_relevancy
 ```
 
 **Example output:**
