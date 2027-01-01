@@ -69,7 +69,7 @@ def test_invalid_variant_exits_with_an_error(runner, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
 
     result = runner.invoke(app, ["run", config])
-    assert result.exit_code == 1, result.output
+    assert result.exit_code == 2, result.output
     assert "Variant 'top-3'" in Text.from_ansi(result.output).plain
 
 

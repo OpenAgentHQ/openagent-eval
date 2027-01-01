@@ -616,3 +616,4 @@ OpenAgent Eval automatically finds your configuration file in the following orde
 | 3 | Dataset error |
 | 4 | Provider error |
 | 5 | Metric error |
+| 6 | Corpus error |

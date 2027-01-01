@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sys
 from importlib.metadata import PackageNotFoundError, version
-from typing import Any
+from typing import Any, NoReturn
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.text import Text
 from typer.core import TyperCommand, TyperGroup
 
@@ -28,17 +29,9 @@ from openagent_eval.cli.commands.synth import synth_command
 from openagent_eval.cli.commands.test import test_command
 from openagent_eval.cli.commands.validate import validate_command
 from openagent_eval.cli.context import CLIContext, set_context
+from openagent_eval.cli.utils.exit_codes import exit_code_for
 from openagent_eval.cli.utils.logs import configure_logging
 from openagent_eval.exceptions import OpenAgentEvalError
-
-# Error code mapping for different exception types
-_ERROR_CODES: dict[str, int] = {
-    "ConfigurationError": 2,
-    "DatasetError": 3,
-    "ProviderError": 4,
-    "MetricError": 5,
-    "CorpusError": 6,
-}
 
 
 def version_callback(value: bool) -> None:
@@ -61,6 +54,13 @@ class VersionAwareGroup(TyperGroup):
                     args = [flag] + [arg for arg in args if arg != flag]
                     break
         return super().parse_args(ctx, args)
+
+    def invoke(self, ctx: Any) -> Any:
+        """Turn an error that no command handled into a message and its exit code."""
+        try:
+            return super().invoke(ctx)
+        except OpenAgentEvalError as error:
+            _handle_error(error)
 
 
 class VerboseCommand(TyperCommand):
@@ -138,7 +138,7 @@ def main(
         pass
 
 
-def _handle_error(error: OpenAgentEvalError) -> None:
+def _handle_error(error: OpenAgentEvalError) -> NoReturn:
     """Handle OpenAgentEvalError and display friendly message.
 
     Args:
@@ -146,18 +146,14 @@ def _handle_error(error: OpenAgentEvalError) -> None:
     """
     console = Console(stderr=True)
 
-    # Determine error code
-    error_type = type(error).__name__
-    exit_code = _ERROR_CODES.get(error_type, 1)
-
     # Build error display
-    console.print(f"\n[red]Error:[/red] {error.message}")
+    console.print(f"\n[red]Error:[/red] {escape(error.message)}")
 
     if error.details:
         for key, value in error.details.items():
-            console.print(f"  [dim]{key}:[/dim] {value}")
+            console.print(f"  [dim]{escape(key)}:[/dim] {escape(str(value))}")
 
-    raise typer.Exit(code=exit_code) from None
+    raise typer.Exit(code=exit_code_for(error)) from error
 
 
 # Register commands with explicit names

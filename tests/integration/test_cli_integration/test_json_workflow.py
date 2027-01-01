@@ -76,17 +76,17 @@ def test_report_reads_prior_json_exports(runner, config):
 
 
 @pytest.mark.parametrize(
-    "change",
+    ("change", "exit_code"),
     [
-        {"dataset": {"path": "missing.json"}},
-        {"variants": [{"name": "bad", "max_workers": 0}, {"name": "ok"}]},
+        ({"dataset": {"path": "missing.json"}}, 3),
+        ({"variants": [{"name": "bad", "max_workers": 0}, {"name": "ok"}]}, 2),
     ],
 )
-def test_dry_run_rejects_invalid_input(runner, config, change):
+def test_dry_run_rejects_invalid_input(runner, config, change, exit_code):
     path = Path(config)
     path.write_text(json.dumps({**json.loads(path.read_text()), **change}))
     result = runner.invoke(app, ["run", config, "--dry-run"])
-    assert result.exit_code == 1, result.output
+    assert result.exit_code == exit_code, result.output
     assert "Error" in result.output
     assert not list(Path("reports").glob("*.json"))
 

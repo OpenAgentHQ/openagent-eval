@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn
 
 import typer
 from rich.console import Console
@@ -25,6 +25,7 @@ from openagent_eval.cli.commands._variants import (
 from openagent_eval.cli.context import get_context
 from openagent_eval.cli.utils.discovery import get_config_path
 from openagent_eval.cli.utils.display import display_run_result
+from openagent_eval.cli.utils.exit_codes import DATASET_ERROR, exit_code_for
 from openagent_eval.cli.utils.helpers import (
     apply_output_override,
     execute_evaluation,
@@ -86,7 +87,9 @@ def run_command(
 
     Returns:
         None. Generates evaluation reports and saves them to the configured directory.
-        Raises typer.Exit(code=2) if configuration loading or validation fails.
+        Raises typer.Exit(code=2) if configuration loading or validation fails,
+        3 if the dataset can't be loaded, 4 for a provider error, 5 for a metric
+        error and 1 for any other failure.
 
     Example:
         $ oaeval run config.yaml --output html --verbose
@@ -147,7 +150,7 @@ def run_command(
 
     if config.variants:
         try:
-            dataset_items = load_dataset_for_run(config)
+            dataset_items = _load_dataset(config)
             if not ctx.quiet and not ctx.json_output:
                 console.print(
                     f"Comparing {len(config.variants)} variants on "
@@ -157,7 +160,7 @@ def run_command(
                 config, dataset_items, console, json_output=ctx.json_output
             )
         except ConfigurationError as e:
-            _exit_with_error(e)
+            _exit_with_evaluation_error(e)
         return
 
     # Show evaluation plan if verbose
@@ -177,10 +180,7 @@ def run_command(
         disable=ctx.quiet or ctx.json_output,
     ) as progress:
         task = progress.add_task("Loading dataset...", total=None)
-        try:
-            dataset_items = load_dataset_for_run(config)
-        except ConfigurationError as e:
-            _exit_with_error(e)
+        dataset_items = _load_dataset(config)
         total_items = len(dataset_items)
         progress.update(task, description=f"Loaded {total_items} items")
 
@@ -193,7 +193,7 @@ def run_command(
         try:
             report = execute_evaluation(config, dataset_items)
         except ConfigurationError as e:
-            _exit_with_error(e)
+            _exit_with_evaluation_error(e)
         progress.update(task, completed=total_items)
 
         progress.update(task, description="Generating report...")
@@ -226,12 +226,29 @@ def run_command(
         )
 
 
-def _exit_with_error(error: ConfigurationError) -> NoReturn:
-    """Print a short error instead of a traceback and exit with code 1."""
+def _load_dataset(config: Config) -> list[dict[str, Any]]:
+    """Load the dataset, or exit with the code for dataset errors."""
+    try:
+        return load_dataset_for_run(config)
+    except ConfigurationError as e:
+        _exit_with_error(e, DATASET_ERROR)
+
+
+def _exit_with_evaluation_error(error: ConfigurationError) -> NoReturn:
+    """Exit with the code of whatever stopped the evaluation.
+
+    An evaluation error is wrapped in a ``ConfigurationError``, which says
+    nothing about its category, so the cause decides.
+    """
+    _exit_with_error(error, exit_code_for(error.__cause__ or error))
+
+
+def _exit_with_error(error: ConfigurationError, code: int | None = None) -> NoReturn:
+    """Print a short error instead of a traceback and exit with its code."""
     # Escape: provider messages contain "[openai]" and "[providers]", which Rich
     # would otherwise treat as markup and drop.
     err_console.print(f"[red]Error:[/red] {escape(error.message)}")
-    raise typer.Exit(code=1) from error
+    raise typer.Exit(code=exit_code_for(error) if code is None else code) from error
 
 
 def _apply_metrics_override(config: Config, metrics_str: str) -> None:
@@ -344,7 +361,7 @@ def _run_dry_run(config: Config, config_path: Path) -> None:
 
     # Try to load dataset
     console.print("\n[bold]Dataset:[/bold]")
-    dataset_items = load_dataset_for_run(config)
+    dataset_items = _load_dataset(config)
     console.print(f"  [green]OK[/green] Loaded {len(dataset_items)} items")
 
     if dataset_items:

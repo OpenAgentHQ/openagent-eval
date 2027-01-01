@@ -295,7 +295,7 @@ corpus:
   embedding_model: all-MiniLM-L6-v2
 ```
 
-`oaeval audit --config config.yaml` uses this section. A check that can't run, such as `contradiction` without an LLM or `duplicate` and `coverage` without the `corpus` extra, is listed as skipped with the reason and left out of the health score. If none can run, the audit fails with exit code 3.
+`oaeval audit --config config.yaml` uses this section. A check that can't run, such as `contradiction` without an LLM or `duplicate` and `coverage` without the `corpus` extra, is listed as skipped with the reason and left out of the health score. If none can run, the audit fails with exit code 6.
 
 ---
 
@@ -309,7 +309,7 @@ List two or more variants to evaluate several configurations on the same dataset
 | `variants[].name` | `str` | | Yes | Unique label: letters, digits, `_`, `.` and `-`, starting with a letter or digit. |
 | `variants[].<field>` | any | | No | Override for that top-level field of the base config, such as `llm`, `retriever` or `max_workers`. |
 
-Every variant config is checked, and every variant's LLM, retriever and metrics are set up, before any item is evaluated, so a bad config or a provider without an API key fails before anything is spent. The variants then run one after another, each with its items in parallel as usual. `oaeval run` saves one JSON report per variant (with `metadata.variant` set) and a `comparison-<time>.txt` in `report.output_dir`, and prints the ranking. With `--json`, it prints the ranking, the winner and each report's path instead. If a variant fails while it runs, the reports of the variants that finished before it are still saved, the error lists their paths, and the command exits with code 1; no comparison is written.
+Every variant config is checked, and every variant's LLM, retriever and metrics are set up, before any item is evaluated, so a bad config or a provider without an API key fails before anything is spent. The variants then run one after another, each with its items in parallel as usual. `oaeval run` saves one JSON report per variant (with `metadata.variant` set) and a `comparison-<time>.txt` in `report.output_dir`, and prints the ranking. With `--json`, it prints the ranking, the winner and each report's path instead. If a variant fails while it runs, the reports of the variants that finished before it are still saved, the error lists their paths, and the command exits with the [code](cli.md#exit-codes) of the error that stopped it; no comparison is written.
 
 `report.output` (or `--output`) works as in a single run: `markdown` and `html` also write that report for each variant next to its JSON report. `terminal` and `json` add no files, because the ranking is printed and the saved reports are JSON already.
 
