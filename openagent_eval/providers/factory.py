@@ -230,7 +230,7 @@ def get_retriever(config: RetrieverConfig) -> Retriever:
 
     if config.embedder is not None:
         if _constructor_accepts_embedder(retriever_cls) and uses_configured_embedder(
-            config
+            config, plugin_accepts_embedder=True
         ):
             settings.setdefault("embedder", get_embedder(config.embedder))
         else:

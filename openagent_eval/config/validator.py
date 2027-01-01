@@ -92,22 +92,30 @@ def uses_retriever(config: Any) -> bool:
     return "retrieval" in requested and bool(getattr(metrics, "retrieval", None))
 
 
-def uses_configured_embedder(config: RetrieverConfig) -> bool:
-    """Match the built-in retrievers without loading them or any plugins."""
+def uses_configured_embedder(
+    config: RetrieverConfig, *, plugin_accepts_embedder: bool = False
+) -> bool:
+    """Check built-in modes without importing retrievers.
+
+    Validation only sees entry point names. Defer plugin requirements until
+    the factory can check the selected constructor, even for built-in names.
+    """
     name = config.provider.lower().strip()
     lexical = (
         name in {"elasticsearch", "opensearch"} and config.settings.get("mode") != "knn"
     )
-    if not lexical and name not in {"bm25", "chroma", "chromadb", "http", "mock"}:
-        return True
+    builtin = not lexical and name not in {"bm25", "chroma", "chromadb", "http", "mock"}
+    if builtin == plugin_accepts_embedder:
+        return builtin
 
-    # A plugin can override a built-in and accept an embedder itself.
     from importlib.metadata import entry_points
 
     from openagent_eval.plugins.discovery import ENTRY_POINT_GROUPS
 
     entries = entry_points(group=ENTRY_POINT_GROUPS["retrievers"])
-    return any(entry.name.lower() == name for entry in entries)
+    if any(entry.name.lower() == name for entry in entries):
+        return plugin_accepts_embedder
+    return builtin
 
 
 def validate_api_keys(config: Config) -> list[str]:

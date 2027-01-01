@@ -17,6 +17,10 @@ The [memory retriever](../retrievers/memory.md) sends both documents and
 queries to the embeddings API. A retriever searching a prebuilt index only
 needs to embed the query. API charges can apply.
 
+Validation leaves retriever plugins unloaded. If a plugin accepts an embedder,
+the factory checks for the key and SDK when it builds the retriever. A plugin
+that ignores the embedder needs neither.
+
 ## Try a retrieval evaluation
 
 Save these two files in the same directory. The mock LLM keeps the example

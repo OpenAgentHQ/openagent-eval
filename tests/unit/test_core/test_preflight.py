@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import inspect
+import sys
 from importlib.metadata import EntryPoint
 from typing import TYPE_CHECKING, Any
 
@@ -125,21 +126,64 @@ def test_query_embeddings_need_a_key_and_sdk(
     assert any("openai" in problem for problem in find_problems(config))
 
 
-def test_plugin_overriding_a_builtin_can_use_embeddings(
-    installed: set[str], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("provider", ["mock", "memory", "custom"])
+@pytest.mark.parametrize("accepts", [False, True])
+def test_plugin_embedder_is_checked_only_at_construction(
+    installed: set[str], monkeypatch: pytest.MonkeyPatch, provider: str, accepts: bool
 ) -> None:
+    from openagent_eval.exceptions.provider import (
+        ProviderConnectionError,
+        ProviderError,
+    )
+    from openagent_eval.providers.retrievers.mock import MockRetriever
+
+    class IgnoresEmbedder(MockRetriever):
+        def __init__(self) -> None:
+            super().__init__()
+
+    class AcceptsEmbedder(MockRetriever):
+        def __init__(self, *, embedder: Any) -> None:
+            super().__init__()
+            self.embedder = embedder
+
     def entries(group: str) -> list[EntryPoint]:
-        return [EntryPoint("mock", "package_that_does_not_exist:Mine", group)]
+        if group == preflight.ENTRY_POINT_GROUPS["retrievers"]:
+            return [EntryPoint(provider, "plugin:Mine", group)]
+        return []
+
+    loaded: list[str] = []
+
+    def load(entry: EntryPoint) -> type[MockRetriever]:
+        loaded.append(entry.name)
+        return AcceptsEmbedder if accepts else IgnoresEmbedder
 
     monkeypatch.setattr(importlib.metadata, "entry_points", entries)
     monkeypatch.setattr(preflight, "entry_points", entries)
+    monkeypatch.setattr(factory, "entry_points", entries)
+    monkeypatch.setattr(EntryPoint, "load", load)
     installed.add("openai")
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     config = make_config(
-        retriever={"provider": "mock", "embedder": {"provider": "openai"}}
+        retriever={"provider": provider, "embedder": {"provider": "openai"}}
     )
-    assert validate_api_keys(config) == ["OPENAI_API_KEY"]
-    assert any("openai" in problem for problem in find_problems(config))
+    assert validate_api_keys(config) == []
+    assert find_problems(config) == []
+    assert loaded == []
+
+    if accepts:
+        with pytest.raises(ProviderConnectionError, match="OPENAI_API_KEY"):
+            factory.get_retriever(config.retriever)
+    else:
+        assert isinstance(factory.get_retriever(config.retriever), IgnoresEmbedder)
+    assert loaded == [provider]
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-plugin-key")
+    monkeypatch.setitem(sys.modules, "openai", None)
+    if accepts:
+        with pytest.raises(ProviderError, match="openai package"):
+            factory.get_retriever(config.retriever)
+    else:
+        assert isinstance(factory.get_retriever(config.retriever), IgnoresEmbedder)
 
 
 def test_openai_embedder_needs_only_its_own_sdk(installed: set[str]) -> None:
