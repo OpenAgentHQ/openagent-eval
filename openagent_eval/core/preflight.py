@@ -145,6 +145,8 @@ def _embedder_problems(config: RetrieverConfig) -> list[str]:
     if name not in _EMBEDDER_PROVIDERS:
         known = ", ".join(sorted(_EMBEDDER_PROVIDERS))
         return [f"Unknown embedder '{name}'. Built-in embedders: {known}"]
+    if name == "openai":
+        return _missing_packages("Embedder", name, ("openai",))
     packages = () if name == "mock" else ("sentence_transformers",)
     return _missing_packages("Embedder", name, packages)
 

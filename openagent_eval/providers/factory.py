@@ -371,6 +371,7 @@ _EMBEDDER_PROVIDERS: dict[str, str] = {
         "openagent_eval.providers.embedders.sentence_transformers:"
         "SentenceTransformerEmbedder"
     ),
+    "openai": "openagent_eval.providers.embedders.openai:OpenAIEmbedder",
     "mock": "openagent_eval.providers.embedders.mock:MockEmbedder",
 }
 

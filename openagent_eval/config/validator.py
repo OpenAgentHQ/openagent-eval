@@ -124,4 +124,16 @@ def validate_api_keys(config: Config) -> list[str]:
         if not resolved_key and not os.environ.get(env_var):
             missing_keys.append(env_var)
 
+    # An inline LLM key is never forwarded to the embedder.
+    embedder = config.retriever.embedder
+    embedding_key = provider_env_map["openai"]
+    if (
+        config.pipeline == "rag"
+        and embedder is not None
+        and embedder.provider.lower().strip() == "openai"
+        and not os.environ.get(embedding_key, "").strip()
+        and embedding_key not in missing_keys
+    ):
+        missing_keys.append(embedding_key)
+
     return missing_keys

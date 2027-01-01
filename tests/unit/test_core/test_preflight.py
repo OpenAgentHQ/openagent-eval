@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from openagent_eval.config.models import Config
+from openagent_eval.config.validator import validate_api_keys
 from openagent_eval.core import preflight
 from openagent_eval.core.preflight import find_problems
 from openagent_eval.providers import factory
@@ -68,6 +69,43 @@ def test_names_are_read_as_the_run_reads_them() -> None:
     )
 
     assert find_problems(config) == []
+
+
+@pytest.mark.parametrize(
+    "llm",
+    [
+        {"provider": "mock", "model": "mock"},
+        {"provider": "openai", "model": "m"},
+        {"provider": "openai", "model": "m", "api_key": "llm-only-test-key"},
+    ],
+)
+def test_embedder_needs_its_own_environment_key(
+    monkeypatch: pytest.MonkeyPatch, llm: dict[str, str]
+) -> None:
+    config = make_config(
+        llm=llm,
+        retriever={"provider": "memory", "embedder": {"provider": "openai"}},
+    )
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    assert validate_api_keys(config) == ["OPENAI_API_KEY"]
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only")
+    assert validate_api_keys(config) == []
+
+
+def test_openai_embedder_needs_only_its_own_sdk(installed: set[str]) -> None:
+    config = make_config(
+        retriever={
+            "provider": "memory",
+            "settings": {"documents": [{"content": "example"}]},
+            "embedder": {"provider": " OpenAI "},
+        }
+    )
+    installed.add("sentence_transformers")
+    assert find_problems(config) == []
+    installed.add("openai")
+    assert find_problems(config) == [
+        "Embedder 'openai' needs the package openai, which isn't installed"
+    ]
 
 
 def test_missing_packages_are_reported(installed: set[str]) -> None:

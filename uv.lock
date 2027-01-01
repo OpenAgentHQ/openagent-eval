@@ -3109,7 +3109,7 @@ requires-dist = [
     { name = "numpy", marker = "extra == 'corpus'", specifier = ">=1.24.0" },
     { name = "openagent-eval", extras = ["dev", "evaluation", "corpus", "nli", "datasets", "pdf", "providers", "bedrock", "qdrant", "pinecone", "weaviate", "faiss", "pgvector", "elasticsearch", "opensearch", "bm25", "lancedb", "redis", "mcp"], marker = "extra == 'all'" },
     { name = "openai", marker = "extra == 'dev'", specifier = ">=1.0.0" },
-    { name = "openai", marker = "extra == 'providers'", specifier = ">=1.0.0" },
+    { name = "openai", marker = "extra == 'providers'", specifier = ">=1.55.3" },
     { name = "opensearch-py", extras = ["async"], marker = "extra == 'opensearch'", specifier = ">=2.4,<4" },
     { name = "pgvector", marker = "extra == 'pgvector'", specifier = ">=0.2.0" },
     { name = "pinecone", marker = "extra == 'pinecone'", specifier = ">=11,<12" },
