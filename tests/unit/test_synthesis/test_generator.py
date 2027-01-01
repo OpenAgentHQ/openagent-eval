@@ -82,6 +82,33 @@ class TestChunkText:
             # At least some overlap
             assert end_of_current == start_of_next or len(result) > 1
 
+    @pytest.mark.parametrize(
+        ("text_length", "expected_lengths"),
+        [
+            (1999, [1999]),
+            (2000, [2000]),
+            (2001, [2000, 201]),
+            (3800, [2000, 2000]),
+        ],
+    )
+    def test_no_chunk_that_only_repeats_the_overlap(
+        self, text_length: int, expected_lengths: list[int]
+    ) -> None:
+        """Test that chunking stops once a chunk reaches the end of the text."""
+        result = _chunk_text("a" * text_length, chunk_size=2000, chunk_overlap=200)
+        assert [len(chunk) for chunk in result] == expected_lengths
+
+    @pytest.mark.parametrize(
+        ("text_length", "expected_lengths"), [(2000, [2000]), (3800, [2000, 2000])]
+    )
+    def test_trailing_newline_does_not_add_a_chunk(
+        self, text_length: int, expected_lengths: list[int]
+    ) -> None:
+        """Test that whitespace after the last chunk's text is not worth a chunk."""
+        text = "a" * text_length + "\n"
+        result = _chunk_text(text, chunk_size=2000, chunk_overlap=200)
+        assert [len(chunk) for chunk in result] == expected_lengths
+
     @pytest.mark.parametrize("chunk_overlap", [10, 15])
     def test_overlap_at_least_chunk_size_raises(self, chunk_overlap: int) -> None:
         """Test that chunk_overlap >= chunk_size raises ValueError instead of looping."""
