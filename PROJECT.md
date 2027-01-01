@@ -30,6 +30,7 @@ Building RAG systems is easy. Knowing whether they actually works is hard.
 3. **Blame Attribution** — When answers fail, tell you WHERE: retrieval, generation, or chunking.
 4. **Synthetic Data Generation** — Auto-generate test cases from knowledge base.
 5. **CI/CD Gating** — Run evaluations as tests with threshold-based pass/fail.
+6. **MCP Server** — Let a coding assistant run evaluations and explain failures, locally.
 
 ---
 
@@ -47,6 +48,7 @@ Building RAG systems is easy. Knowing whether they actually works is hard.
 | `oaeval compare exp1 exp2` | Compare experiments |
 | `oaeval list` | List past evaluations |
 | `oaeval doctor` | System diagnostics |
+| `oaeval mcp` | Local MCP server for AI assistants |
 
 ---
 
@@ -66,9 +68,9 @@ Building RAG systems is easy. Knowing whether they actually works is hard.
 
 ## Supported Providers
 
-**LLMs**: OpenAI, Anthropic, Gemini, Groq, Ollama, OpenRouter
+**LLMs**: OpenAI, Anthropic, [Amazon Bedrock](docs/providers/llm/bedrock.md), Gemini, Groq, Ollama, OpenRouter, Mock
 
-**Retrievers**: ChromaDB, Qdrant, Pinecone, Weaviate, FAISS, pgvector, Elasticsearch, BM25, HTTP, Memory, Mock
+**Retrievers**: ChromaDB, Qdrant, Pinecone, Weaviate, FAISS, pgvector, Elasticsearch, LanceDB, BM25, HTTP, Memory, Mock
 
 **Datasets**: JSON, JSONL, CSV, HuggingFace, PDF
 
@@ -91,7 +93,7 @@ No dashboard, no auth, no cloud, no team collab, no fine-tuning. Agent eval in v
 
 ## Tech Stack
 
-Python 3.10+ · uv · Typer + Rich · Pydantic v2 · YAML · pytest · Ragas · DeepEval · Sentence Transformers · HF Evaluate · scikit-learn
+Python 3.11+ · uv · Typer + Rich · Pydantic v2 · YAML · pytest · Ragas · DeepEval · Sentence Transformers · HF Evaluate · scikit-learn
 
 ---
 

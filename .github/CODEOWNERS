@@ -21,6 +21,7 @@
 /openagent_eval/diagnosis/          @himanshu231204
 /openagent_eval/exceptions/         @himanshu231204
 /openagent_eval/integrations/       @himanshu231204
+/openagent_eval/mcp/                @himanshu231204
 /openagent_eval/metrics/            @himanshu231204
 /openagent_eval/plugins/            @himanshu231204
 /openagent_eval/providers/          @himanshu231204
@@ -33,6 +34,8 @@
 /tests/                             @himanshu231204
 /docs/                              @himanshu231204
 /examples/                          @himanshu231204
+/plugins/                           @himanshu231204
+/.claude-plugin/                    @himanshu231204
 
 # Packaging, CI and release
 /pyproject.toml                     @himanshu231204

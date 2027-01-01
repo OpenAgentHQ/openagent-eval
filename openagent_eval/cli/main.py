@@ -9,7 +9,7 @@ from typing import Any
 import typer
 from rich.console import Console
 from rich.text import Text
-from typer.core import TyperGroup
+from typer.core import TyperCommand, TyperGroup
 
 from openagent_eval.cli.banner import create_mini_banner
 from openagent_eval.cli.commands.audit import audit_command
@@ -21,6 +21,7 @@ from openagent_eval.cli.commands.doctor import doctor_command
 from openagent_eval.cli.commands.history import history_command
 from openagent_eval.cli.commands.init import init_command
 from openagent_eval.cli.commands.list_evaluations import list_command
+from openagent_eval.cli.commands.mcp import mcp_command
 from openagent_eval.cli.commands.report import report_command
 from openagent_eval.cli.commands.run import run_command
 from openagent_eval.cli.commands.synth import synth_command
@@ -62,6 +63,15 @@ class VersionAwareGroup(TyperGroup):
         return super().parse_args(ctx, args)
 
 
+class VerboseCommand(TyperCommand):
+    """Applies command-level verbosity only after CLI arguments have been parsed."""
+
+    def invoke(self, ctx: Any) -> Any:
+        if ctx.params.get("verbose"):
+            ctx.call_on_close(configure_logging(verbose=True))
+        return super().invoke(ctx)
+
+
 app = typer.Typer(
     cls=VersionAwareGroup,
     name="oaeval",
@@ -74,6 +84,7 @@ app = typer.Typer(
 
 @app.callback(invoke_without_command=True)
 def main(
+    ctx: typer.Context,
     version: bool = typer.Option(
         None,
         "--version",
@@ -114,7 +125,7 @@ def main(
         verbose=verbose,
     )
     set_context(cli_ctx)
-    configure_logging(verbose=verbose)
+    ctx.call_on_close(configure_logging(verbose=verbose))
 
     # Show banner when invoked without a subcommand (help display)
     try:
@@ -151,18 +162,19 @@ def _handle_error(error: OpenAgentEvalError) -> None:
 
 # Register commands with explicit names
 app.command(name="init")(init_command)
-app.command(name="run")(run_command)
+app.command(name="run", cls=VerboseCommand)(run_command)
 app.command(name="report")(report_command)
 app.command(name="compare")(compare_command)
 app.command(name="history")(history_command)
 app.command(name="list")(list_command)
-app.command(name="doctor")(doctor_command)
+app.command(name="doctor", cls=VerboseCommand)(doctor_command)
 app.command(name="validate")(validate_command)
 app.command(name="delete")(delete_command)
-app.command(name="diagnose")(diagnose_command)
-app.command(name="audit")(audit_command)
-app.command(name="synth")(synth_command)
-app.command(name="test")(test_command)
+app.command(name="diagnose", cls=VerboseCommand)(diagnose_command)
+app.command(name="audit", cls=VerboseCommand)(audit_command)
+app.command(name="synth", cls=VerboseCommand)(synth_command)
+app.command(name="test", cls=VerboseCommand)(test_command)
+app.command(name="mcp")(mcp_command)
 app.add_typer(benchmark_app, name="benchmark")
 
 
@@ -216,7 +228,7 @@ _oaeval_completion() {
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
-    commands="init run report compare list doctor validate delete diagnose audit synth test completion"
+    commands="init run report compare list doctor validate delete diagnose audit synth test mcp completion"
 
     if [[ ${cur} == -* ]]; then
         COMPREPLY=( $(compgen -W "--help --version --quiet --json --no-color --verbose" -- ${cur}) )
@@ -286,6 +298,7 @@ _oaeval() {
         'diagnose:Diagnose evaluation failures and attribute blame'
         'audit:Audit corpus health'
         'test:Run evaluation as CI/CD test with threshold gating'
+        'mcp:Start the local MCP server'
         'completion:Generate shell completion script'
     )
 
@@ -432,6 +445,7 @@ complete -c oaeval -n __oaeval_no_subcommand -a delete -d 'Delete evaluation rep
 complete -c oaeval -n __oaeval_no_subcommand -a diagnose -d 'Diagnose evaluation failures and attribute blame'
 complete -c oaeval -n __oaeval_no_subcommand -a audit -d 'Audit corpus health'
 complete -c oaeval -n __oaeval_no_subcommand -a test -d 'Run evaluation as CI/CD test with threshold gating'
+complete -c oaeval -n __oaeval_no_subcommand -a mcp -d 'Start the local MCP server'
 complete -c oaeval -n __oaeval_no_subcommand -a completion -d 'Generate shell completion script'
 
 # run command options

@@ -49,8 +49,7 @@ pip install "openagent-eval[elasticsearch]"
       provider: elasticsearch
       embedder:
         provider: sentence_transformers
-        settings:
-          model_name: all-MiniLM-L6-v2
+        model: all-MiniLM-L6-v2
       settings:
         index: my_documents
         hosts: http://localhost:9200
@@ -77,7 +76,7 @@ from openagent_eval.core.engine import Engine
 
 config = Config(
     dataset={"path": "data/questions.json"},
-    llm={"provider": "mock"},
+    llm={"provider": "mock", "model": "mock"},
     retriever=RetrieverConfig(
         provider="elasticsearch",
         settings={

@@ -114,6 +114,8 @@ def test_unknown_task_label_is_rejected(report: dict[str, Any]) -> None:
     [
         ("chroma", "chroma"),
         ("Qdrant", "qdrant"),
+        ("OpenSearch", "opensearch"),
+        ("lancedb", "other"),
         ("my-plugin", "other"),
         (None, "other"),
     ],

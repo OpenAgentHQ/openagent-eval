@@ -1,0 +1,64 @@
+# OpenAgent Eval
+
+> OpenAgent Eval is an open-source, local-first Python framework for evaluating RAG systems and AI agents. It provides a command line tool, `oaeval`, and an SDK, `openagent_eval`, with 22 built-in metrics. License: Apache 2.0.
+
+- Install with `pip install openagent-eval`. It needs Python 3.11 or later.
+- The PyPI package is `openagent-eval`, the Python import is `openagent_eval` and the command is `oaeval`.
+- Typical CLI flow: `oaeval init`, `oaeval validate config.yaml`, `oaeval run config.yaml`.
+- To run without API keys or network calls, set both `llm.provider` and `retriever.provider` to `mock`.
+- Since 2.0.0, naming any group under `metrics` turns off the groups you leave out.
+- Metric scores range from 0 to 1. Higher is better for every built-in metric except `hallucination`.
+- `oaeval run` exits 0 even when retrieval failed on every item. Before reporting a score, check `retrieval_failures`, `metric_errors`, `failed_evaluations` and `skipped_metrics` in the report's `summary`. `oaeval test` exits 1 on the first three, but not on skipped metrics.
+- It works with any RAG pipeline and does not depend on LangChain.
+
+The links below open each page's Markdown source. The website is https://openagenthq.github.io/openagent-eval/.
+
+## Get started
+
+- [Quickstart](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/quickstart.md): From a fresh install to a first evaluation report
+- [Installation](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/installation.md): Requirements, optional extras and contributor setup
+- [Testing offline](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/testing-offline.md): Run the whole pipeline with the mock providers
+- [FAQ](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/faq.md): Common questions
+
+## Reference
+
+- [CLI reference](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/cli.md): Every `oaeval` command and option
+- [Python API](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/api.md): Run evaluations from Python code and tests
+- [Metrics](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/metrics.md): All 22 metrics: what they measure, their inputs and their direction
+- [Configuration](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/config-reference.md): The complete `config.yaml` schema
+- [Environment variables](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/environment-variables.md): API keys and other variables that are read
+- [Report formats](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/reports-output-formats.md): Terminal, Markdown, HTML and JSON reports
+
+## Guides
+
+- [CI/CD integration](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/13_cicd_integration.md): Threshold gates with `oaeval test`, the pytest plugin and GitHub Actions
+- [Coding agent plugin](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/coding-agents.md): Skills that teach a coding agent to set up, run and explain evaluations
+- [MCP server](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/mcp.md): Let a coding assistant run evaluations and explain failures with `oaeval mcp`
+- [Plugin development](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/plugin-development.md): Write and register a custom plugin
+- [Architecture](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/architecture.md): Design and component responsibilities
+- [Community benchmarks](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/benchmarks.md): Opt-in sharing of an aggregate-only report summary
+
+## Providers
+
+- [Providers overview](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/index.md): How LLM, retriever and embedder adapters fit together
+- [LLM providers](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/llm/index.md): Choose between OpenAI, Anthropic, Amazon Bedrock, Gemini, Groq, OpenRouter, Ollama and mock
+- [API key setup](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/llm/api-key-setup.md): Set the key for each LLM provider
+- [Adding an LLM provider](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/adding-provider.md): Register your own provider through an entry point
+- [Retrievers](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/retrievers/index.md): Choose between vector stores, search engines, BM25, HTTP, memory and mock
+- [HTTP retriever](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/retrievers/http.md): Connect a retriever that runs behind an HTTP endpoint
+- [Embedders](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/embedders/index.md): When a retriever needs a local embedder, and which to use
+
+## Examples
+
+- [Colab quickstart](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/examples/colab.md): A full tour in the browser with no API keys
+- [RAG evaluation](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/examples/rag.md): A complete RAG evaluation notebook
+- [Corpus health](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/examples/corpus.md): Audit documents for staleness, duplicates, coverage gaps and contradictions
+- [LanceDB retriever](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/examples/lancedb.md): Evaluate search over a local LanceDB table
+
+## Optional
+
+- [Contributing](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/contributing.md): Development setup and pull request steps
+- [Roadmap](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/roadmap.md): Current and planned work
+- [RFC 0001: Community benchmarks](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/rfcs/0001-opt-in-community-benchmarks.md): Design of opt-in benchmark submissions
+- [RFC 0002: Agent pipeline](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/rfcs/0002-agent-pipeline.md): Design of multi-step agent evaluation
+- [RFC 0003: Local MCP server](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/rfcs/0003-local-mcp-server.md): Design of the MCP server

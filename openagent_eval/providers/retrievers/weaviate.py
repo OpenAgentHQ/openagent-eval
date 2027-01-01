@@ -9,6 +9,7 @@ query locally instead. Scores come from Weaviate ``certainty`` (already in
 
 from __future__ import annotations
 
+import asyncio
 import os
 from typing import TYPE_CHECKING, Any
 
@@ -16,6 +17,7 @@ from openagent_eval.exceptions.provider import (
     ProviderConnectionError,
     ProviderExecutionError,
 )
+from openagent_eval.providers._api_keys import clean_api_key
 from openagent_eval.providers.base.retriever import Retriever
 from openagent_eval.providers.models import Document
 from openagent_eval.providers.retrievers._scoring import rank_based_normalize
@@ -56,7 +58,9 @@ class WeaviateRetriever(Retriever):
             api_key: Weaviate API key (omit to read ``WEAVIATE_API_KEY`` env).
         """
         url = url or os.environ.get("WEAVIATE_URL")
-        api_key = api_key or os.environ.get("WEAVIATE_API_KEY")
+        api_key = clean_api_key(
+            api_key or os.environ.get("WEAVIATE_API_KEY"), self.name
+        )
         self._collection = collection
         self._embedder = embedder
 
@@ -123,13 +127,17 @@ class WeaviateRetriever(Retriever):
     ) -> list[Document]:
         """Search the Weaviate collection near the query text."""
         self.validate_inputs(query=query, k=k)
-        try:
+
+        def query_objects() -> list[Any]:
             collection = self._client.collections.get(self._collection)
             # Weaviate returns no metadata unless asked, so request certainty.
             response = collection.query.near_text(
                 query=query, limit=k, return_metadata=["certainty"]
             )
-            objects = response.objects
+            return response.objects
+
+        try:
+            objects = await asyncio.to_thread(query_objects)
         except Exception as exc:
             raise ProviderExecutionError(
                 message=f"Weaviate query failed: {exc}",

@@ -9,6 +9,8 @@ from openagent_eval.config.models import Config, OutputFormat
 from openagent_eval.core import engine
 from openagent_eval.exceptions import ConfigurationError
 from openagent_eval.exceptions.cli import CommandError
+from openagent_eval.exceptions.report import ReportNotFoundError
+from openagent_eval.reports.lookup import resolve_saved_id
 
 if TYPE_CHECKING:
     from openagent_eval.reports.base import ReportGenerator
@@ -88,14 +90,10 @@ def resolve_report_id(
                 exit_code=1,
             ) from exc
 
-    if report_id in ("latest", "latest^"):
-        reports = manager.list_reports(output_dir)
-        if not reports:
-            raise CommandError(message="No reports found", exit_code=1)
-        index = 1 if report_id == "latest^" else 0
-        if index >= len(reports):
-            raise CommandError(message="No previous report found", exit_code=1)
-        report_id = reports[index]["report_id"]
+    try:
+        report_id = resolve_saved_id(report_id, output_dir, manager)
+    except ReportNotFoundError as exc:
+        raise CommandError(message=exc.message, exit_code=1) from exc
 
     try:
         return manager.load_report(report_id, output_dir)
@@ -192,9 +190,16 @@ def execute_evaluation(
     """
     import asyncio
 
+    async def run(evaluator: engine.Engine) -> engine.EvaluationReport:
+        try:
+            return await evaluator.run(dataset_items)
+        finally:
+            await evaluator.aclose()
+
     try:
-        evaluator = engine.Engine(config)
-        return asyncio.run(evaluator.run(dataset_items))
+        # Build the engine before the loop starts: a custom retriever, LLM or
+        # agent may call asyncio.run() in its constructor.
+        return asyncio.run(run(engine.Engine(config)))
     except Exception as e:
         raise ConfigurationError(
             message=f"Evaluation failed: {e}",

@@ -237,7 +237,9 @@ class TerminalReport(ReportGenerator):
                     f"{k}={v:.2f}" for k, v in eval_result.metrics.items()
                 )
                 example_table.add_row(
-                    str(i), eval_result.question[:40], metrics_str[:30]
+                    str(i),
+                    escape(eval_result.question[:40]),
+                    metrics_str[:30],
                 )
             self.console.print(example_table)
 

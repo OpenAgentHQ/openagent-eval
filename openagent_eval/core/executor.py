@@ -3,18 +3,50 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 from openagent_eval.exceptions import MetricExecutionError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+T = TypeVar("T")
+
+# Refilling adds up fractions, which can end just below the requested amount.
+# This is a share of the request, so that a tiny request still has to wait.
+_TOKEN_ROUNDING = 1e-9
+
+
+class _PerLoop(Generic[T]):
+    """One asyncio lock or semaphore for each running event loop.
+
+    They can't be shared between loops, which may run in different threads.
+    """
+
+    def __init__(self, factory: Callable[[], T]) -> None:
+        self._factory = factory
+        self._items: dict[asyncio.AbstractEventLoop, T] = {}
+        self._guard = threading.Lock()
+
+    def get(self) -> T:
+        """Return the running loop's item, creating it on first use."""
+        loop = asyncio.get_running_loop()
+        with self._guard:
+            if loop not in self._items:
+                for old in [known for known in self._items if known.is_closed()]:
+                    del self._items[old]
+                self._items[loop] = self._factory()
+            return self._items[loop]
+
 
 class TokenBucketRateLimiter:
-    """Async token-bucket rate limiter measuring throughput in requests per second."""
+    """Async token-bucket rate limiter measuring throughput in requests per second.
+
+    The limit also holds when event loops in several threads share the limiter.
+    """
 
     def __init__(self, rate: float, capacity: float = 1.0) -> None:
         if rate <= 0:
@@ -25,7 +57,21 @@ class TokenBucketRateLimiter:
         self.capacity = capacity
         self._tokens = capacity
         self._last_refill = time.monotonic()
-        self._lock = asyncio.Lock()
+        self._bucket_lock = threading.Lock()
+        self._turns = _PerLoop(asyncio.Lock)
+
+    def _take(self, tokens: float) -> float:
+        """Consume ``tokens`` and return 0, or return the seconds to wait."""
+        with self._bucket_lock:
+            now = time.monotonic()
+            elapsed = max(0.0, now - self._last_refill)
+            self._tokens = min(self.capacity, self._tokens + elapsed * self.rate)
+            self._last_refill = now
+            missing = tokens - self._tokens
+            if missing > tokens * _TOKEN_ROUNDING:
+                return missing / self.rate
+            self._tokens = max(0.0, self._tokens - tokens)
+            return 0.0
 
     async def acquire(self, tokens: float = 1.0) -> None:
         """Wait until ``tokens`` are available in the bucket, then consume them."""
@@ -34,21 +80,11 @@ class TokenBucketRateLimiter:
         if tokens > self.capacity:
             raise ValueError("requested tokens exceed bucket capacity")
 
-        async with self._lock:
-            now = time.monotonic()
-            elapsed = max(0.0, now - self._last_refill)
-            self._tokens = min(self.capacity, self._tokens + elapsed * self.rate)
-            self._last_refill = now
-
-            if self._tokens < tokens:
-                wait_seconds = (tokens - self._tokens) / self.rate
+        # Callers in one loop take turns. Another loop may take the tokens
+        # during the sleep, so check again after it.
+        async with self._turns.get():
+            while wait_seconds := self._take(tokens):
                 await asyncio.sleep(wait_seconds)
-                now = time.monotonic()
-                elapsed = max(0.0, now - self._last_refill)
-                self._tokens = min(self.capacity, self._tokens + elapsed * self.rate)
-                self._last_refill = now
-
-            self._tokens = max(0.0, self._tokens - tokens)
 
 
 class Executor:
@@ -67,13 +103,15 @@ class Executor:
         """Initialize the executor.
 
         Args:
-            max_workers: Maximum number of parallel workers.
+            max_workers: Maximum number of parallel workers in each event loop.
             timeout: Timeout for individual tasks in seconds.
             rate_limits: Optional per-provider request-per-second caps.
         """
+        if max_workers < 0:
+            raise ValueError("max_workers must be >= 0")
         self.max_workers = max_workers
         self.timeout = timeout
-        self._semaphore = asyncio.Semaphore(max_workers)
+        self._semaphores = _PerLoop(lambda: asyncio.Semaphore(self.max_workers))
         self._thread_pool: ThreadPoolExecutor | None = None
         self._rate_limiters: dict[str, TokenBucketRateLimiter] = {}
         if rate_limits:
@@ -110,8 +148,10 @@ class Executor:
                 failure cancels the remaining coroutines.
         """
 
+        semaphore = self._semaphores.get()
+
         async def _run(coro: Any) -> Any:
-            async with self._semaphore:
+            async with semaphore:
                 if not apply_timeout:
                     return await coro
                 try:

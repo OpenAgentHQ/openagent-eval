@@ -29,7 +29,7 @@ git remote add upstream https://github.com/openagenthq/openagent-eval.git
 
 ```bash
 # Using uv (recommended)
-uv sync
+uv sync --extra corpus --extra bm25
 
 # Or using pip
 pip install -e ".[dev]"

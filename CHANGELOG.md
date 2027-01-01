@@ -10,14 +10,61 @@ Changes for the next release are listed in [`changelog.d/`](https://github.com/O
 
 ## [Unreleased]
 
+---
+
+<!-- towncrier release notes start -->
+
+## [2.0.0] - 2026-12-29
+
+**Check the `metrics` section of your config before upgrading.** Naming any metric group now turns off the groups you leave out. A config that only named `generation` also ran the default retrieval, latency and token metrics in 1.x, and no longer does. To keep them, name every group you want. These are the defaults:
+
+```yaml
+metrics:
+  retrieval: [context_precision, context_recall, mrr]
+  generation: [faithfulness, answer_relevancy]
+  performance: [latency]
+  cost: [token_count]
+```
+
+Configs without a `metrics` section are not affected. A misspelled group name used to be ignored and is now an error. In `oaeval test`, a threshold fails if its metric no longer runs.
+
+### Breaking
+
+- Naming any metric group now disables omitted groups. To retain previous scores, explicitly list all desired groups. Omitting `metrics` or using `metrics: {}` keeps the defaults; `metrics: null` (including a bare `metrics:`) is invalid. Unknown groups are rejected, and validation and CI test commands require at least one metric. The run command warns, but continues, if the config selects no metrics. (#480) (@Harshit-2118)
+
+### Added
+
+- `Engine.run` accepts an `on_item_done` callback that reports progress after each item. (@himanshu231204)
+- `oaeval mcp` starts a local MCP server, so AI assistants can run evaluations, find out why items failed and compare runs. Install it with `openagent-eval[mcp]`. Runs are limited to 50 items by default, unless everything they call is local, and agent evaluations need `--allow-agent-code`. (@himanshu231204)
+
 ### Changed
 
+- `AGENT.md` points to `Release.md` for the release steps instead of a file that was never in the repository. (@himanshu231204)
+- Reuse successful NLI pair scores between metrics while scoring one item without retaining the text across items or runs. (#481) (@Harshit-2118)
+- Update the documented Python version requirement and list all 22 built-in metrics across five categories. (#528) (@kakashsunny)
+- Changelog entries are now separate files in `changelog.d/`, merged into `CHANGELOG.md` at release, so pull requests no longer conflict over them. (#590) (@himanshu231204)
 - Pull request checks finish sooner: lint, tests and the package build run in parallel, coverage is measured once, and the Docker image is built once and only when its inputs change. (#590) (@himanshu231204)
 - Add the Bityodha Developers Discord invite to the README for community discussions and collaboration. (@himanshu231204)
 - Upgrade the issue claim workflow from `actions/github-script@v7` to `actions/github-script@v9` so it runs on Node.js 24 instead of the deprecated Node.js 20. (@srimon12)
 
 ### Fixed
 
+- Skip empty clusters in corpus coverage audits when documents have identical embeddings. (@Pybsama)
+- Report failed model calls and their error messages in diagnosis even when answer relevancy was not measured. (@llllixin)
+- Use only labelled update dates in the corpus staleness check (@jay23606)
+- The corpus staleness audit now ignores numeric `updated_at`-style metadata values that are out of the platform's timestamp range, such as `1e20`, instead of aborting the audit with `OverflowError`. (@jay23606)
+- Setup guides now run `uv sync --extra corpus --extra bm25`, so `uv run pytest` collects without a `numpy` import error. A new test keeps the guides in step. (@jay23606)
+- Show standard Python logs from openagent_eval alongside Loguru messages with `--verbose`. (@iyuzhang)
+- The `pgvector` retriever now scores L2 distances using `1 / (1 + distance)`. Distances of 1 or greater now produce distinct, positive scores. (#494) (@srimon12)
+- `bleu` and `rouge` now fall back to simple scoring when HuggingFace `evaluate` cannot be imported or loaded. Errors from `compute()` and invalid scores still propagate to CI error handling. (#496) (@srimon12)
+- Ignore a `chunk_size` or `chunk_overlap` in item metadata that isn't a number, instead of stopping the whole diagnosis. (#503) (@Nabeel-Ahmad07)
+- The terminal report now renders bracketed text in questions literally, so a question such as `What is RAG in [section 2]?` is no longer cut off and `[/x]` no longer raises a markup error. (#510) (@Ranjan-R-2001)
+- Include the required model in mock LLM documentation examples. (#519) (@MuhammadWaqas5775)
+- Clarify how to report missed thresholds without failing a GitHub Actions job in the CI/CD guide. (@PHJ2000)
+- Clarify plugin entry-point groups and discovery behavior in `docs/plugin-development.md`. (#541) (@sweetytweety2406-wq)
+- `oaeval diagnose` now prioritises advice for known failures and warns when retrieval or generation scores are missing. `DiagnosisReport` and JSON output include per-component `diagnostic_coverage` counts even when recommendations are limited. The health score is unchanged. (#565) (@TraceAndTinker)
+- `oaeval compare` now uses the full-run averages and item counts in a report summary, so text comparisons of truncated JSON reports agree with `--json` and pick the right winner. `--metrics` also filters summary metrics. (#584) (@srimon12)
+- `oaeval diagnose` no longer says "System appears healthy" when items lower the health score without a listed failure. It now says how many had only failures below `--threshold`, and how many agent items could not be checked. (@himanshu231204)
 - The `bm25`, `memory` and `faiss` retrievers accept integer document ids and convert them to strings. One integer id used to stop the whole index from building, so every query failed. (#531) (@PatrikPavlin)
 - Diagnosis uses the retrieval metrics `hit_rate`, `mrr`, `recall_at_k`, `precision_at_k` and `ndcg`, and `hallucination`. A run that scored 0 on retrieval or 1.0 on hallucination used to be reported as healthy. (#535) (@PatrikPavlin)
 - Reject unknown formats in `oaeval audit --output` and `oaeval synth --format` before auditing a corpus or calling a model. (#506) (@SpringYearn)
@@ -30,11 +77,17 @@ Changes for the next release are listed in [`changelog.d/`](https://github.com/O
 - Fix provider class names (`LLMProvider`, `Retriever`) in `docs/contributing.md` and replace `Evaluator` with `Engine` in `docs/04_architecture.md`. (@sweetytweety2406-wq)
 - Fix `uvx` command in `docs/installation.md` to use `uvx --from openagent-eval oaeval`. (#521) (@sweetytweety2406-wq)
 
-
-
 ---
 
-<!-- towncrier release notes start -->
+## [1.1.2] - 2026-12-29
+
+**Upgrade if you use a hosted provider.** Then search your saved reports and logs for `Illegal header value`, and replace any API key you find there. Upgrading doesn't clean up old files.
+
+### Security
+
+- API keys no longer appear in error messages, logs or saved reports when a key contains a line break, a space or another character that can't be sent. This affected the OpenRouter provider and the Qdrant and Weaviate retrievers, the Gemini provider with some versions of its client, and error tracebacks from the OpenAI and Groq providers. Space around a key is now ignored, and other unusable characters are refused before any request. Config errors no longer quote the config's values. (@himanshu231204)
+
+---
 
 ## [1.1.1] - 2026-12-25
 
@@ -779,7 +832,9 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ## Links
 
-[Unreleased]: https://github.com/openagenthq/openagent-eval/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/openagenthq/openagent-eval/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/openagenthq/openagent-eval/compare/v1.1.2...v2.0.0
+[1.1.2]: https://github.com/openagenthq/openagent-eval/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/openagenthq/openagent-eval/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/openagenthq/openagent-eval/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/openagenthq/openagent-eval/compare/v1.0.0...v1.0.1

@@ -25,7 +25,6 @@ from rich.panel import Panel
 from rich.table import Table
 
 from openagent_eval.cli.context import get_context
-from openagent_eval.cli.utils.logs import configure_logging
 from openagent_eval.config.models import LLMConfig
 from openagent_eval.exceptions.synthesis import SynthesisError
 from openagent_eval.providers.factory import get_llm_provider
@@ -76,7 +75,7 @@ def synth_command(
     adversarial_types: str | None = typer.Option(
         None,
         "--types",
-        help="Comma-separated adversarial types to generate (default: all). "
+        help="Comma-separated types for --adversarial (default: all). "
         f"Options: {', '.join(_ADVERSARIAL_TYPES)}",
     ),
     output: str | None = typer.Option(
@@ -163,8 +162,6 @@ def synth_command(
         $ oaeval synth --corpus ./kb/ --count 20 --adversarial --output dataset.json
     """
     ctx = get_context()
-    if verbose:
-        configure_logging(verbose=True)
 
     # Validate inputs
     if not corpus and not text:
@@ -173,6 +170,13 @@ def synth_command(
 
     if corpus and text:
         console.print("[red]Error:[/red] Cannot use both --corpus and --text.")
+        raise typer.Exit(code=2)
+
+    if chunk_overlap >= chunk_size:
+        console.print(
+            f"[red]Error:[/red] --chunk-overlap ({chunk_overlap}) must be smaller "
+            f"than --chunk-size ({chunk_size})."
+        )
         raise typer.Exit(code=2)
 
     # Parse adversarial types
@@ -186,6 +190,10 @@ def synth_command(
             console.print(f"[red]Error:[/red] Invalid adversarial type: {e}")
             console.print(f"[dim]Valid types: {', '.join(_ADVERSARIAL_TYPES)}[/dim]")
             raise typer.Exit(code=2) from e
+
+    if adversarial_types is not None and not adversarial:
+        console.print("[red]Error:[/red] --types requires --adversarial.")
+        raise typer.Exit(code=2)
 
     # Create LLM provider
     try:
@@ -297,7 +305,6 @@ def _create_provider(provider_name: str, model: str) -> LLMProvider:
         provider=provider_name,
         model=model,
         api_key=None,
-        temperature=0.0,
         max_tokens=None,
     )
     return get_llm_provider(config)

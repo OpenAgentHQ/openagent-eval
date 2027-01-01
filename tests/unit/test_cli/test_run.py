@@ -108,6 +108,58 @@ def test_dataset_annotations_resolve_at_runtime(
     assert get_type_hints(helper)[annotation] == list[dict[str, Any]]
 
 
+@pytest.mark.parametrize(
+    "metrics",
+    [
+        None,
+        {},
+        {"retrieval": ["recall_at_k"]},
+        {"generation": ["exact_match"]},
+        {"performance": ["latency"]},
+        {"cost": ["token_count"]},
+        {"agent": ["tool_call_correctness"]},
+        {"retrieval": [], "generation": [], "performance": [], "cost": [], "agent": []},
+    ],
+)
+@patch("openagent_eval.cli.commands.run.load_config_from_path")
+@patch("openagent_eval.cli.commands.run.load_dataset_for_run")
+@patch("openagent_eval.cli.commands.run.execute_evaluation")
+@patch("openagent_eval.cli.commands.run.ReportManager")
+@patch("openagent_eval.cli.commands.run.err_console")
+def test_run_checks_each_metric_group_before_execution(
+    mock_err_console: MagicMock,
+    mock_manager_class: MagicMock,
+    mock_execute: MagicMock,
+    mock_load_dataset: MagicMock,
+    mock_load_config: MagicMock,
+    metrics: dict[str, list[str]] | None,
+    tmp_path: Path,
+) -> None:
+    """Check warnings before provider execution and include all five metric groups."""
+    config = _make_config()
+    config.metrics = MetricsConfig(**(metrics or {}))
+    mock_load_config.return_value = config
+    mock_load_dataset.return_value = [{"question": "q"}]
+    mock_manager_class.return_value.save_report.return_value = tmp_path / "report.json"
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text("dataset: data/questions.json\n", encoding="utf-8")
+    warning_expected = bool(metrics) and not any(metrics.values())
+
+    def execute(*args: object) -> MagicMock:
+        if warning_expected:
+            mock_err_console.print.assert_called_once()
+            assert "No metrics are selected" in mock_err_console.print.call_args.args[0]
+        else:
+            mock_err_console.print.assert_not_called()
+        return MagicMock(summary={})
+
+    mock_execute.side_effect = execute
+
+    result = runner.invoke(app, ["--quiet", "run", str(config_path)])
+    assert result.exit_code == 0, result.output
+    mock_execute.assert_called_once()
+
+
 @pytest.mark.parametrize("metrics", ["nope,alsonope", ",", "", " "])
 @pytest.mark.parametrize("extra", [[], ["--dry-run"]])
 @patch("openagent_eval.cli.commands.run.load_config_from_path")

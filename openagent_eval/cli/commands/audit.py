@@ -23,12 +23,15 @@ from rich.table import Table
 from openagent_eval import __version__
 from openagent_eval.cli.context import get_context
 from openagent_eval.cli.utils.helpers import load_config_from_path
-from openagent_eval.cli.utils.logs import configure_logging
 from openagent_eval.config.models import LLMConfig
 from openagent_eval.corpus.auditor import CorpusAuditor
 from openagent_eval.corpus.models import AuditReport, IssueSeverity
 from openagent_eval.exceptions import ConfigurationError, OpenAgentEvalError
-from openagent_eval.exceptions.corpus import CorpusAuditError, CorpusNotFoundError
+from openagent_eval.exceptions.corpus import (
+    CorpusAuditError,
+    CorpusNotFoundError,
+    CorpusValidationError,
+)
 from openagent_eval.providers.factory import get_llm_provider
 
 if TYPE_CHECKING:
@@ -38,6 +41,14 @@ if TYPE_CHECKING:
 console = Console()
 # Errors stay off stdout, which JSON mode reserves for the report.
 err_console = Console(stderr=True)
+
+
+def _display_text(value: str, target: Console) -> str:
+    """Preserve readable text on streams that cannot encode every character."""
+    return escape(
+        value.encode(target.encoding, errors="backslashreplace").decode(target.encoding)
+    )
+
 
 # Built-in defaults, used when neither a CLI flag nor a config value is given.
 # Kept in sync with the CorpusAuditor / CorpusConfig defaults.
@@ -113,7 +124,7 @@ def _build_audit_llm(
     try:
         return get_llm_provider(LLMConfig(provider=provider, model=model))
     except (OpenAgentEvalError, ImportError) as e:
-        err_console.print(f"[red]Error:[/red] {escape(str(e))}")
+        err_console.print(f"[red]Error:[/red] {_display_text(str(e), err_console)}")
         raise typer.Exit(code=2) from e
 
 
@@ -139,17 +150,21 @@ def audit_command(
     staleness_days: int | None = typer.Option(
         None,
         "--staleness-days",
+        min=1,
         help="Days threshold for staleness detection. [default: 365 or config value]",
     ),
     similarity_threshold: float | None = typer.Option(
         None,
         "--similarity-threshold",
+        min=0.0,
+        max=1.0,
         help="Similarity threshold for duplicate detection (0.0-1.0). "
         "[default: 0.92 or config value]",
     ),
     max_documents: int | None = typer.Option(
         None,
         "--max-documents",
+        min=1,
         help="Maximum documents to audit. [default: 1000 or config value]",
     ),
     llm_provider: str | None = typer.Option(
@@ -212,7 +227,6 @@ def audit_command(
 
     if verbose:
         ctx.verbose = True
-        configure_logging(verbose=True)
 
     # Load the optional corpus config section from a config file. Explicit CLI
     # flags take precedence over the file's values (see _resolve_audit_settings).
@@ -221,12 +235,14 @@ def audit_command(
         try:
             config = load_config_from_path(Path(config_path))
         except ConfigurationError as e:
-            err_console.print(f"[red]Error:[/red] {e.message}")
+            err_console.print(
+                f"[red]Error:[/red] {_display_text(e.message, err_console)}"
+            )
             raise typer.Exit(code=2) from e
         corpus_cfg = config.corpus
         if corpus_cfg is None:
             err_console.print(
-                f"[red]Error:[/red] No 'corpus:' section found in {config_path}"
+                f"[red]Error:[/red] No 'corpus:' section found in {_display_text(config_path, err_console)}"
             )
             raise typer.Exit(code=2)
 
@@ -249,15 +265,18 @@ def audit_command(
         raise typer.Exit(code=2)
 
     # JSON mode prints the report alone, so its output can be piped to a parser.
-    quiet = ctx.quiet or output == "json"
+    json_output = ctx.json_output or output == "json"
+    quiet = ctx.quiet or json_output
     if not quiet:
         console.print(f"[bold blue]OpenAgent Eval[/bold blue] v{__version__}")
-        console.print(f"[dim]Corpus: {corpus_path}[/dim]\n")
+        console.print(f"[dim]Corpus: {_display_text(corpus_path, console)}[/dim]\n")
 
     # Validate path
     path = Path(corpus_path)
     if not path.exists():
-        err_console.print(f"[red]Error:[/red] Path does not exist: {corpus_path}")
+        err_console.print(
+            f"[red]Error:[/red] Path does not exist: {_display_text(corpus_path, err_console)}"
+        )
         raise typer.Exit(code=2)
 
     # Parse checks
@@ -267,31 +286,45 @@ def audit_command(
         valid_checks = {"contradiction", "staleness", "duplicate", "coverage"}
         for check in check_list:
             if check not in valid_checks:
-                err_console.print(f"[red]Error:[/red] Unknown check: {check}")
+                err_console.print(
+                    f"[red]Error:[/red] Unknown check: {_display_text(check, err_console)}"
+                )
                 err_console.print(
                     f"[dim]Valid checks: {', '.join(sorted(valid_checks))}[/dim]"
                 )
                 raise typer.Exit(code=2)
 
     # Create auditor
-    auditor = CorpusAuditor(
-        llm_provider=(
-            _build_audit_llm(corpus_cfg, llm_provider, llm_model)
-            if check_list is None or "contradiction" in check_list
-            else None
-        ),
-        embedding_model=(
-            corpus_cfg.embedding_model if corpus_cfg else _DEFAULT_EMBEDDING_MODEL
-        ),
-        checks=check_list,
-        staleness_days=staleness_days,
-        similarity_threshold=similarity_threshold,
-        max_documents=max_documents,
-    )
+    try:
+        auditor = CorpusAuditor(
+            llm_provider=(
+                _build_audit_llm(corpus_cfg, llm_provider, llm_model)
+                if check_list is None or "contradiction" in check_list
+                else None
+            ),
+            embedding_model=(
+                corpus_cfg.embedding_model if corpus_cfg else _DEFAULT_EMBEDDING_MODEL
+            ),
+            checks=check_list,
+            staleness_days=staleness_days,
+            similarity_threshold=similarity_threshold,
+            max_documents=max_documents,
+        )
+    except CorpusValidationError as e:
+        err_console.print(f"[red]Error:[/red] {_display_text(e.message, err_console)}")
+        raise typer.Exit(code=2) from e
 
     # Run audit with progress
     start_time = time.time()
 
+    # Animated Unicode progress is useful only on a compatible interactive stream.
+    # FORCE_COLOR can enable Rich colors on a pipe without making it a terminal.
+    show_progress = (
+        not quiet
+        and console.is_terminal
+        and console.file.isatty()
+        and not console.options.ascii_only
+    )
     with Progress(
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
@@ -299,7 +332,7 @@ def audit_command(
         TextColumn("[progress.percentage]{task.percentage:>3.0f}%"),
         TimeElapsedColumn(),
         console=console,
-        disable=quiet,
+        disable=not show_progress,
     ) as progress:
         task = progress.add_task("Loading corpus...", total=None)
 
@@ -312,17 +345,21 @@ def audit_command(
             report = asyncio.run(
                 auditor.audit(corpus_path, progress_callback=progress_callback)
             )
-        except CorpusNotFoundError as e:
-            err_console.print(f"[red]Error:[/red] {e.message}")
+        except (CorpusNotFoundError, CorpusValidationError) as e:
+            err_console.print(
+                f"[red]Error:[/red] {_display_text(e.message, err_console)}"
+            )
             raise typer.Exit(code=2) from e
         except CorpusAuditError as e:
-            err_console.print(f"[red]Error:[/red] {escape(e.message)}")
+            err_console.print(
+                f"[red]Error:[/red] {_display_text(e.message, err_console)}"
+            )
             raise typer.Exit(code=3) from e
 
     elapsed = time.time() - start_time
 
     # Output results
-    if output == "json":
+    if json_output:
         _output_json(report, elapsed)
     else:
         _display_report(report, elapsed, verbose)
@@ -337,6 +374,7 @@ def _display_report(report: AuditReport, elapsed: float, verbose: bool) -> None:
         verbose: Whether to show verbose output.
     """
     # Health score panel
+    separator = "-" if console.options.ascii_only else "—"
     score_color = (
         "green"
         if report.health_score >= 0.8
@@ -355,14 +393,14 @@ def _display_report(report: AuditReport, elapsed: float, verbose: bool) -> None:
     console.print()
     console.print(
         Panel(
-            f"[{score_color} bold]{report.health_score:.1%}[/{score_color} bold] — {score_label}",
+            f"[{score_color} bold]{report.health_score:.1%}[/{score_color} bold] {separator} {score_label}",
             title="[bold]Corpus Health Score[/bold]",
             border_style=score_color,
         )
     )
 
     # Summary
-    console.print(f"\n[bold]Summary:[/bold] {report.summary}")
+    console.print(f"\n[bold]Summary:[/bold] {_display_text(report.summary, console)}")
 
     if report.skipped_checks:
         count = len(report.skipped_checks)
@@ -371,17 +409,19 @@ def _display_report(report: AuditReport, elapsed: float, verbose: bool) -> None:
             "(not part of the score):[/yellow]"
         )
         for name, reason in report.skipped_checks.items():
-            console.print(f"  {name}: {escape(reason)}")
+            console.print(
+                f"  {_display_text(name, console)}: {_display_text(reason, console)}"
+            )
     for warning in report.warnings:
-        console.print(f"\n[yellow]Warning:[/yellow] {escape(warning)}")
+        console.print(f"\n[yellow]Warning:[/yellow] {_display_text(warning, console)}")
 
     # Issues table
     if report.issues:
         table = Table(title="Issues Found", show_lines=True)
-        table.add_column("Severity", style="bold", width=10)
-        table.add_column("Type", width=15)
-        table.add_column("Title", min_width=30)
-        table.add_column("Documents", width=20)
+        table.add_column("Severity", style="bold", min_width=8, overflow="fold")
+        table.add_column("Type", min_width=8, overflow="fold")
+        table.add_column("Title", overflow="fold")
+        table.add_column("Documents", overflow="fold")
 
         severity_styles = {
             IssueSeverity.CRITICAL: "red bold",
@@ -401,8 +441,8 @@ def _display_report(report: AuditReport, elapsed: float, verbose: bool) -> None:
             table.add_row(
                 f"[{style}]{issue.severity.value.upper()}[/{style}]",
                 issue.issue_type.value,
-                issue.title,
-                docs,
+                _display_text(issue.title, console),
+                _display_text(docs, console),
             )
 
         console.print()

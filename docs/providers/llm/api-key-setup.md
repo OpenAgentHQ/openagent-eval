@@ -7,9 +7,9 @@ tags:
 
 # LLM API key setup
 
-Hosted LLM providers need an API key before `oaeval run` can call them. This page
-lists the exact environment variable each provider reads, where to get a key, and a
-minimal `config.yaml` snippet you can use.
+Most hosted LLM providers need an API key before `oaeval run` can call them.
+For [Amazon Bedrock](bedrock.md), use AWS credentials and a region, and
+leave `llm.api_key` unset.
 
 !!! tip "Prefer environment variables"
     Put keys in the environment rather than `config.yaml`. If you do set
@@ -21,6 +21,7 @@ minimal `config.yaml` snippet you can use.
 |----------|----------------------|----------|---------------|------------------|
 | [OpenAI](#openai) | `OPENAI_API_KEY` | Yes | `gpt-4o` | `openagent_eval/providers/llm/openai.py:114`, `:120` |
 | [Anthropic](#anthropic) | `ANTHROPIC_API_KEY` | Yes | `claude-sonnet-5-5` | `openagent_eval/providers/llm/anthropic.py:121` |
+| [Amazon Bedrock](bedrock.md) | AWS credential chain | AWS credentials | Supply a model or profile ID | Boto3 |
 | [Gemini](#gemini) | `GEMINI_API_KEY` | Yes | `gemini-2.5-flash` | `openagent_eval/providers/llm/gemini.py:128` |
 | [Groq](#groq) | `GROQ_API_KEY` | Yes | `openai/gpt-oss-120b` | `openagent_eval/providers/llm/groq.py:119`, `:134` |
 | [OpenRouter](#openrouter) | `OPENROUTER_API_KEY` | Yes | `openai/gpt-4o-mini` | `openagent_eval/providers/llm/openrouter.py:117` |
@@ -146,6 +147,7 @@ llm:
 ```yaml title="config.yaml"
 llm:
   provider: mock
+  model: mock
 ```
 
 ## Run

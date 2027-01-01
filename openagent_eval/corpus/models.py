@@ -60,7 +60,7 @@ class AuditReport(BaseModel):
         checks_performed: Which checks were run.
         skipped_checks: Checks that could not run, with the reason. They don't
             count towards the health score.
-        warnings: Problems that make a performed check incomplete.
+        warnings: Problems that make the audit or a performed check incomplete.
         timestamp: When the audit was performed.
         summary: High-level summary text.
         metadata: Additional audit metadata.

@@ -125,7 +125,7 @@ class MemoryRetriever(Retriever):
     async def retrieve(
         self,
         query: str,
-        k: int = 5,
+        k: int | None = None,
         *,
         ground_truth_contexts: list[str] | None = None,
     ) -> list[Document]:
@@ -139,8 +139,8 @@ class MemoryRetriever(Retriever):
             Up to ``k`` ``Document`` objects ranked by cosine similarity
             (score in ``[0, 1]``).
         """
+        k = self._k if k is None else k
         self.validate_inputs(query=query, k=k)
-        k = k or self._k
         await self._ensure_index()
 
         if self._matrix is None or self._matrix.shape[0] == 0:

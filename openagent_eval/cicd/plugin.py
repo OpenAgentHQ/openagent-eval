@@ -27,11 +27,13 @@ from __future__ import annotations
 import asyncio
 import sys
 import time
+from contextlib import aclosing
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from openagent_eval.cicd.models import CICDConfig, EvaluationGate, ThresholdConfig
 from openagent_eval.cicd.thresholds import EvaluationResult, ThresholdEvaluator
+from openagent_eval.config.validator import uses_retriever
 from openagent_eval.utils.summary import describe_measurement_failures
 
 if TYPE_CHECKING:
@@ -164,16 +166,6 @@ def describe_failure(result: EvaluationResult) -> str:
     return "\n".join(["OpenAgent Eval gate failed:", *(f"  {r}" for r in reasons)])
 
 
-def _uses_retriever(eval_config: Any) -> bool:
-    """Whether the config itself names a retriever or a retrieval metric."""
-    configured: set[str] = getattr(eval_config, "model_fields_set", set())
-    if "retriever" in configured:
-        return True
-    metrics = getattr(eval_config, "metrics", None)
-    requested: set[str] = getattr(metrics, "model_fields_set", set())
-    return "retrieval" in requested and bool(getattr(metrics, "retrieval", None))
-
-
 def _run_failures(eval_config: Any, summary: dict[str, Any]) -> list[str]:
     """List what stopped the run from measuring everything it was asked to.
 
@@ -184,7 +176,7 @@ def _run_failures(eval_config: Any, summary: dict[str, Any]) -> list[str]:
     failures: list[str] = []
     if failed_items := summary.get("failed_evaluations", 0):
         failures.append(f"Evaluation failed for {failed_items} item(s)")
-    if not _uses_retriever(eval_config):
+    if not uses_retriever(eval_config):
         summary = {**summary, "retrieval_failures": 0}
     failures.extend(describe_measurement_failures(summary))
     return failures
@@ -234,6 +226,7 @@ class OAEvalPlugin:
     def run_evaluation_from_config(cicd_config: CICDConfig) -> EvaluationResult:
         """Run an evaluation using the configured gates and timeout."""
         from openagent_eval.config.loader import load_config
+        from openagent_eval.config.validator import validate_metric_selection
         from openagent_eval.core.engine import Engine
 
         if not cicd_config.config_path:
@@ -243,25 +236,27 @@ class OAEvalPlugin:
             raise FileNotFoundError(f"Config file not found: {config_path}")
 
         eval_config = load_config(str(config_path))
+        validate_metric_selection(eval_config.metrics)
         timeout = cicd_config.timeout
         start_time = time.time()
 
         try:
-            # Create engine and run
-            engine = Engine(eval_config)
-
-            # Load dataset
             from openagent_eval.cli.utils.helpers import load_dataset_for_run
 
             dataset_items = load_dataset_for_run(eval_config)
 
-            # Apply the timeout inside the loop that owns the evaluation.
-            # Timing out Future.result() alone leaves the worker running
-            # and executor shutdown waits for it to finish.
-            def run_with_timeout() -> Any:
-                return asyncio.run(
-                    asyncio.wait_for(engine.run(dataset_items), timeout=timeout)
-                )
+            async def run_with_timeout(engine: Engine) -> Any:
+                # Cancel the evaluation on timeout, then finish cleanup on the
+                # same loop before asyncio.run closes it.
+                async with aclosing(engine):
+                    return await asyncio.wait_for(
+                        engine.run(dataset_items), timeout=timeout
+                    )
+
+            def evaluate() -> Any:
+                # Build the engine before the loop starts: a custom retriever,
+                # LLM or agent may call asyncio.run() in its constructor.
+                return asyncio.run(run_with_timeout(Engine(eval_config)))
 
             # Run async evaluation. Use get_running_loop() instead of
             # get_event_loop(): after any completed asyncio.run() in the
@@ -275,14 +270,14 @@ class OAEvalPlugin:
             try:
                 asyncio.get_running_loop()
             except RuntimeError:
-                result = run_with_timeout()
+                result = evaluate()
             else:
                 # We're already inside a live async context; offload to a
                 # thread and run it there, preserving the timeout.
                 import concurrent.futures
 
                 with concurrent.futures.ThreadPoolExecutor() as pool:
-                    result = pool.submit(run_with_timeout).result()
+                    result = pool.submit(evaluate).result()
 
             # Extract metrics from summary
             metrics = result.summary.get("metrics_summary", {})
