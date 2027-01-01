@@ -25,6 +25,7 @@ def list_command(
         10,
         "--limit",
         "-l",
+        min=1,
         help="Number of evaluations to show.",
     ),
     output: str | None = typer.Option(
