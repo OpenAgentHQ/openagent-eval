@@ -35,7 +35,7 @@ class ConfigCheck(BaseModel):
     pipeline: str
     provider: str
     model: str
-    retriever: str
+    retriever: str | None = Field(description="Null for agent runs, which use none")
     metrics: list[str]
     items: int | None = Field(description="Null when the dataset isn't loaded yet")
     missing_api_keys: list[str]

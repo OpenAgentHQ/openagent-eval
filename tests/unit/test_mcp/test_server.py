@@ -111,6 +111,32 @@ async def test_check_config_explains_what_blocks_a_run(
     assert not (project / "reports").exists()
 
 
+async def test_check_config_names_a_broken_env_config(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OAEVAL_CONFIG", str(project / "missing.yaml"))
+    async with Client(create_server(make_settings(project))) as client:
+        with pytest.raises(ToolError, match="OAEVAL_CONFIG is set to .*missing.yaml"):
+            await client.call_tool("check_config", {})
+
+
+async def test_check_config_says_that_a_config_is_a_mapping(project: Path) -> None:
+    (project / "config.yaml").write_text("- dataset\n- llm\n", encoding="utf-8")
+    async with Client(create_server(make_settings(project))) as client:
+        with pytest.raises(ToolError, match="must be a mapping .* contains a list"):
+            await client.call_tool("check_config", {})
+
+
+async def test_check_config_shows_a_retriever_only_if_it_is_used(project: Path) -> None:
+    server = create_server(make_settings(project, allow_agent_code=True))
+    async with Client(server) as client:
+        assert (await call(client, "check_config"))["retriever"] == "mock"
+        write_agent(project, "right")
+        check = await call(client, "check_config")
+
+    assert (check["pipeline"], check["retriever"]) == ("agent", None)
+
+
 async def test_check_config_reports_a_missing_dataset(project: Path) -> None:
     (project / "data.json").unlink()
     async with Client(create_server(make_settings(project))) as client:

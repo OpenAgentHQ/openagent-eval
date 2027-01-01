@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
-from openagent_eval.config.discovery import find_config_file
+from openagent_eval.config.discovery import broken_env_config, find_config_file
 from openagent_eval.config.loader import load_config
 from openagent_eval.core.preflight import has_plugin, is_installed
 from openagent_eval.exceptions import OpenAgentEvalError
@@ -38,12 +38,24 @@ def resolve_config_path(config_path: str | None, project_dir: Path) -> Path:
     project = project_dir.resolve()
     if config_path is None:
         found = find_config_file(project)
+        if env_config := broken_env_config():
+            raise MCPRequestError(
+                f"OAEVAL_CONFIG is set to {env_config}, which isn't a file. "
+                "Correct or remove the variable and restart the server, or pass "
+                "config_path."
+            )
         if found is None:
             raise MCPRequestError(
                 f"No config file found in {project}. Pass config_path, "
                 "or create one with 'oaeval init'."
             )
         path = found.resolve()
+        if os.environ.get("OAEVAL_CONFIG") and not path.is_relative_to(project):
+            raise MCPRequestError(
+                f"Config {path}, set in OAEVAL_CONFIG, is outside the project "
+                f"{project}. Correct or remove the variable and restart the "
+                "server, or pass config_path."
+            )
     else:
         path = (project / config_path).resolve()
     if not path.is_relative_to(project):

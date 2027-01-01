@@ -55,6 +55,18 @@ def find_config_file(start_dir: Path | None = None) -> Path | None:
     return None
 
 
+def broken_env_config() -> str | None:
+    """Return the value of OAEVAL_CONFIG if it is set but names no file.
+
+    ``find_config_file`` looks nowhere else while the variable is set, so this
+    is then the reason that it found nothing.
+    """
+    env_config = os.environ.get(_CONFIG_ENV_VAR)
+    if env_config and not Path(env_config).is_file():
+        return env_config
+    return None
+
+
 def _check_directory(directory: Path) -> Path | None:
     """Check if a directory contains a config file.
 

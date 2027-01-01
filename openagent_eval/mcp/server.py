@@ -239,7 +239,7 @@ class EvalTools:
             pipeline=config.pipeline,
             provider=config.llm.provider,
             model=config.llm.model,
-            retriever=config.retriever.provider,
+            retriever=config.retriever.provider if config.pipeline == "rag" else None,
             metrics=[
                 *metrics.retrieval,
                 *metrics.generation,

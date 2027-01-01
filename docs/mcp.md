@@ -76,6 +76,10 @@ Claude Desktop reads it from:
 
 Some clients don't pass your shell's environment to the server. If `check_config` reports a missing API key, set it in `env` (`environment` in OpenCode). If the client can't find `oaeval`, use its full path.
 
+### Which config is used
+
+A tool call without `config_path` uses the file named in `OAEVAL_CONFIG`, if the server's environment sets that variable. Otherwise it uses the `config.yaml` or `oaeval.yaml` in the project folder. The file must be inside the project in both cases. Set the variable as an absolute path: a relative one starts at the folder the server was started in, not at `--project-dir`.
+
 ### Tested clients
 
 | Client | Tested |

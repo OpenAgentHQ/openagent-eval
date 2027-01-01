@@ -6,8 +6,9 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
-from openagent_eval.config.discovery import find_config_file
+from openagent_eval.config.discovery import broken_env_config, find_config_file
 
 __all__ = ["find_config_file", "get_config_path"]
 
@@ -41,6 +42,13 @@ def get_config_path(explicit_path: str | None = None) -> Path:
     # Auto-discover
     found = find_config_file()
     if found is None:
+        if env_config := broken_env_config():
+            console.print(
+                "[red]Error:[/red] OAEVAL_CONFIG is set to "
+                f"{escape(env_config)}, which isn't a file"
+            )
+            console.print("[dim]Tip: Correct the variable or unset it[/dim]")
+            raise typer.Exit(code=2)
         console.print("[red]Error:[/red] No configuration file found")
         console.print(
             "[dim]Searched for: config.yaml, config.yml, oaeval.yaml, oaeval.yml[/dim]"
