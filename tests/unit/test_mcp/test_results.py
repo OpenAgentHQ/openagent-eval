@@ -75,6 +75,56 @@ def test_details_shows_items_whose_scores_were_not_measured(
     assert results.details(report, worst=5).worst_items[0].problem == problem
 
 
+def test_details_shows_all_problems_on_a_ranked_item() -> None:
+    item = make_item(
+        "q",
+        {"exact_match": 0.5, "mrr": 0.0, "bleu": 0.0},
+        metadata={
+            "retrieval_error": "refused",
+            "metric_errors": {"mrr": "x", "bleu": "y"},
+        },
+    )
+
+    shown = results.details(make_report([item]), worst=1, metric="exact_match")
+
+    problem = shown.worst_items[0].problem
+    assert problem is not None
+    assert "retrieval failed: refused" in problem
+    assert "metrics failed: bleu, mrr" in problem
+
+
+def test_long_retrieval_error_does_not_hide_metric_failures() -> None:
+    item = make_item(
+        "q",
+        {"mrr": 0.0},
+        metadata={"retrieval_error": "x" * 600, "metric_errors": {"mrr": "x"}},
+    )
+
+    problem = results.details(make_report([item]), worst=1).worst_items[0].problem
+
+    assert problem is not None
+    assert "retrieval failed" in problem and "metrics failed: mrr" in problem
+    assert len(problem) <= results.MAX_TEXT + 1
+
+
+def test_details_counts_only_relevant_failures_for_the_selected_metric() -> None:
+    report = make_report(
+        [
+            make_item(
+                "unrelated",
+                {"exact_match": 1.0, "mrr": 0.0},
+                metadata={"metric_errors": {"mrr": "error"}},
+            ),
+            make_item("low", {"exact_match": 0.5}),
+        ]
+    )
+
+    assert results.details(report, worst=0, metric="exact_match").more_items == 1
+    shown = results.details(report, worst=5, metric="exact_match")
+    assert [item.question for item in shown.worst_items] == ["low"]
+    assert results.details(report, worst=0).more_items == 2
+
+
 def test_details_cuts_long_text() -> None:
     item = make_item("q", {"mrr": 0.0}, answer="x" * 501, contexts=["y" * 600] * 6)
 

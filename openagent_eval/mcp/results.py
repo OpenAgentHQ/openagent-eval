@@ -105,8 +105,7 @@ def details(report: Report, worst: int, metric: str | None = None) -> ReportDeta
     ranked: list[tuple[float, int, Item]] = []
     for index, item in enumerate(items):
         score = _item_quality(item, names, lower)
-        problem = _problem(item)
-        if problem is None and (score is None or score >= 1.0):
+        if (score is None or score >= 1.0) and _problem(item, metric) is None:
             continue
         ranked.append((1.0 if score is None else score, index, item))
     ranked.sort(key=lambda entry: entry[:2])
@@ -221,23 +220,32 @@ def _item_quality(item: Item, names: set[str], lower: set[str]) -> float | None:
     return average_quality(scores, lower)
 
 
-def _problem(item: Item) -> str | None:
-    """Why this item's scores don't reflect the answer, if they don't."""
+def _problem(item: Item, metric: str | None = None) -> str | None:
+    """Filter metric failures for ranking, but show all problems in item details."""
     metadata = item.get("metadata") or {}
+    problems = []
     if metadata.get("failed"):
-        return _cut(f"item failed: {metadata.get('error')}")[0]
+        problems.append(f"item failed: {metadata.get('error')}")
     if metadata.get("retrieval_error"):
-        return _cut(f"retrieval failed: {metadata['retrieval_error']}")[0]
-    if errors := metadata.get("metric_errors"):
-        return _cut(f"metrics failed: {', '.join(sorted(errors))}")[0]
-    return None
+        problems.append(f"retrieval failed: {metadata['retrieval_error']}")
+    errors = metadata.get("metric_errors")
+    if errors and (metric is None or metric in errors):
+        problems.append(f"metrics failed: {', '.join(sorted(errors))}")
+    if not problems:
+        return None
+    message = "; ".join(problems)
+    if len(message) <= MAX_TEXT:
+        return message
+    # Leave room for every failure, even after a long provider error.
+    limit = (MAX_TEXT + 1 - 2 * (len(problems) - 1)) // len(problems) - 1
+    return "; ".join(_cut(problem, limit)[0] for problem in problems)
 
 
-def _cut(text: object) -> tuple[str, bool]:
+def _cut(text: object, limit: int = MAX_TEXT) -> tuple[str, bool]:
     value = "" if text is None else str(text)
-    if len(value) <= MAX_TEXT:
+    if len(value) <= limit:
         return value, False
-    return value[:MAX_TEXT] + "…", True
+    return value[:limit] + "…", True
 
 
 def _detail(item: Item) -> ItemDetail:
