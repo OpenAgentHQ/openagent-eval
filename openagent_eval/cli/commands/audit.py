@@ -22,6 +22,7 @@ from rich.table import Table
 
 from openagent_eval import __version__
 from openagent_eval.cli.context import get_context
+from openagent_eval.cli.utils.exit_codes import PROVIDER_ERROR, exit_code_for
 from openagent_eval.cli.utils.helpers import load_config_from_path
 from openagent_eval.config.models import LLMConfig
 from openagent_eval.corpus.auditor import CorpusAuditor
@@ -107,7 +108,7 @@ def _build_audit_llm(
     """Build the contradiction judge from CLI flags or the config section.
 
     Returns None when no LLM was asked for. Exits with code 2 when the
-    settings are incomplete or the provider can't be created.
+    settings are incomplete, and with code 4 when the provider can't be created.
     """
     if corpus_cfg is not None:
         provider = provider or corpus_cfg.llm_provider
@@ -125,7 +126,7 @@ def _build_audit_llm(
         return get_llm_provider(LLMConfig(provider=provider, model=model))
     except (OpenAgentEvalError, ImportError) as e:
         err_console.print(f"[red]Error:[/red] {_display_text(str(e), err_console)}")
-        raise typer.Exit(code=2) from e
+        raise typer.Exit(code=PROVIDER_ERROR) from e
 
 
 def audit_command(
@@ -218,7 +219,8 @@ def audit_command(
         None. Displays a health score and a list of detected corpus issues to the console,
         or outputs JSON to standard output.
         Raises typer.Exit(code=2) if config loading, corpus paths, or checks are invalid.
-        Raises typer.Exit(code=3) if the audit process runs into execution failures.
+        Raises typer.Exit(code=4) if the LLM provider can't be created.
+        Raises typer.Exit(code=6) if the audit fails or none of its checks can run.
 
     Example:
         $ oaeval audit ./knowledge_base/ --checks contradiction,duplicate --verbose
@@ -354,7 +356,7 @@ def audit_command(
             err_console.print(
                 f"[red]Error:[/red] {_display_text(e.message, err_console)}"
             )
-            raise typer.Exit(code=3) from e
+            raise typer.Exit(code=exit_code_for(e)) from e
 
     elapsed = time.time() - start_time
 

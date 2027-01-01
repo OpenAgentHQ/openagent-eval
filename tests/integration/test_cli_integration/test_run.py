@@ -63,9 +63,10 @@ def test_run_shows_progress(runner: CliRunner, sample_config: Path) -> None:
     assert result.output is not None
 
 
-@pytest.mark.parametrize("command", ["run", "test"])
+@pytest.mark.parametrize(("command", "exit_code"), [("run", 4), ("test", 1)])
 def test_missing_llm_fails_with_short_error(
     command: str,
+    exit_code: int,
     runner: CliRunner,
     sample_config: Path,
     sample_dataset: Path,
@@ -85,7 +86,7 @@ def test_missing_llm_fails_with_short_error(
     result = runner.invoke(app, [command, str(sample_config)])
 
     output = re.sub(r"\x1b\[[0-9;]*m", "", result.output)  # CI forces colors on
-    assert result.exit_code == 1
+    assert result.exit_code == exit_code
     # Rich would drop the bracketed parts if they weren't escaped.
     assert "[openai]" in output
     assert "[providers]" in output

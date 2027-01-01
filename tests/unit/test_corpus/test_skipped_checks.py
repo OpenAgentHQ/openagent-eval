@@ -149,7 +149,7 @@ def test_cli_reports_a_provider_that_cannot_be_created(corpus, monkeypatch):
         ["audit", str(corpus), "--llm-provider", "openai", "--llm-model", "gpt-4o"],
     )
 
-    assert result.exit_code == 2
+    assert result.exit_code == 4
     assert "Error:" in _plain(result.output)
 
 
@@ -198,7 +198,7 @@ def test_cli_json_is_parseable_without_quiet(corpus):
 @pytest.mark.parametrize(
     ("options", "exit_code"),
     [
-        (["--checks", "contradiction"], 3),
+        (["--checks", "contradiction"], 6),
         (["--llm-provider", "openai"], 2),
         (["--checks", "nonsense"], 2),
     ],

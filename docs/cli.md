@@ -189,7 +189,7 @@ oaeval diagnose reports/<report-id>.json --threshold 0.5
 
 Run `oaeval audit ./docs --checks staleness` to see the report in the terminal. Add `--output json` to get a JSON report. Any other value for `--output` exits with code 2 before the audit starts. Invalid corpus input (including unsupported single files and empty corpora) also exits with code 2 and a diagnostic on stderr; JSON mode leaves stdout empty on error. Redirected terminal reports omit animated progress; on non-Unicode output streams, characters that cannot be encoded are shown as readable escapes.
 
-A check that can't run is skipped, and the report gives the reason. For example, `coverage` needs at least 4 documents. If none of the selected checks can run, there is no score to report: the command exits with code 3, and JSON mode leaves stdout empty. In the SDK, `CorpusAuditor.audit()` raises `CorpusAuditError`.
+A check that can't run is skipped, and the report gives the reason. For example, `coverage` needs at least 4 documents. If none of the selected checks can run, there is no score to report: the command exits with code 6, and JSON mode leaves stdout empty. In the SDK, `CorpusAuditor.audit()` raises `CorpusAuditError`.
 
 ## `oaeval synth`
 
@@ -320,10 +320,12 @@ The CLI returns the following exit codes so scripts and CI/CD pipelines can chec
 | `0` | Success |
 | `1` | General or runtime error |
 | `2` | Invalid CLI usage or configuration error |
-| `3` | Dataset error |
-| `4` | Provider error |
-| `5` | Metric error |
-| `6` | Corpus error |
+| `3` | Dataset error, such as a missing or invalid dataset file |
+| `4` | Provider error, such as an unknown provider name or a missing API key |
+| `5` | Metric error, such as an unknown metric name |
+| `6` | Corpus error: an audit failed, or none of its checks could run |
+
+Two commands that check something have their own use for these codes. `oaeval validate` exits with code 2 for every problem it finds. `oaeval test` exits with code 1 when the evaluation fails or misses a threshold, and with code 2 for a configuration error.
 
 ## Config auto-discovery
 

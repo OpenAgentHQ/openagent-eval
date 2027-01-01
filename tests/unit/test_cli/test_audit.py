@@ -255,7 +255,7 @@ class TestAuditIntegration:
 
         result = runner.invoke(app, ["audit", str(corpus_dir)])
 
-        assert result.exit_code == 3
+        assert result.exit_code == 6
         assert "error" in result.output.lower()
 
     @patch("openagent_eval.cli.commands.audit.CorpusAuditor")

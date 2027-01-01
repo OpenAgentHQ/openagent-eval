@@ -25,6 +25,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from openagent_eval.cli.context import get_context
+from openagent_eval.cli.utils.exit_codes import PROVIDER_ERROR, exit_code_for
 from openagent_eval.config.models import LLMConfig
 from openagent_eval.exceptions.synthesis import SynthesisError
 from openagent_eval.providers.factory import get_llm_provider
@@ -153,10 +154,10 @@ def synth_command(
     Returns:
         None. Saves the synthetic dataset to the specified output file, prints a summary
         to the console, or outputs JSON to standard output.
-        Raises typer.Exit(code=2) if arguments are contradictory or invalid, or if LLM
-        provider creation fails.
+        Raises typer.Exit(code=2) if arguments are contradictory or invalid.
+        Raises typer.Exit(code=4) if the LLM provider can't be created.
         Raises typer.Exit(code=1) if the synthesis generation process fails or
-        generates no test cases.
+        generates no test cases, or the code of the error that stopped it.
 
     Example:
         $ oaeval synth --corpus ./kb/ --count 20 --adversarial --output dataset.json
@@ -200,7 +201,7 @@ def synth_command(
         provider = _create_provider(llm_provider, llm_model)
     except Exception as e:
         console.print(f"[red]Error:[/red] Failed to create LLM provider: {e}")
-        raise typer.Exit(code=2) from e
+        raise typer.Exit(code=PROVIDER_ERROR) from e
 
     # Create generator
     generator = SyntheticDataGenerator(
@@ -228,7 +229,7 @@ def synth_command(
         if e.details:
             for key, value in e.details.items():
                 console.print(f"  [dim]{key}:[/dim] {value}")
-        raise typer.Exit(code=1) from e
+        raise typer.Exit(code=exit_code_for(e)) from e
 
     if not dataset.test_cases:
         console.print(
