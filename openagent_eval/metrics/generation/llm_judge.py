@@ -34,15 +34,38 @@ _JSON_START_RE = re.compile(
 )
 _OBJECT_START_RE = re.compile(r'\{\s*"[^"]*"\s*:')
 _VERDICT_BOUNDARY_RE = re.compile(r"[.`!?][ \t]*(?:final[ \t]+)?verdict\s*:\s*$", re.I)
+_TRAILING_COMMA_RE = re.compile(r",[ \t\r\n]*([}\]])")
 _FENCE_END_RE = re.compile(r"\s*```")
 _SCORE_LABEL_RE = re.compile(r"score\s*[:=]\s*(\d+\.?\d*(?:e[+-]?\d+)?)", re.IGNORECASE)
 _BARE_DECIMAL_RE = re.compile(r"^\s*(\d+\.?\d*)\s*$")
+
+
+def _decode_container(
+    decoder: json.JSONDecoder, text: str, start: int
+) -> tuple[Any, int]:
+    """Allow one trailing comma only if the entire outer container then decodes."""
+    try:
+        return decoder.raw_decode(text, start)
+    except json.JSONDecodeError as exc:
+        # Python versions point at either the comma or the closing delimiter.
+        comma = exc.pos
+        if text[comma : comma + 1] != ",":
+            comma = start + len(text[start:comma].rstrip(" \t\r\n")) - 1
+        if comma <= start or text[comma] != ",":
+            raise
+        close = _TRAILING_COMMA_RE.match(text, comma)
+        if not close:
+            raise
+        value = decoder.decode(text[start:comma] + close[1])
+        return value, close.end()
 
 
 def _fragment_end(text: str, start: int) -> int:
     """Find the boundary of a malformed container without decoding its children."""
     depth = 1
     quoted = escaped = False
+    array_start: int | None = None
+    array_depth = 0
     for i in range(start + 1, len(text)):
         char = text[i]
         if escaped:
@@ -50,7 +73,19 @@ def _fragment_end(text: str, start: int) -> int:
         elif quoted and char == "\\":
             escaped = True
         elif char == '"':
+            # A balanced [1] before the closing quote is part of the string.
+            # A quote inside an open array can start a new verdict after a
+            # truncated draft. Resume at the outer array, never a child.
+            if array_start is not None:
+                if array_depth:
+                    return array_start
+                array_start = None
             quoted = not quoted
+        elif array_start is not None and array_depth:
+            if char == "[":
+                array_depth += 1
+            elif char == "]":
+                array_depth -= 1
         elif char in "[{":
             if depth == 1 and _JSON_START_RE.match(text, i):
                 # Resume at the container itself, never at an array's first
@@ -62,7 +97,8 @@ def _fragment_end(text: str, start: int) -> int:
                     and char == "["
                     and text[start:i].rstrip(" \t").endswith(("\n", ":", "`"))
                 ):
-                    return i
+                    array_start = i
+                    array_depth = 1
                 if _OBJECT_START_RE.match(text, i) and (
                     quoted or text[start:i].rstrip()[-1] not in ":,[{"
                 ):
@@ -73,7 +109,7 @@ def _fragment_end(text: str, start: int) -> int:
             depth -= 1
             if depth == 0:
                 return i + 1
-    return len(text)
+    return array_start if array_start is not None else len(text)
 
 
 _PremiseSource = Literal["question", "contexts", "ground_truth"]
@@ -350,19 +386,11 @@ class LLMJudgeMetric(BaseMetric):
             start = match.start("container")
             prose.append(text[end : match.start()])
             try:
-                value, end = decoder.raw_decode(text, start)
+                value, end = _decode_container(decoder, text, start)
             except json.JSONDecodeError:
                 # Mask the entire broken fragment, including nested examples.
                 end = _fragment_end(text, start)
-                fragment = text[start:end]
-                # Tolerate a single trailing comma on the outer object only.
-                body = fragment[:-1].rstrip()
-                if not fragment.endswith("}") or not body.endswith(","):
-                    continue
-                try:
-                    value = json.loads(body[:-1] + "}", strict=False)
-                except json.JSONDecodeError:
-                    continue
+                continue
 
             if not isinstance(value, dict) or not any(
                 key.lower() == "score" for key in value

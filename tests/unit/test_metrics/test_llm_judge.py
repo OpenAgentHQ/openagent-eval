@@ -549,3 +549,26 @@ async def test_judge_recovers_after_truncated_draft(
     judge = AsyncLLMJudgeMetric(provider=_AsyncProvider(reply))
     assert judge.evaluate(premise="Q?", hypothesis="A.").score == expected
     assert (await judge.evaluate_async(premise="Q?", hypothesis="A.")).score == expected
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        ('{"score":0.0,"reason":"Citations: [1]","example":{"score":1.0},}', 0.0),
+        ('{"score":1.0,"reason":"Citations: [1]","example":{"score":0.0},}', 1.0),
+        ('["Citations: [1]",",",{"score":1.0},]\nScore: 0.4', 0.4),
+        ('{"score":0,"reason":"Refs: [1","example":{"score":1}, }', 0.0),
+        (
+            '{"reason":"Refs: [[1], [2]]","example":{"score":1},"score": } Score: 0.4',
+            0.4,
+        ),
+        (r'{"reason":"Refs: [1] \"Score: 1\"","example":{"score":1},} Score: 0.4', 0.4),
+        ('Draft {"name":"Al\nVerdict: [[1], {"score":1}]\nScore: 0.4', 0.4),
+    ],
+)
+async def test_judge_distinguishes_quoted_citations_from_verdict_arrays(
+    reply: str, expected: float
+) -> None:
+    judge = AsyncLLMJudgeMetric(provider=_AsyncProvider(reply))
+    assert judge.evaluate(premise="Q?", hypothesis="A.").score == expected
+    assert (await judge.evaluate_async(premise="Q?", hypothesis="A.")).score == expected
