@@ -36,6 +36,16 @@ def test_default_survives_config_round_trip() -> None:
     assert EmbedderConfig(provider="sentence_transformers").model == "all-MiniLM-L6-v2"
 
 
+def test_only_explicit_models_survive_exclude_unset() -> None:
+    config = EmbedderConfig(provider="openai")
+    partial = config.model_dump(exclude_unset=True)
+    assert partial == {"provider": "openai"}
+    partial["provider"] = "sentence_transformers"
+    assert EmbedderConfig.model_validate(partial).model == "all-MiniLM-L6-v2"
+    explicit = EmbedderConfig(provider="openai", model="text-embedding-3-small")
+    assert explicit.model_dump(exclude_unset=True)["model"] == explicit.model
+
+
 async def test_out_of_order_rows_across_batches(sdk: Mock) -> None:
     client = sdk.return_value
 

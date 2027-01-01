@@ -130,6 +130,21 @@ class TestEmbedderInjection:
         assert "embedder" in caplog.text
         assert "ignored" in caplog.text
 
+    @pytest.mark.parametrize("provider", ["elasticsearch", "opensearch"])
+    def test_lexical_search_skips_openai_embedder(self, provider, monkeypatch):
+        class Search:
+            def __init__(self, index, embedder=None):
+                self.embedder = embedder
+
+        monkeypatch.setattr(factory, "_retriever_class", lambda key: Search)
+        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+        config = RetrieverConfig(
+            provider=provider,
+            settings={"index": "books"},
+            embedder=EmbedderConfig(provider="openai"),
+        )
+        assert get_retriever(config).embedder is None
+
     def test_plugin_forwarding_kwargs_to_base_embedder_gets_it(self, monkeypatch):
         class Base(Retriever):
             name = "base"

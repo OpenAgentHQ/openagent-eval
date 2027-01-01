@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from openagent_eval.exceptions import ConfigurationError
 
 if TYPE_CHECKING:
-    from openagent_eval.config.models import Config, MetricsConfig
+    from openagent_eval.config.models import Config, MetricsConfig, RetrieverConfig
 
 
 def validate_metric_selection(metrics: MetricsConfig) -> None:
@@ -92,6 +92,24 @@ def uses_retriever(config: Any) -> bool:
     return "retrieval" in requested and bool(getattr(metrics, "retrieval", None))
 
 
+def uses_configured_embedder(config: RetrieverConfig) -> bool:
+    """Match the built-in retrievers without loading them or any plugins."""
+    name = config.provider.lower().strip()
+    lexical = (
+        name in {"elasticsearch", "opensearch"} and config.settings.get("mode") != "knn"
+    )
+    if not lexical and name not in {"bm25", "chroma", "chromadb", "http", "mock"}:
+        return True
+
+    # A plugin can override a built-in and accept an embedder itself.
+    from importlib.metadata import entry_points
+
+    from openagent_eval.plugins.discovery import ENTRY_POINT_GROUPS
+
+    entries = entry_points(group=ENTRY_POINT_GROUPS["retrievers"])
+    return any(entry.name.lower() == name for entry in entries)
+
+
 def validate_api_keys(config: Config) -> list[str]:
     """Check if required API keys are set.
 
@@ -131,6 +149,7 @@ def validate_api_keys(config: Config) -> list[str]:
         config.pipeline == "rag"
         and embedder is not None
         and embedder.provider.lower().strip() == "openai"
+        and uses_configured_embedder(config.retriever)
         and not os.environ.get(embedding_key, "").strip()
         and embedding_key not in missing_keys
     ):

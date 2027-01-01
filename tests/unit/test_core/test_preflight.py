@@ -92,6 +92,56 @@ def test_embedder_needs_its_own_environment_key(
     assert validate_api_keys(config) == []
 
 
+@pytest.mark.parametrize(
+    "provider",
+    ["mock", "bm25", "http", "chroma", "chromadb", "elasticsearch", "opensearch"],
+)
+def test_unused_embedder_needs_no_key_or_sdk(
+    installed: set[str], monkeypatch: pytest.MonkeyPatch, provider: str
+) -> None:
+    installed.add("openai")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    config = make_config(
+        retriever={"provider": provider, "embedder": {"provider": "openai"}}
+    )
+    assert validate_api_keys(config) == []
+    assert not any("openai" in problem for problem in find_problems(config))
+
+
+@pytest.mark.parametrize("provider", ["weaviate", "elasticsearch", "opensearch"])
+def test_query_embeddings_need_a_key_and_sdk(
+    installed: set[str], monkeypatch: pytest.MonkeyPatch, provider: str
+) -> None:
+    installed.add("openai")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    config = make_config(
+        retriever={
+            "provider": provider,
+            "settings": {} if provider == "weaviate" else {"mode": "knn"},
+            "embedder": {"provider": "openai"},
+        }
+    )
+    assert validate_api_keys(config) == ["OPENAI_API_KEY"]
+    assert any("openai" in problem for problem in find_problems(config))
+
+
+def test_plugin_overriding_a_builtin_can_use_embeddings(
+    installed: set[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def entries(group: str) -> list[EntryPoint]:
+        return [EntryPoint("mock", "package_that_does_not_exist:Mine", group)]
+
+    monkeypatch.setattr(importlib.metadata, "entry_points", entries)
+    monkeypatch.setattr(preflight, "entry_points", entries)
+    installed.add("openai")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    config = make_config(
+        retriever={"provider": "mock", "embedder": {"provider": "openai"}}
+    )
+    assert validate_api_keys(config) == ["OPENAI_API_KEY"]
+    assert any("openai" in problem for problem in find_problems(config))
+
+
 def test_openai_embedder_needs_only_its_own_sdk(installed: set[str]) -> None:
     config = make_config(
         retriever={

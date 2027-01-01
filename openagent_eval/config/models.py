@@ -83,7 +83,7 @@ class RetrieverConfig(BaseModel):
         None,
         description="Embedder config for retrievers that need client-side embeddings "
         "(e.g. memory, faiss, qdrant, pinecone, pgvector). Ignored by "
-        "server-side embedding backends (chroma, weaviate).",
+        "retrievers like Chroma that embed documents server-side.",
     )
 
 
@@ -117,7 +117,8 @@ class EmbedderConfig(BaseModel):
             self.provider.lower().strip() == "openai"
             and "model" not in self.model_fields_set
         ):
-            self.model = "text-embedding-3-small"
+            # Leave the default out of model_dump(exclude_unset=True).
+            object.__setattr__(self, "model", "text-embedding-3-small")
         return self
 
 
