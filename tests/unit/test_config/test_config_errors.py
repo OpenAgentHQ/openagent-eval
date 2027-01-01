@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 import pytest
@@ -59,6 +60,7 @@ def test_cli_names_a_broken_env_config(
     )
 
     assert result.exit_code == 2
-    output = " ".join(result.stderr.split())
+    # CI forces colours on
+    output = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", result.stderr).split())
     assert "OAEVAL_CONFIG is set to missing[x].yaml, which isn't a file" in output
     assert "No configuration file found" not in output
