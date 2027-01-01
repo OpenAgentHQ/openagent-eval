@@ -64,7 +64,7 @@ metrics:
 
 ```bash
 export GROQ_API_KEY=gsk_...
-oaeval run --config config.yaml
+oaeval run config.yaml
 ```
 
 A fully working example (real Groq + Sentence-Transformers) lives at

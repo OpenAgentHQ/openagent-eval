@@ -40,8 +40,8 @@ Building RAG systems is easy. Knowing whether they actually works is hard.
 |---------|---------|
 | `oaeval init` | Scaffold config |
 | `oaeval run config.yaml` | Run evaluation |
-| `oaeval audit --corpus ./docs/` | Audit corpus health (pre-RAG) |
-| `oaeval diagnose --report report.json` | Blame attribution |
+| `oaeval audit ./docs/` | Audit corpus health (pre-RAG) |
+| `oaeval diagnose report.json` | Blame attribution |
 | `oaeval synth --corpus ./docs/` | Generate test cases |
 | `oaeval test config.yaml -t faithfulness:gte:0.8` | CI/CD gating |
 | `oaeval report latest` | View results |
