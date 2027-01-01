@@ -46,7 +46,7 @@ The links below open each page's Markdown source. The website is https://openage
 - [Adding an LLM provider](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/adding-provider.md): Register your own provider through an entry point
 - [Retrievers](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/retrievers/index.md): Choose between vector stores, search engines, BM25, HTTP, memory and mock
 - [HTTP retriever](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/retrievers/http.md): Connect a retriever that runs behind an HTTP endpoint
-- [Embedders](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/embedders/index.md): When a retriever needs a local embedder, and which to use
+- [Embedders](https://raw.githubusercontent.com/OpenAgentHQ/openagent-eval/main/docs/providers/embedders/index.md): When a retriever needs an embedder, and which to use
 
 ## Examples
 

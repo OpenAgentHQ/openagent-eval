@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from openagent_eval.providers.embedders.base import Embedder
     from openagent_eval.providers.embedders.mock import MockEmbedder
+    from openagent_eval.providers.embedders.openai import OpenAIEmbedder
     from openagent_eval.providers.embedders.sentence_transformers import (
         SentenceTransformerEmbedder,
     )
@@ -30,6 +31,10 @@ def __getattr__(name: str) -> Any:
         )
 
         return SentenceTransformerEmbedder
+    if name == "OpenAIEmbedder":
+        from openagent_eval.providers.embedders.openai import OpenAIEmbedder
+
+        return OpenAIEmbedder
     if name == "MockEmbedder":
         from openagent_eval.providers.embedders.mock import MockEmbedder
 
@@ -37,4 +42,4 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-__all__ = ["Embedder", "SentenceTransformerEmbedder", "MockEmbedder"]
+__all__ = ["Embedder", "SentenceTransformerEmbedder", "OpenAIEmbedder", "MockEmbedder"]

@@ -81,14 +81,14 @@ class RetrieverConfig(BaseModel):
     )
     embedder: EmbedderConfig | None = Field(
         None,
-        description="Embedder config for retrievers that need local embeddings "
+        description="Embedder config for retrievers that need client-side embeddings "
         "(e.g. memory, faiss, qdrant, pinecone, pgvector). Ignored by "
-        "server-side embedding backends (chroma, weaviate).",
+        "retrievers like Chroma that embed documents server-side.",
     )
 
 
 class EmbedderConfig(BaseModel):
-    """Embedder configuration for retrievers that embed locally.
+    """Embedder configuration for retrievers that provide their own vectors.
 
     Example:
         ```yaml
@@ -109,6 +109,17 @@ class EmbedderConfig(BaseModel):
     settings: dict[str, Any] = Field(
         default_factory=dict, description="Provider-specific settings (e.g. device)"
     )
+
+    @model_validator(mode="after")
+    def _resolve_model(self) -> EmbedderConfig:
+        """Keep the provider default when a report or variant serializes the config."""
+        if (
+            self.provider.lower().strip() == "openai"
+            and "model" not in self.model_fields_set
+        ):
+            # Leave the default out of model_dump(exclude_unset=True).
+            object.__setattr__(self, "model", "text-embedding-3-small")
+        return self
 
 
 class MetricsConfig(BaseModel):

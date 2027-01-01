@@ -15,6 +15,7 @@ import logging
 from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Any
 
+from openagent_eval.config.validator import uses_configured_embedder
 from openagent_eval.exceptions.plugin import PluginValidationError
 from openagent_eval.exceptions.provider import ProviderError, ProviderNotFoundError
 from openagent_eval.plugins.discovery import ENTRY_POINT_GROUPS
@@ -228,12 +229,13 @@ def get_retriever(config: RetrieverConfig) -> Retriever:
     settings = _known_settings(key, retriever_cls, dict(config.settings or {}))
 
     if config.embedder is not None:
-        if _constructor_accepts_embedder(retriever_cls):
+        if _constructor_accepts_embedder(retriever_cls) and uses_configured_embedder(
+            config, plugin_accepts_embedder=True
+        ):
             settings.setdefault("embedder", get_embedder(config.embedder))
         else:
             logger.warning(
-                "Configured embedder was not passed to the constructor of "
-                "retriever '%s', which doesn't seem to take one; it is ignored.",
+                "Configured embedder is ignored by retriever '%s' in this mode.",
                 key,
             )
 
@@ -371,6 +373,7 @@ _EMBEDDER_PROVIDERS: dict[str, str] = {
         "openagent_eval.providers.embedders.sentence_transformers:"
         "SentenceTransformerEmbedder"
     ),
+    "openai": "openagent_eval.providers.embedders.openai:OpenAIEmbedder",
     "mock": "openagent_eval.providers.embedders.mock:MockEmbedder",
 }
 

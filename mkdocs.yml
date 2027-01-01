@@ -189,6 +189,7 @@ nav:
       - Embedders:
           - providers/embedders/index.md
           - Sentence Transformers: providers/embedders/sentence_transformers.md
+          - OpenAI: providers/embedders/openai.md
           - Mock: providers/embedders/mock.md
   - CI/CD: 13_cicd_integration.md
   - Guide:

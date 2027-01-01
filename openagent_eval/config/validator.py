@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from openagent_eval.exceptions import ConfigurationError
 
 if TYPE_CHECKING:
-    from openagent_eval.config.models import Config, MetricsConfig
+    from openagent_eval.config.models import Config, MetricsConfig, RetrieverConfig
 
 
 def validate_metric_selection(metrics: MetricsConfig) -> None:
@@ -92,6 +92,32 @@ def uses_retriever(config: Any) -> bool:
     return "retrieval" in requested and bool(getattr(metrics, "retrieval", None))
 
 
+def uses_configured_embedder(
+    config: RetrieverConfig, *, plugin_accepts_embedder: bool = False
+) -> bool:
+    """Check built-in modes without importing retrievers.
+
+    Validation only sees entry point names. Defer plugin requirements until
+    the factory can check the selected constructor, even for built-in names.
+    """
+    name = config.provider.lower().strip()
+    lexical = (
+        name in {"elasticsearch", "opensearch"} and config.settings.get("mode") != "knn"
+    )
+    builtin = not lexical and name not in {"bm25", "chroma", "chromadb", "http", "mock"}
+    if builtin == plugin_accepts_embedder:
+        return builtin
+
+    from importlib.metadata import entry_points
+
+    from openagent_eval.plugins.discovery import ENTRY_POINT_GROUPS
+
+    entries = entry_points(group=ENTRY_POINT_GROUPS["retrievers"])
+    if any(entry.name.lower() == name for entry in entries):
+        return plugin_accepts_embedder
+    return builtin
+
+
 def validate_api_keys(config: Config) -> list[str]:
     """Check if required API keys are set.
 
@@ -123,5 +149,18 @@ def validate_api_keys(config: Config) -> list[str]:
         )
         if not resolved_key and not os.environ.get(env_var):
             missing_keys.append(env_var)
+
+    # An inline LLM key is never forwarded to the embedder.
+    embedder = config.retriever.embedder
+    embedding_key = provider_env_map["openai"]
+    if (
+        config.pipeline == "rag"
+        and embedder is not None
+        and embedder.provider.lower().strip() == "openai"
+        and uses_configured_embedder(config.retriever)
+        and not os.environ.get(embedding_key, "").strip()
+        and embedding_key not in missing_keys
+    ):
+        missing_keys.append(embedding_key)
 
     return missing_keys

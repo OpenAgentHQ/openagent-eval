@@ -12,7 +12,7 @@ run your first evaluation in minutes.
 |------|--------------|-----------|---------|
 | **LLM** | Generates the answer that gets evaluated | `llm.provider` | `openai`, `anthropic`, `ollama`, `mock` |
 | **Retriever** | Finds the documents/contexts to evaluate | `retriever.provider` | `chroma`, `memory`, `bm25`, `mock` |
-| **Embedder** | Turns text into vectors (needed by some retrievers) | `retriever.embedder.provider` | `sentence_transformers`, `mock` |
+| **Embedder** | Turns text into vectors (needed by some retrievers) | `retriever.embedder.provider` | `sentence_transformers`, `openai`, `mock` |
 
 ## How configuration maps to providers
 
@@ -39,7 +39,7 @@ retriever:
   and `max_tokens`. [Bedrock](llm/bedrock.md) uses AWS credentials. Leave `api_key` unset.
 - **Retriever providers** read their options from the `settings:` dict.
 - **Embedder providers** are attached under `retriever.embedder` and are injected
-  automatically into retrievers that embed locally.
+  automatically into retrievers that supply their own vectors.
 
 !!! tip "No API keys? Start with `mock`"
     Every category has a `mock` provider that runs **fully offline** with zero
@@ -60,7 +60,7 @@ env var, a minimal `config.yaml`, a CLI run command, and a Python SDK example.
 - **Retriever Providers** → [retrievers/index.md](retrievers/index.md)
   (chroma, qdrant, pinecone, weaviate, faiss, pgvector, elasticsearch, opensearch, lancedb, bm25, memory, http, mock)
 - **Embedders** → [embedders/index.md](embedders/index.md)
-  (sentence_transformers, mock)
+  (sentence_transformers, openai, mock)
 
 ## Beginner path
 

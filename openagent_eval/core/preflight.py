@@ -11,7 +11,7 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from openagent_eval.config.validator import uses_retriever
+from openagent_eval.config.validator import uses_configured_embedder, uses_retriever
 from openagent_eval.metrics import METRIC_REGISTRY
 from openagent_eval.plugins.discovery import ENTRY_POINT_GROUPS
 from openagent_eval.providers.factory import (
@@ -145,6 +145,10 @@ def _embedder_problems(config: RetrieverConfig) -> list[str]:
     if name not in _EMBEDDER_PROVIDERS:
         known = ", ".join(sorted(_EMBEDDER_PROVIDERS))
         return [f"Unknown embedder '{name}'. Built-in embedders: {known}"]
+    if not uses_configured_embedder(config):
+        return []
+    if name == "openai":
+        return _missing_packages("Embedder", name, ("openai",))
     packages = () if name == "mock" else ("sentence_transformers",)
     return _missing_packages("Embedder", name, packages)
 

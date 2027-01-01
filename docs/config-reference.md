@@ -147,17 +147,17 @@ The `retriever` section configures the document retrieval component. It supports
 | --- | --- | --- | --- | --- |
 | `provider` | `str` | `"chroma"` | Yes | Retriever provider name (e.g., `chroma`, `memory`, `qdrant`, `pinecone`, `weaviate`, `faiss`, `pgvector`, `elasticsearch`, `opensearch`, `lancedb`, `bm25`, `http`, `mock`). |
 | `settings` | `dict[str, Any]` | `{}` | No | Dictionary of provider-specific configuration settings. |
-| `embedder` | `EmbedderConfig \| None` | `None` | No | Local embedder configuration for retrievers requiring client-side embeddings. Ignored by server-side backends. |
+| `embedder` | `EmbedderConfig \| None` | `None` | No | Embedder configuration for retrievers requiring client-side embeddings. Ignored by server-side backends. |
 
 ### `retriever.embedder`
 
-Sub-configuration for local embedding generation used by retrievers such as `memory`, `faiss`, `qdrant`, `pinecone`, `pgvector`, and `lancedb`.
+Sub-configuration for client-side embedding generation used by retrievers such as `memory`, `faiss`, `qdrant`, `pinecone`, `pgvector`, and `lancedb`.
 
 | Field | Type | Default | Required | Description |
 | --- | --- | --- | --- | --- |
-| `provider` | `str` | *None* | Yes | Embedder provider identifier (e.g., `sentence_transformers`, `mock`). |
-| `model` | `str` | `"all-MiniLM-L6-v2"` | No | Embedding model identifier. |
-| `settings` | `dict[str, Any]` | `{}` | No | Provider-specific embedder settings (e.g., `device: "cpu"` or `device: "cuda"`). |
+| `provider` | `str` | *None* | Yes | Embedder provider identifier (`sentence_transformers`, [`openai`](providers/embedders/openai.md), `mock`). |
+| `model` | `str` | Provider default | No | `all-MiniLM-L6-v2` for Sentence Transformers, `text-embedding-3-small` for OpenAI. Ignored by `mock`. |
+| `settings` | `dict[str, Any]` | `{}` | No | Provider-specific settings (e.g., `device: "cpu"` for Sentence Transformers or `dimensions: 512` for OpenAI). |
 
 ### Example
 
