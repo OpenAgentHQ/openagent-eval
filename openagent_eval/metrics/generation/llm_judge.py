@@ -23,12 +23,104 @@ if TYPE_CHECKING:
     from openagent_eval.providers.base.llm import LLMProvider
 
 _JSON_SCORE_INSTRUCTION = 'Respond with ONLY a JSON object on a single line: {{"score": <number from 0.0 to 1.0>}}'
-_JSON_FENCE_RE = re.compile(
-    r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE
+# Skip prose such as [note] and {context}. Only a complete fence gets priority.
+_JSON_START_RE = re.compile(
+    r"""(?P<fence>```(?:json)?\s*)?
+        (?P<container>
+            \{ (?=\s* (?: ["'}] | \w+\s*: ))          # object or unquoted key
+          | \[ (?=\s* (?: ["'\[\]{}0-9-] | true | false | null | NaN | Infinity ))
+        )""",
+    re.IGNORECASE | re.VERBOSE,
 )
-_JSON_OBJECT_RE = re.compile(r"\{[^{}]*\}")
+_OBJECT_START_RE = re.compile(r'\{\s*"[^"]*"\s*:')
+_VERDICT_BOUNDARY_RE = re.compile(r"[.`!?][ \t]*(?:final[ \t]+)?verdict\s*:\s*$", re.I)
+_TRAILING_COMMA_RE = re.compile(r",[ \t\r\n]*([}\]])")
+_VERDICT_ARRAY_RE = re.compile(r"(?im)^[ \t]*(?:final[ \t]+)?verdict[ \t]*:[ \t]*\Z")
+_FENCE_END_RE = re.compile(r"\s*```")
 _SCORE_LABEL_RE = re.compile(r"score\s*[:=]\s*(\d+\.?\d*(?:e[+-]?\d+)?)", re.IGNORECASE)
 _BARE_DECIMAL_RE = re.compile(r"^\s*(\d+\.?\d*)\s*$")
+
+
+def _decode_container(
+    decoder: json.JSONDecoder, text: str, start: int
+) -> tuple[Any, int]:
+    """Allow one trailing comma only if the entire outer container then decodes."""
+    try:
+        return decoder.raw_decode(text, start)
+    except json.JSONDecodeError as exc:
+        # Python versions point at either the comma or the closing delimiter.
+        comma = exc.pos
+        if text[comma : comma + 1] != ",":
+            comma = start + len(text[start:comma].rstrip(" \t\r\n")) - 1
+        if comma <= start or text[comma] != ",":
+            raise
+        close = _TRAILING_COMMA_RE.match(text, comma)
+        if not close:
+            raise
+        value = decoder.decode(text[start:comma] + close[1])
+        return value, close.end()
+
+
+def _fragment_end(text: str, start: int) -> int:
+    """Find the boundary of a malformed container without decoding its children."""
+    depth = 1
+    quoted = escaped = False
+    array_start: int | None = None
+    array_depth = 0
+    for i in range(start + 1, len(text)):
+        char = text[i]
+        if escaped:
+            escaped = False
+        elif quoted and char == "\\":
+            escaped = True
+        elif char == '"':
+            # A balanced [1] before the closing quote is part of the string.
+            # A quote inside an open array can start a new verdict after a
+            # truncated draft. Resume at the outer array, never a child.
+            if array_start is not None:
+                if array_depth:
+                    return array_start
+                array_start = None
+            quoted = not quoted
+        elif array_start is not None and array_depth:
+            if char == "[":
+                array_depth += 1
+            elif char == "]":
+                array_depth -= 1
+        elif char in "[{":
+            if depth == 1 and _JSON_START_RE.match(text, i):
+                # Resume at the container itself, never at an array's first
+                # object. A prose verdict label is distinct from a JSON key.
+                if not quoted and _VERDICT_BOUNDARY_RE.search(text, start, i):
+                    return i
+                if (
+                    quoted
+                    and char == "["
+                    and text[start:i].rstrip(" \t").endswith(("\n", ":", "`"))
+                ):
+                    # An explicit verdict line can restart a truncated string
+                    # even when its array contains no quotes (e.g. [1]).
+                    if _VERDICT_ARRAY_RE.search(text, start, i):
+                        return i
+                    array_start = i
+                    array_depth = 1
+                if _OBJECT_START_RE.match(text, i) and (
+                    quoted or text[start:i].rstrip()[-1] not in ":,[{"
+                ):
+                    if text[start] == "[" and not quoted:
+                        # A missing separator inside an array does not turn
+                        # its next object into an independent verdict.
+                        raise ValueError(
+                            "no score: ambiguous object in malformed array"
+                        )
+                    return i
+            if not quoted:
+                depth += 1
+        elif not quoted and char in "]}":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    return array_start if array_start is not None else len(text)
 
 
 _PremiseSource = Literal["question", "contexts", "ground_truth"]
@@ -253,27 +345,22 @@ class LLMJudgeMetric(BaseMetric):
         """
         text = response.strip()
 
-        for candidate in self._json_score_candidates(text):
-            try:
-                payload = json.loads(candidate)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(payload, dict):
-                normalized = {str(key).lower(): value for key, value in payload.items()}
-                if "score" in normalized:
-                    try:
-                        score = float(normalized["score"])
-                    except (TypeError, ValueError):
-                        logger.warning(
-                            "LLM judge: invalid JSON score value in response: {}",
-                            response[:200],
-                        )
-                        continue
-                    if not math.isfinite(score):
-                        continue
-                    return self._clamp_normalized_score(score)
+        payload, prose = self._extract_json(text)
+        if isinstance(payload, dict):
+            normalized = {str(key).lower(): value for key, value in payload.items()}
+            if "score" in normalized and not isinstance(normalized["score"], bool):
+                try:
+                    score = float(normalized["score"])
+                except (TypeError, ValueError, OverflowError):
+                    logger.warning(
+                        "LLM judge: invalid JSON score value in response: {}",
+                        response[:200],
+                    )
+                else:
+                    if math.isfinite(score):
+                        return self._clamp_normalized_score(score)
 
-        label_match = _SCORE_LABEL_RE.search(text)
+        label_match = _SCORE_LABEL_RE.search(prose)
         if label_match:
             score = float(label_match.group(1))
             if math.isfinite(score):
@@ -294,16 +381,48 @@ class LLMJudgeMetric(BaseMetric):
         raise ValueError(f"the reply has no score: {text[:200]!r}")
 
     @staticmethod
-    def _json_score_candidates(text: str) -> list[str]:
-        candidates: list[str] = []
-        fence_match = _JSON_FENCE_RE.search(text)
-        if fence_match:
-            candidates.append(fence_match.group(1))
-        obj_match = _JSON_OBJECT_RE.search(text)
-        if obj_match:
-            candidates.append(obj_match.group())
-        candidates.append(text)
-        return candidates
+    def _extract_json(text: str) -> tuple[Any, str]:
+        """Prefer a fenced verdict, then the first outer score, then prose."""
+        try:
+            return json.loads(text, strict=False), ""
+        except json.JSONDecodeError:
+            pass
+
+        decoder = json.JSONDecoder(strict=False)
+        payload = None
+        fenced_payload = None
+        prose: list[str] = []
+        end = 0
+        while match := _JSON_START_RE.search(text, end):
+            start = match.start("container")
+            prose.append(text[end : match.start()])
+            try:
+                value, end = _decode_container(decoder, text, start)
+            except json.JSONDecodeError:
+                # Mask the entire broken fragment, including nested examples.
+                end = _fragment_end(text, start)
+                continue
+
+            # In a truncated string, a later array element containing "}"
+            # can accidentally close the draft under strict=False.
+            if text.startswith('"', end) and "\n" in text[start:end]:
+                boundary = _fragment_end(text, start)
+                if boundary < end:
+                    end = boundary
+                    continue
+
+            if not isinstance(value, dict) or not any(
+                key.lower() == "score" for key in value
+            ):
+                continue
+            if match.group("fence") and _FENCE_END_RE.match(text, end):
+                if fenced_payload is None:
+                    fenced_payload = value
+            elif payload is None:
+                payload = value
+        prose.append(text[end:])
+        # A label and number on opposite sides of JSON are unrelated.
+        return fenced_payload or payload, " ... ".join(prose)
 
     @staticmethod
     def _clamp_normalized_score(score: float) -> float:

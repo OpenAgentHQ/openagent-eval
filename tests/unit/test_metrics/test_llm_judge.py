@@ -428,3 +428,180 @@ def test_reply_without_a_score_is_an_error(reply: str) -> None:
         judge.evaluate(premise="Q?", hypothesis="A.")
     with pytest.raises(MetricExecutionError, match="no score"):
         asyncio.run(judge.evaluate_async(premise="Q?", hypothesis="A."))
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        '{"score": 0.0, "example": {"score": 1.0}}',
+        '{"example": {"score": 1.0}, "Score": 0.0}',
+        '```json\n{"score": 0.0, "example": {"score": 1.0}}\n```',
+        'The answer omits the opening `{`. Verdict: {"score": 0.0, "reason": "Example score: 1.0"}',
+        'Using {context}, verdict: {"score": 0.0}',
+        'Passing score: 0.8\nEvidence:\n```json\n["trace"]\n```\nVerdict: {"score": 0.0}',
+        'Passing score: 0.8. The answer is cut off at `{"name": "Al`. Verdict: {"score": 0.0}',
+        'Draft {"name": "Al\nscore: 0.8 is an example\n{"score": 0.0}',
+        'Passing score: 0.8. The answer {"name": "Al"} is wrong. Verdict: {"score": 0.0}',
+        '{"score": 0.0, "reason": "A score: 1.0 needs citations.\nThere are none."}',
+        '{"score": 0.0, "reason": "bad\nscore: 1.0 would be good"}',
+        '{"example": {"score": 0.8}} then {"score": 0.0}, score: 0.8',
+        '{"score": 0.0, "reason": "Example score: 1.0",}',
+        '```json\n{"example":{"score":1}}\n```\n```json\n{"SCORE":0}\n```',
+        'Evidence: ["Score: 1.0"] Verdict: {"score": 0, "reason": "literal ,} and ]", }',
+        '{"score": 1} then ```json\n{"score": 0}\n```',
+        '{"example": {"score": 1}, "score": 0, "reason": "{", }',
+        'Verdict: {"score": 0.0, "example": {"score": 1.0}}.',
+    ],
+)
+async def test_judge_uses_outer_score(reply: str) -> None:
+    judge = AsyncLLMJudgeMetric(provider=_AsyncProvider(reply))
+    assert judge.evaluate(premise="Q?", hypothesis="A.").score == 0.0
+    result = await judge.evaluate_async(premise="Q?", hypothesis="A.")
+    assert result.score == 0.0
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        '{"result": {"score": 0.9}}',
+        '{"reason": "Example score: 1.0", "score": }',
+        '{"reason":"score: 1.0',
+        '{"broken": true, "example": {"score": 1.0}, "score": }',
+        '[{"score": 1.0},]',
+        '["score: 1.0",]',
+        '{"score": NaN}',
+        '{"score": "Infinity"}',
+        '{score: 0.9, "example": {"score": 1}}',
+        'Score: {"example": {"score": 1}} 0.9',
+        'Examples: ["Score: 1.0"]',
+        '{"example": {"score": 1.0},}',
+        'Verdict: [{"score": 1.0}]',
+        '{"Verdict": {"score": 1.0}, "score": }',
+        '{verdict: {"score": 1.0}, "score": }',
+        '{"note": 0,\nverdict: {"score": 1.0}, "score": }',
+        'See [1]. Verdict: [[{"score": 1.0}]]',
+        '[{"score": 1.0}]',
+        '```json\n[{"score": 1.0}]\n```',
+        '{"score": true}',
+        '{"score": false}',
+        '{"example": {"score": 1.0}}',
+        '{"score": null, "example": {"score": 1.0}}',
+        '{"score": false, "reason": "Example score: 1.0"}',
+        '```json\n{"example": {"score": 1.0}}\n```',
+    ],
+)
+async def test_judge_rejects_unusable_outer_score(reply: str) -> None:
+    judge = AsyncLLMJudgeMetric(provider=_AsyncProvider(reply))
+    with pytest.raises(MetricExecutionError, match="no score"):
+        judge.evaluate(premise="Q?", hypothesis="A.")
+    with pytest.raises(MetricExecutionError, match="no score"):
+        await judge.evaluate_async(premise="Q?", hypothesis="A.")
+
+
+def test_judge_falls_back_only_to_labels_outside_json() -> None:
+    reply = '{"score": null, "reason": "Example score: 1.0"}\nScore: 0.4'
+    result = _judge(_AsyncProvider(reply)).evaluate(premise="Q?", hypothesis="A.")
+    assert result.score == 0.4
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        ('[{"score": 1.0}]\nScore: 0.4', 0.4),
+        ('Verdict: [{"reason": "Score: 1.0"}] Score: 0.4', 0.4),
+        ('{"score": 0.3, "reason": "[", }', 0.3),
+        ('Citation [1]: {"score": 0.8}', 0.8),
+        ('Examples: ["Score: 1.0"]\nFinal score: 0.25', 0.25),
+        ('See [1] and ["Score: 1.0"] before ["score: 0.9"]. Score: 0.3', 0.3),
+        ('Examples: ["Score: 1.0"]\n```json\n[]\n```\nScore: 0.25', 0.25),
+        ('{"reason": "Score: 1.0", "score": } Final score: 0.4', 0.4),
+        ('[note] Verdict: {"score": 0.8}', 0.8),
+    ],
+)
+async def test_judge_distinguishes_arrays_from_prose_brackets(
+    reply: str, expected: float
+) -> None:
+    judge = AsyncLLMJudgeMetric(provider=_AsyncProvider(reply))
+    assert judge.evaluate(premise="Q?", hypothesis="A.").score == expected
+    result = await judge.evaluate_async(premise="Q?", hypothesis="A.")
+    assert result.score == expected
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        (
+            'Passing score: 0.8. The answer is cut off at `{"name": "Al"`. Verdict: {"score": 0.0}',
+            0.0,
+        ),
+        (
+            'Passing score: 0.2. The answer is cut off at `{"name": "Al"`. Verdict: {"score": 1.0}',
+            1.0,
+        ),
+        ('Draft {"name":"Al\nVerdict: [{"score": 1.0}]\nScore: 0.4', 0.4),
+        ('Draft {"name":"Al\nVerdict: [[{"score": 1.0}]]\nScore: 0.4', 0.4),
+        ('Draft {"name":"Al\nVerdict: ["Score: 1.0"]\nScore: 0.4', 0.4),
+    ],
+)
+async def test_judge_recovers_after_truncated_draft(
+    reply: str, expected: float
+) -> None:
+    judge = AsyncLLMJudgeMetric(provider=_AsyncProvider(reply))
+    assert judge.evaluate(premise="Q?", hypothesis="A.").score == expected
+    assert (await judge.evaluate_async(premise="Q?", hypothesis="A.")).score == expected
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        ('{"score":0.0,"reason":"Citations: [1]","example":{"score":1.0},}', 0.0),
+        ('{"score":1.0,"reason":"Citations: [1]","example":{"score":0.0},}', 1.0),
+        ('["Citations: [1]",",",{"score":1.0},]\nScore: 0.4', 0.4),
+        ('{"score":0,"reason":"Refs: [1","example":{"score":1}, }', 0.0),
+        (
+            '{"reason":"Refs: [[1], [2]]","example":{"score":1},"score": } Score: 0.4',
+            0.4,
+        ),
+        (r'{"reason":"Refs: [1] \"Score: 1\"","example":{"score":1},} Score: 0.4', 0.4),
+        ('Draft {"name":"Al\nVerdict: [[1], {"score":1}]\nScore: 0.4', 0.4),
+    ],
+)
+async def test_judge_distinguishes_quoted_citations_from_verdict_arrays(
+    reply: str, expected: float
+) -> None:
+    judge = AsyncLLMJudgeMetric(provider=_AsyncProvider(reply))
+    assert judge.evaluate(premise="Q?", hypothesis="A.").score == expected
+    assert (await judge.evaluate_async(premise="Q?", hypothesis="A.")).score == expected
+
+
+@pytest.mark.parametrize(
+    ("evidence", "expected"),
+    [
+        ('["}",{"score":1.0}]', 0.4),
+        ("[2]", 1.0),
+        ('["}",{"score":0.0}]', 1.0),
+    ],
+)
+async def test_independent_score_after_truncated_draft(
+    evidence: str, expected: float
+) -> None:
+    reply = f'Draft {{"name":"Al\nVerdict: [1]\nScore: {expected}\nEvidence: {evidence}'
+    judge = AsyncLLMJudgeMetric(provider=_AsyncProvider(reply))
+    assert judge.evaluate(premise="Q?", hypothesis="A.").score == expected
+    assert (await judge.evaluate_async(premise="Q?", hypothesis="A.")).score == expected
+
+
+@pytest.mark.parametrize("literal", ["}", "]", "text"])
+@pytest.mark.parametrize("nested", [0.0, 1.0])
+async def test_ambiguous_nested_evidence_fails_closed(
+    literal: str, nested: float
+) -> None:
+    reply = (
+        'Draft {"name":"Al\nVerdict: [1]\nScore: 0.4\n'
+        f'Evidence: ["{literal}" {{"score":{nested}}}'
+    )
+    judge = AsyncLLMJudgeMetric(provider=_AsyncProvider(reply))
+    with pytest.raises(MetricExecutionError):
+        judge.evaluate(premise="Q?", hypothesis="A.")
+    with pytest.raises(MetricExecutionError):
+        await judge.evaluate_async(premise="Q?", hypothesis="A.")
