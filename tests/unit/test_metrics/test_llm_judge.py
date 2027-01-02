@@ -572,3 +572,36 @@ async def test_judge_distinguishes_quoted_citations_from_verdict_arrays(
     judge = AsyncLLMJudgeMetric(provider=_AsyncProvider(reply))
     assert judge.evaluate(premise="Q?", hypothesis="A.").score == expected
     assert (await judge.evaluate_async(premise="Q?", hypothesis="A.")).score == expected
+
+
+@pytest.mark.parametrize(
+    ("evidence", "expected"),
+    [
+        ('["}",{"score":1.0}]', 0.4),
+        ("[2]", 1.0),
+        ('["}",{"score":0.0}]', 1.0),
+    ],
+)
+async def test_independent_score_after_truncated_draft(
+    evidence: str, expected: float
+) -> None:
+    reply = f'Draft {{"name":"Al\nVerdict: [1]\nScore: {expected}\nEvidence: {evidence}'
+    judge = AsyncLLMJudgeMetric(provider=_AsyncProvider(reply))
+    assert judge.evaluate(premise="Q?", hypothesis="A.").score == expected
+    assert (await judge.evaluate_async(premise="Q?", hypothesis="A.")).score == expected
+
+
+@pytest.mark.parametrize("literal", ["}", "]", "text"])
+@pytest.mark.parametrize("nested", [0.0, 1.0])
+async def test_ambiguous_nested_evidence_fails_closed(
+    literal: str, nested: float
+) -> None:
+    reply = (
+        'Draft {"name":"Al\nVerdict: [1]\nScore: 0.4\n'
+        f'Evidence: ["{literal}" {{"score":{nested}}}'
+    )
+    judge = AsyncLLMJudgeMetric(provider=_AsyncProvider(reply))
+    with pytest.raises(MetricExecutionError):
+        judge.evaluate(premise="Q?", hypothesis="A.")
+    with pytest.raises(MetricExecutionError):
+        await judge.evaluate_async(premise="Q?", hypothesis="A.")

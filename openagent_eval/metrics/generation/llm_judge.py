@@ -35,6 +35,7 @@ _JSON_START_RE = re.compile(
 _OBJECT_START_RE = re.compile(r'\{\s*"[^"]*"\s*:')
 _VERDICT_BOUNDARY_RE = re.compile(r"[.`!?][ \t]*(?:final[ \t]+)?verdict\s*:\s*$", re.I)
 _TRAILING_COMMA_RE = re.compile(r",[ \t\r\n]*([}\]])")
+_VERDICT_ARRAY_RE = re.compile(r"(?im)^[ \t]*(?:final[ \t]+)?verdict[ \t]*:[ \t]*\Z")
 _FENCE_END_RE = re.compile(r"\s*```")
 _SCORE_LABEL_RE = re.compile(r"score\s*[:=]\s*(\d+\.?\d*(?:e[+-]?\d+)?)", re.IGNORECASE)
 _BARE_DECIMAL_RE = re.compile(r"^\s*(\d+\.?\d*)\s*$")
@@ -97,11 +98,21 @@ def _fragment_end(text: str, start: int) -> int:
                     and char == "["
                     and text[start:i].rstrip(" \t").endswith(("\n", ":", "`"))
                 ):
+                    # An explicit verdict line can restart a truncated string
+                    # even when its array contains no quotes (e.g. [1]).
+                    if _VERDICT_ARRAY_RE.search(text, start, i):
+                        return i
                     array_start = i
                     array_depth = 1
                 if _OBJECT_START_RE.match(text, i) and (
                     quoted or text[start:i].rstrip()[-1] not in ":,[{"
                 ):
+                    if text[start] == "[" and not quoted:
+                        # A missing separator inside an array does not turn
+                        # its next object into an independent verdict.
+                        raise ValueError(
+                            "no score: ambiguous object in malformed array"
+                        )
                     return i
             if not quoted:
                 depth += 1
@@ -391,6 +402,14 @@ class LLMJudgeMetric(BaseMetric):
                 # Mask the entire broken fragment, including nested examples.
                 end = _fragment_end(text, start)
                 continue
+
+            # In a truncated string, a later array element containing "}"
+            # can accidentally close the draft under strict=False.
+            if text.startswith('"', end) and "\n" in text[start:end]:
+                boundary = _fragment_end(text, start)
+                if boundary < end:
+                    end = boundary
+                    continue
 
             if not isinstance(value, dict) or not any(
                 key.lower() == "score" for key in value
