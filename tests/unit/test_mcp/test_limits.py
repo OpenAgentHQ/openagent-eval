@@ -231,3 +231,32 @@ def test_reports_folder_set_by_the_user_is_kept(project: Path) -> None:
     (project / "config.yaml").write_text("not: valid", encoding="utf-8")
 
     assert reports_folder(make_settings(project)) == project / "reports"
+
+
+@pytest.mark.parametrize(
+    "group", ["generation", "retrieval", "performance", "cost", "agent"]
+)
+@pytest.mark.parametrize(
+    ("metric", "package"),
+    [
+        ("faithfulness", "ragas"),
+        ("answer_relevancy", "ragas"),
+        ("hallucination", "deepeval"),
+    ],
+)
+def test_hosted_metric_limits_across_groups(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    group: str,
+    metric: str,
+    package: str,
+) -> None:
+    config = load_run_config(project / "config.yaml")
+    setattr(config.metrics, group, ["exact_match", metric])
+    settings = make_settings(project, max_items=50)
+    monkeypatch.setattr(limits, "is_installed", lambda name: name == package)
+    assert refusals(config, 49, settings) == []
+    assert refusals(config, 50, settings) == []
+    assert "51 items" in refusals(config, 51, settings)[0]
+    monkeypatch.setattr(limits, "is_installed", lambda name: name != package)
+    assert refusals(config, 51, settings) == []

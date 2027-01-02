@@ -105,7 +105,14 @@ def _is_local(config: Config) -> bool:
     embedder = config.retriever.embedder
     hosted_metric = any(
         name in _HOSTED_METRICS and is_installed(_HOSTED_METRICS[name])
-        for name in config.metrics.generation
+        for group in (
+            config.metrics.retrieval,
+            config.metrics.generation,
+            config.metrics.performance,
+            config.metrics.cost,
+            config.metrics.agent,
+        )
+        for name in group
     )
     return (
         llm in _LOCAL_LLMS

@@ -18,6 +18,7 @@ pytest.importorskip("fastmcp")
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 
+from openagent_eval.mcp import limits
 from openagent_eval.mcp.runs import RunManager
 from openagent_eval.mcp.server import EvalTools, create_server
 from tests.unit.test_mcp.conftest import (
@@ -109,6 +110,23 @@ async def test_check_config_explains_what_blocks_a_run(
     assert check["missing_api_keys"] == ["OPENAI_API_KEY"]
     assert "limit=2" in check["problems"][0]
     assert not (project / "reports").exists()
+
+
+async def test_check_config_limits_hosted_metric_in_retrieval(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = project / "config.yaml"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("context_precision", "faithfulness"),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(limits, "is_installed", lambda name: name == "ragas")
+    async with Client(create_server(make_settings(project, max_items=2))) as client:
+        check = await call(client, "check_config")
+        assert check["can_run"] is False
+        assert "limit=2" in check["problems"][0]
+        monkeypatch.setattr(limits, "is_installed", lambda _name: False)
+        assert (await call(client, "check_config"))["can_run"] is True
 
 
 async def test_check_config_reports_a_missing_dataset(project: Path) -> None:
